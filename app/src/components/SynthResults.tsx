@@ -128,7 +128,7 @@ export function SynthResults({
             width={84}
             value={format}
             disabled={formatDisabled}
-            options={OUT_FORMATS.map((f) => ({ id: f, label: f }))}
+            options={OUT_FORMATS.map((f) => ({ id: f, label: f.toUpperCase() }))}
             onChange={(v) => { if (!formatDisabled) onFormat(v as OutFormat); }}
           />
         </div>

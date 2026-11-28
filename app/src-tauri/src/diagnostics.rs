@@ -75,6 +75,11 @@ pub fn finish(e: &Evidence) -> Diagnostic {
     d
 }
 
+/// Worker messages that only say "failed, see the log". They carry no exit code or
+/// log path in their text, so the placeholder check in `adopt_specific_cause` cannot
+/// spot them.
+const GENERIC_FAILURE_KEYS: &[&str] = &["msg.train.step_failed", "msg.train.train_failed"];
+
 /// No rule recognised the failure, but the worker already said something specific
 /// (for example "the microphone is in use"). Show that sentence as the cause instead
 /// of "the cause could not be determined". Templates that only carry an exit code,
@@ -86,7 +91,10 @@ fn adopt_specific_cause(d: &mut Diagnostic, source_code: Option<&str>, params: &
     let Some(code) = source_code.map(str::trim).filter(|c| !c.is_empty()) else { return };
     let key = if code.starts_with("msg.") || code.starts_with("s.") { code.to_string() } else { format!("msg.{code}") };
     let template = crate::i18n::t(&key);
-    if template == key || ["{error}", "{detail}", "{log}", "{code}"].iter().any(|m| template.contains(m)) {
+    if template == key
+        || GENERIC_FAILURE_KEYS.contains(&key.as_str())
+        || ["{error}", "{detail}", "{log}", "{code}"].iter().any(|m| template.contains(m))
+    {
         return;
     }
     d.cause = Some(fabric_diagnostics::Message { key, params: params.clone() });

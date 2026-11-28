@@ -60,7 +60,6 @@ export function notifyConfigPatch(patch: Config): void {
  */
 export function tips(): Record<string, string> {
   return {
-    theme_mode: t("s.ffa02ab8a7"),
     wallpaper_path: t("s.f06f8d2041"),
     wallpaper_blur: t("s.f069ff33fd"),
     wallpaper_opacity: t("s.6e2aba9d02"),

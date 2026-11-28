@@ -835,9 +835,11 @@ export function SynthPage() {
             </div>
           ) : null}
           {refs.length === 0 ? (
-            <div className="rounded-[var(--r)] border border-dashed border-[var(--line)] p-5 text-center text-[12.5px] text-[var(--help)]">
-              {role ? t("synth.refEmpty") : t("synth.refNoRole")}
-            </div>
+            empty ? null : (
+              <div className="rounded-[var(--r)] border border-dashed border-[var(--line)] p-5 text-center text-[12.5px] text-[var(--help)]">
+                {role ? t("synth.refEmpty") : t("synth.refNoRole")}
+              </div>
+            )
           ) : (
             <>
               <CatalogTransition scope={`${role?.id ?? ""}|${refQuery}`} page={refPaged.page} dir={refDir || 1}>
@@ -1054,7 +1056,7 @@ export function SynthPage() {
               <Field
                 label={t("synth.pFragment")}
                 tip={t("synth.pFragmentTip")}
-                control={<Slider value={adv.fragment_interval} min={0.01} max={1} step={0.01} defaultValue={recommended.fragment_interval} onChange={(v) => setAdvKey("fragment_interval", v)} format={(v) => `${v.toFixed(2)} s`} />}
+                control={<Slider value={adv.fragment_interval} min={0.01} max={1} step={0.01} defaultValue={recommended.fragment_interval} onChange={(v) => setAdvKey("fragment_interval", v)} format={(v) => t("s.0cc05a38ad", { v0: v.toFixed(2) })} />}
               />
               <Field
                 label={t("synth.pTopK")}

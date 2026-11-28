@@ -89,6 +89,13 @@ function issueText(id: string): string {
 }
 
 const CREATE_LANGS = ["auto", "zh", "ja", "en", "ko", "yue"] as const;
+const CREATE_LANG_KEYS: Record<Exclude<(typeof CREATE_LANGS)[number], "auto">, string> = {
+  zh: "synth.lang_all_zh",
+  ja: "synth.lang_all_ja",
+  en: "synth.lang_en",
+  ko: "synth.lang_all_ko",
+  yue: "synth.lang_all_yue",
+};
 
 function folderBaseName(dir: string): string {
   return dir.split(/[\\/]/).filter(Boolean).pop()?.slice(0, 64) || "";
@@ -529,7 +536,7 @@ function AnnotPageImpl() {
           maxWidth={500}
           z={60}
           label={t("s.annot.create")}
-          orbLabel={t("s.orbDownloadLabel")}
+          orbLabel={t("s.annot.orbLabel")}
           attention={err ? "error" : genReady ? "ready" : "idle"}
           tooltip={joinClauses([
             t("s.annot.create"),
@@ -568,7 +575,7 @@ function AnnotPageImpl() {
                       onChange={setCreateLang}
                       options={[
                         { id: "auto", label: t("s.annot.langAuto") },
-                        ...CREATE_LANGS.filter((l) => l !== "auto").map((l) => ({ id: l, label: l.toUpperCase() })),
+                        ...CREATE_LANGS.filter((l): l is Exclude<(typeof CREATE_LANGS)[number], "auto"> => l !== "auto").map((l) => ({ id: l, label: t(CREATE_LANG_KEYS[l]) })),
                       ]}
                     />
                   }

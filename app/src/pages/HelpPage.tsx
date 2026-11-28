@@ -216,7 +216,6 @@ function HelpPageImpl({
     <PagePad width="read">
       <PageHead
         title={t("help.title")}
-        sub={t("help.subtitle")}
         actions={
           <>
             <div className="w-[240px] flex">

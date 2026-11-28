@@ -173,7 +173,7 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
             <Btn busy={auth.action === "sign_in"} disabled={auth.loading} onClick={() => void auth.run("sign_in")}>{t("community.signIn")}</Btn>
           </div>
         ) : publishedModels ? (
-          <CommunityModelList key={account} list={ownedModels} onManage={onManage} onView={onOpenPublished} />
+          <CommunityModelList key={account} list={ownedModels} hideRetry onManage={onManage} onView={onOpenPublished} />
         ) : items.length ? (
           <CommunityPublicationCards>
             {items.map((item) => {

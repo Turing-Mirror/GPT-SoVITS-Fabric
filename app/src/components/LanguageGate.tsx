@@ -52,15 +52,8 @@ export function LanguageGate({ open, onDone }: Props) {
         <h2 className="text-[22px] font-semibold m-0 mb-2">
           {t("onboarding.languageTitle")}
         </h2>
-        <p className="text-[13px] text-[var(--help)] m-0 mb-1 leading-relaxed">
+        <p className="text-[13px] text-[var(--help)] m-0 mb-5 leading-relaxed">
           {t("onboarding.languageDesc")}
-        </p>
-        <p className="text-[12.5px] text-[var(--meta)] m-0 mb-5 leading-relaxed">
-          {t("onboarding.languageSystemHint", {
-            lang: t(
-              LOCALES.find((l) => l.id === system)?.labelKey || "locale.zh-CN",
-            ),
-          })}
         </p>
 
         <div className="flex flex-col gap-2 mb-6 max-h-[min(48vh,360px)] overflow-y-auto">

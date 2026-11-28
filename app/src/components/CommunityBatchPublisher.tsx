@@ -12,6 +12,7 @@ import { CatalogTransition } from "./CatalogTransition";
 import { CommunityCategories } from "./CommunityCategories";
 import { CommunityCover } from "./CommunityCover";
 import { Pager } from "./Pager";
+import { joinClauses } from "../lib/text";
 import type { CommunityAccount } from "./CommunityActions";
 
 const steps = ["source", "details", "preview"] as const;
@@ -385,7 +386,14 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
                 {draft.cover && <img src={draft.cover} alt="" draggable={false} className="h-12 w-16 rounded-[var(--rs)] object-cover" />}
                 <div className="min-w-0 flex-1 break-words">
                   <div>{draft.title || draft.selection?.file.path}</div>
-                  <div className="text-[var(--help)]">{[draft.originalAuthor, draft.label, draftBaseVersion(draft), draft.license.id].filter(Boolean).join("  ")}</div>
+                  <div className="text-[var(--help)]">
+                    {joinClauses([
+                      draft.originalAuthor && t("publication.metaOriginalAuthor", { v0: draft.originalAuthor }),
+                      draft.label && t("s.metaVersion", { v0: draft.label }),
+                      draftBaseVersion(draft) && t("s.roleBaseVersion", { v0: draftBaseVersion(draft) }),
+                      draft.license.id && t("publication.metaLicense", { v0: draft.license.id }),
+                    ])}
+                  </div>
                   {draft.publisherRole !== "original_author" && draft.authorUrl && <div className="break-words text-[var(--help)]"
                     title={draft.authorUrl}>{authorLinkName(draft.authorUrl, draft.authorUrlLabel)}</div>}
                   {item.error && <ErrorNote feature="store" text={item.error} />}
@@ -407,7 +415,7 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
         <Pager className="mb-4" page={preview.page} pages={preview.pages} onChange={preview.setPage} />
         <div className="flex flex-wrap items-center justify-end gap-3">
           {busy === "submit" && <span role="status" className="text-[13px] text-[var(--help)]">
-            {waiting ? t("publication.retryQueued") : submitProgress + " / " + rows.length}
+            {waiting ? t("publication.retryWaiting") : submitProgress + " / " + rows.length}
           </span>}
           <Btn primary disabled={!allReady || Boolean(busy)} busy={busy === "submit"} onClick={() => void submit()}>{t("publication.submit")}</Btn>
         </div>

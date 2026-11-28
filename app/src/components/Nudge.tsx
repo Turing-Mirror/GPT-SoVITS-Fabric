@@ -49,10 +49,12 @@ export function Nudge({
           ].join(" ")}
         >
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold mb-1">{title}</div>
-            <div className="text-[12.5px] text-[var(--help)] leading-relaxed">
-              {children}
-            </div>
+            <div className={children ? "text-sm font-semibold mb-1" : "text-sm font-semibold"}>{title}</div>
+            {children ? (
+              <div className="text-[12.5px] text-[var(--help)] leading-relaxed">
+                {children}
+              </div>
+            ) : null}
           </div>
           <div className="flex gap-2 items-center flex-wrap">{actions}</div>
         </div>

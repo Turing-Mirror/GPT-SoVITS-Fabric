@@ -302,8 +302,7 @@ export function ProvisionGate({
         ) : null}
         {!busy && step === "core" ? (
           <p className="m-0 text-[13px] text-[var(--help)]">
-            {t("s.provCoreAsk")}
-            {coreSize > 0 ? t("s.e592773b6a", { v0: formatBytes(coreSize) }) : ""}
+            {coreSize > 0 ? t("s.e592773b6a", { v0: formatBytes(coreSize) }) : t("s.provCoreAsk")}
           </p>
         ) : null}
         {!busy && step === "vcredist" ? (

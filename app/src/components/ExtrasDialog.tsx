@@ -7,7 +7,7 @@ import { categoriesOf, groupOf, type Category } from "../lib/extraGroups";
 import { Pager } from "./Pager";
 import { SegmentControl } from "./SegmentControl";
 import { CatalogTransition } from "./CatalogTransition";
-import { ResourceDownloadRow, Roll } from "trm-ui";
+import { ResourceDownloadRow } from "trm-ui";
 import { askConfirm } from "trm-ui/fabric";
 import { t } from "../i18n/t";
 import {
@@ -81,10 +81,6 @@ function extraNotes(it: Item): string {
   const localized = t(`extras.items.${it.key}.notes`);
   if (localized && !localized.startsWith("extras.items.")) return localized;
   return localizedTextValue(it.notes_i18n) || (it.notes || "").trim();
-}
-
-function categoryBlurb(cat: Category): string {
-  return cat === "separate" ? t("s.63fa37071e") : cat === "synth" ? t("extras.synthDescription") : t("s.extraBlurbOther");
 }
 
 /**
@@ -243,7 +239,7 @@ export function ExtrasPanel({
 
   return (
     <>
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-1">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
           {title ? (
             <h3 className="m-0 text-[16px] font-semibold">{title}</h3>
           ) : null}
@@ -257,9 +253,6 @@ export function ExtrasPanel({
             options={categories.map((id) => ({ id, label: categoryLabel(id) }))}
           /> : null}
         </div>
-        <p className="m-0 mb-3 text-[12.5px] text-[var(--ink-muted)] leading-snug">
-          <Roll value={categoryBlurb(category)} />
-        </p>
 
         {reason ? (
           <Warn className="mb-3">{reason}</Warn>
@@ -279,13 +272,11 @@ export function ExtrasPanel({
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-semibold">
                 {t("extras.engineTitle")}
-                {engineReady === true ? (
-                  <span className="ml-2 text-[12.5px] font-normal text-[var(--meta)]">{t("s.f2afde8960")}</span>
-                ) : engineReady === false ? (
+                {engineReady === false ? (
                   <span className="ml-2 text-[12.5px] font-normal text-[var(--accent-text)]">{t("s.f9cbb1e0c6")}</span>
-                ) : (
+                ) : engineReady === null ? (
                   <span className="ml-2 text-[12.5px] font-normal text-[var(--meta)]">{t("s.5fc65af5b3")}</span>
-                )}
+                ) : null}
               </div>
               <p className="m-0 mt-1 text-[12.5px] text-[var(--help)] leading-relaxed">
                 {t("extras.engineDesc")}

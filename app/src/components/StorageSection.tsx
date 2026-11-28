@@ -185,7 +185,7 @@ export function StorageSection() {
               {t("storage.free", { size: usage.free_bytes == null ? t("s.valueUnknown") : human(usage.free_bytes) })}
             </p>
           </div>
-        ) : <p className="m-0 px-4 py-3 text-[12.5px] text-[var(--help)]">{busy ? t("s.valueLoading") : t("s.cleanupDesc")}</p>}
+        ) : <p className="m-0 px-4 py-3 text-[12.5px] text-[var(--help)]">{busy ? t("s.valueLoading") : t("s.storageEmptyHint")}</p>}
         {vulkanCacheBytes > 0 ? (
           <ListItem
             title={t("storage.vulkanCache")}
@@ -203,9 +203,11 @@ export function StorageSection() {
               <p className="m-0 text-[12.5px] text-[var(--ink-muted)]">
                 {t("s.cleanupTitle")}
               </p>
-              <span className="font-mono text-[11.5px] text-[var(--meta)] tabular-nums">
-                {t("s.pageOf", { cur: pageClamped, total: totalPages })}
-              </span>
+              {totalPages > 1 ? (
+                <span className="font-mono text-[11.5px] text-[var(--meta)] tabular-nums">
+                  {t("s.pageOf", { cur: pageClamped, total: totalPages })}
+                </span>
+              ) : null}
             </div>
             <p className="m-0 mb-3 text-[12.5px] text-[var(--meta)] leading-relaxed">
               {t("s.cleanupDesc")}

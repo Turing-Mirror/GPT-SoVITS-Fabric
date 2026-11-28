@@ -179,7 +179,6 @@ function SettingsPageImpl({
               />
               <Field
                 label={t("settings.theme")}
-                tip={TIPS.theme_mode}
                 inline
                 control={
                   <Select
@@ -202,7 +201,6 @@ function SettingsPageImpl({
               <Field
                 label={t("s.e5c12c3be5")}
                 tip={TIPS.wallpaper_path}
-                desc={t("s.3451ca742f")}
                 control={
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <Btn onClick={() => void pickWallpaper(c.set)}>{t("s.18104edf89")}</Btn>

@@ -106,7 +106,7 @@
     "diag.title.voicechange": "语音转换未能完成。",
     "ui.error.details": "错误详情",
     "ui.error.copied": "已复制",
-    "ui.error.copyFailed": "复制失败，请手动选中复制"
+    "ui.error.copyFailed": "复制失败，请手动选中并复制。"
   },
   "zh-TW": {
     "diag.action.copy_error": "複製完整錯誤",
@@ -215,7 +215,7 @@
     "diag.title.voicechange": "語音轉換未能完成。",
     "ui.error.details": "錯誤詳情",
     "ui.error.copied": "已複製",
-    "ui.error.copyFailed": "複製失敗，請手動選取複製"
+    "ui.error.copyFailed": "複製失敗，請手動選取並複製。"
   },
   "en-US": {
     "diag.action.copy_error": "Copy full error",
@@ -324,7 +324,7 @@
     "diag.title.voicechange": "Voice conversion did not finish.",
     "ui.error.details": "Error details",
     "ui.error.copied": "Copied",
-    "ui.error.copyFailed": "Copy failed. Please select the text and copy it manually"
+    "ui.error.copyFailed": "Copy failed. Select and copy the text manually."
   },
   "ja-JP": {
     "diag.action.copy_error": "エラー全文をコピー",
@@ -433,7 +433,7 @@
     "diag.title.voicechange": "音声変換を完了できませんでした。",
     "ui.error.details": "エラーの詳細",
     "ui.error.copied": "コピーしました",
-    "ui.error.copyFailed": "コピーできませんでした。手動で選択してコピーしてください"
+    "ui.error.copyFailed": "コピーに失敗しました。手動で選択してコピーしてください。"
   },
   "ko-KR": {
     "diag.action.copy_error": "전체 오류 복사",
@@ -542,7 +542,7 @@
     "diag.title.voicechange": "음성 변환을 완료하지 못했습니다.",
     "ui.error.details": "오류 상세",
     "ui.error.copied": "복사했습니다",
-    "ui.error.copyFailed": "복사하지 못했습니다. 직접 선택해 복사하세요"
+    "ui.error.copyFailed": "복사에 실패했습니다. 직접 선택하여 복사하십시오."
   },
   "es-ES": {
     "diag.action.copy_error": "Copiar el error completo",
@@ -651,7 +651,7 @@
     "diag.title.voicechange": "No se pudo completar la conversión de voz.",
     "ui.error.details": "Detalles del error",
     "ui.error.copied": "Copiado",
-    "ui.error.copyFailed": "No se pudo copiar. Selecciona el texto y cópialo manualmente"
+    "ui.error.copyFailed": "No se pudo copiar. Seleccione y copie el texto manualmente."
   },
   "fr-FR": {
     "diag.action.copy_error": "Copier l'erreur complète",
@@ -760,7 +760,7 @@
     "diag.title.voicechange": "La conversion vocale n'a pas pu être terminée.",
     "ui.error.details": "Détails de l’erreur",
     "ui.error.copied": "Copié",
-    "ui.error.copyFailed": "Échec de la copie. Sélectionnez le texte et copiez-le manuellement"
+    "ui.error.copyFailed": "Échec de la copie. Sélectionnez et copiez le texte manuellement."
   },
   "ru-RU": {
     "diag.action.copy_error": "Скопировать полностью",
@@ -869,6 +869,6 @@
     "diag.title.voicechange": "Преобразование голоса не удалось завершить.",
     "ui.error.details": "Подробности ошибки",
     "ui.error.copied": "Скопировано",
-    "ui.error.copyFailed": "Не удалось скопировать. Выделите текст и скопируйте вручную"
+    "ui.error.copyFailed": "Не удалось скопировать. Выделите и скопируйте текст вручную."
   }
 }

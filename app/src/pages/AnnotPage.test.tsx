@@ -101,7 +101,7 @@ it("lets user customize speaker, minimize generation to orb, and cancel running 
   expect(speakerInput?.value).toBe("Recordings");
   await act(async () => button(t("s.annot.generate")).click());
   await act(async () => button(t("s.annot.background")).click());
-  const orb = document.body.querySelector(`button[aria-label="${t("s.orbDownloadLabel")}"]`) as HTMLButtonElement | null;
+  const orb = document.body.querySelector(`button[aria-label="${t("s.annot.orbLabel")}"]`) as HTMLButtonElement | null;
   expect(orb).not.toBeNull();
   await act(async () => orb!.click());
   await act(async () => button(t("s.annot.cancelGenerate")).click());

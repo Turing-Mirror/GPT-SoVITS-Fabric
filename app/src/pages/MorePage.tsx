@@ -293,7 +293,7 @@ export function MorePage({
 
   return (
     <PagePad width="read">
-      <PageHead title={t("s.1a26edf94a")} sub={t("s.d0b65d2fd2")} />
+      <PageHead title={t("s.1a26edf94a")} />
       <Block title={t("s.2a4080ad9f")}>
         <Group>
           <ListItem
@@ -318,7 +318,7 @@ export function MorePage({
             titleTip={tip(t("s.cef8154370"))}
             desc={
               provision?.recommend_reason ||
-              (status?.product_root ? String(status.product_root) : t("s.002dcbcd28"))
+              (status?.product_root ? String(status.product_root) : undefined)
             }
             right={
               <span className="text-[13px] text-[var(--ink-muted)]">{runtimeLine}</span>
@@ -338,10 +338,7 @@ export function MorePage({
               <ListItem
                 title={t("s.6b26feecc1")}
                 titleTip={mainGpuTip()}
-                desc={
-                  (readDiagnostic(gpuMsg) ? "" : gpuMsg) ||
-                  t("s.63d89cdb5c")
-                }
+                desc={(readDiagnostic(gpuMsg) ? "" : gpuMsg) || undefined}
                 right={
                   <MainGpuPicker
                     gpus={nvGpus}

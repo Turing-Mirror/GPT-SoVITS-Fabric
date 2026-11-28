@@ -28,6 +28,7 @@ import { CommunityCover } from "./CommunityCover";
 import { Pager } from "./Pager";
 import { CommunityThumb } from "./CommunityThumb";
 import { Btn, PageHead, PagePad, Warn } from "./ui";
+import { joinClauses } from "../lib/text";
 import type { CommunityAccount } from "./CommunityActions";
 
 const steps = ["source", "details", "preview"] as const;
@@ -302,7 +303,12 @@ export function CommunityPublisher({ initial, auth, onBack, onSave, onSubmitted,
             {(draft.cover || savedCover) && <img src={draft.cover || savedCover} draggable={false} alt={t("publication.cover")} className="w-full max-w-[320px] rounded-[var(--rs)]" />}
             <div className="min-w-0 space-y-3">
               <h2 className="m-0 text-xl font-semibold">{draft.title}</h2>
-              <p className="m-0 text-[13px] text-[var(--help)]">{draft.originalAuthor}　{draft.label}</p>
+              <p className="m-0 text-[13px] text-[var(--help)]">
+                {joinClauses([
+                  draft.originalAuthor && t("publication.metaOriginalAuthor", { v0: draft.originalAuthor }),
+                  draft.label && t("s.metaVersion", { v0: draft.label }),
+                ])}
+              </p>
               {draft.publisherRole !== "original_author" && draft.authorUrl && <p className="break-words text-[13px] text-[var(--help)]"
                 title={draft.authorUrl}>{authorLinkName(draft.authorUrl, draft.authorUrlLabel)}</p>}
               <p className="whitespace-pre-wrap break-words text-[13px]">{draft.description}</p>

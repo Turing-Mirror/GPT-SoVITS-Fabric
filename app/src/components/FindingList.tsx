@@ -90,7 +90,7 @@ export function FindingList({ findings }: { findings: Finding[] }) {
                 className="mt-0.5 font-mono text-[11.5px] text-[var(--meta)] break-all"
               >
                 {e.file}
-                {e.line != null ? `:${e.line}` : ""} — {e.text}
+                {e.line != null ? `:${e.line}` : ""}：{e.text}
               </div>
             ))}</details>
           </li>

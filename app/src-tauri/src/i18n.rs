@@ -473,7 +473,7 @@ mod tests {
             "message": "模型、输入路径与输出路径均不能为空",
             "message_code": "sep.empty_fields",
         });
-        assert_eq!(t_worker_msg(&line), "Model, input path, and output path cannot be empty");
+        assert_eq!(t_worker_msg(&line), "Model, input path, and output path cannot be empty.");
     }
 
     #[test]

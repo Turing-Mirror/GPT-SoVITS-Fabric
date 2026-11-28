@@ -148,13 +148,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_scripts_report_the_path() {
+    fn missing_scripts_report_missing_component() {
         let empty = crate::testutil::scratch("legacy-empty");
         let _ = std::fs::create_dir_all(&empty);
         let e = open_infer_webui(&empty).unwrap_err();
-        assert!(e.contains("inference_webui.py"), "got {e}");
+        assert_eq!(e, crate::i18n::t("s.0c5475c6d8"), "got {e}");
         let e = open_webui(&empty).unwrap_err();
-        assert!(e.contains("webui.py"), "got {e}");
+        assert_eq!(e, crate::i18n::t("s.fb5c249625"), "got {e}");
     }
 
     /// 端口必须是上游 `config.py` 里的那两个 —— 写错的话按钮拉起来的进程

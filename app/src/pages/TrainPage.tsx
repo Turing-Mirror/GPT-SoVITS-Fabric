@@ -104,7 +104,7 @@ function hhmm(sec?: number): string {
   if (!sec || !isFinite(sec)) return t("train.notChecked");
   const h = Math.floor(sec / 3600);
   const m = Math.round((sec % 3600) / 60);
-  return h ? `${h} h ${m} min` : `${m} min`;
+  return h ? t("train.durationHm", { v0: h, v1: m }) : t("train.durationM", { v0: m });
 }
 
 function gb(bytes?: number | null): string {
@@ -312,7 +312,7 @@ export function TrainPage() {
     },
     {
       title: t("train.start"),
-      sub: st.busy ? `${progress}%` : finished ? t("train.finished") : blocked ? t("train.notReady") : t("train.statusReady"),
+      sub: st.busy ? `${progress}%` : finished ? t("train.finished") : blocked ? t("train.notReady") : t("train.ok"),
       ok: finished,
     },
   ];
@@ -376,7 +376,7 @@ export function TrainPage() {
           {missing.join("\n")}
         </pre>
       ) : null}
-      <div className="text-[12.5px] text-[var(--help)]">{t("train.baseHint")}</div>
+      {!baseReady ? <div className="text-[12.5px] text-[var(--help)]">{t("train.baseHint")}</div> : null}
     </div>,
 
     // 2. 训练集
@@ -398,7 +398,6 @@ export function TrainPage() {
       <div className="rounded-[var(--r)] border border-dashed border-[var(--line)] p-5 flex items-center justify-between gap-3 flex-wrap">
         <div className="min-w-0">
           <div className="text-[13px] font-medium">{t("train.sepEntry")}</div>
-          <div className="text-[12.5px] text-[var(--help)] mt-1 leading-relaxed">{t("train.sepEntryDesc")}</div>
         </div>
         <Btn onClick={() => openTool("separate")}>{t("train.sepOpen")}</Btn>
       </div>
@@ -434,7 +433,7 @@ export function TrainPage() {
         {[
           { label: t("train.statTotal"), value: scan ? String(scan.files ?? 0) : unknown },
           { label: t("train.statHours"), value: inspect?.available && inspect.estimated_total_seconds ? `≈ ${hhmm(inspect.estimated_total_seconds)}` : unknown },
-          { label: t("train.statMedian"), value: inspect?.median_seconds ? `${inspect.median_seconds.toFixed(1)} s` : unknown },
+          { label: t("train.statMedian"), value: inspect?.median_seconds ? t("s.0cc05a38ad", { v0: inspect.median_seconds.toFixed(1) }) : unknown },
           { label: t("train.statLoud"), value: typeof inspect?.mean_volume_db === "number" ? `${inspect.mean_volume_db} dB` : unknown },
         ].map((s) => (
           <div key={s.label} className="flex items-center justify-between">
@@ -598,8 +597,6 @@ export function TrainPage() {
         <div className="min-h-0 flex flex-col min-[900px]:overflow-y-auto min-[900px]:overscroll-contain min-[900px]:pr-1">
           <div className="flex-none flex items-center gap-2 mb-2.5 min-h-[30px]">
             <h3 className="text-[15px] font-semibold m-0">{steps[step].title}</h3>
-            {step === 0 ? <span className="text-[12.5px] text-[var(--meta)]">{t("train.modelNote")}</span> : null}
-            {step === 1 ? <span className="text-[12.5px] text-[var(--meta)]">{t("train.datasetNote")}</span> : null}
             {step === 2 ? (
               <span className="ml-auto">
                 <Btn onClick={applyDefaults}>{t("train.resetDefaults")}</Btn>

@@ -765,7 +765,7 @@ pub fn summary_text(root: &Path) -> String {
         format!(
             "{}: {}",
             crate::i18n::t("s.sumGpu"),
-            if gpus.is_empty() { dash.clone() } else { gpus.join(" / ") }
+            if gpus.is_empty() { dash.clone() } else { gpus.join("、") }
         ),
         format!("{}: {}", crate::i18n::t("s.sumMainGpu"), main_gpu),
         format!(

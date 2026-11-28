@@ -275,9 +275,6 @@ export function ModelsPage({
         ) : (
           <div className="rounded-[var(--r)] border border-dashed border-[var(--line)] p-6 text-center">
             <div className="text-[13px] font-medium">{t("library.emptyTitle")}</div>
-            <div className="text-[12.5px] text-[var(--help)] mt-2 leading-relaxed max-w-[420px] mx-auto">
-              {t("library.emptyDesc")}
-            </div>
           </div>
         )}
       </Block>
@@ -354,6 +351,13 @@ function EditDialog({ role, onClose, onSaved }: { role: Role; onClose: () => voi
 }
 
 const REFERENCE_LANGS = ["zh", "ja", "en", "ko", "yue"] as const;
+const REFERENCE_LANG_KEYS: Record<(typeof REFERENCE_LANGS)[number], string> = {
+  zh: "synth.lang_all_zh",
+  ja: "synth.lang_all_ja",
+  en: "synth.lang_en",
+  ko: "synth.lang_all_ko",
+  yue: "synth.lang_all_yue",
+};
 const fileName = (path: string) => path.split(/[\/]/).pop() ?? path;
 const fileStem = (path: string) => fileName(path).replace(/\.[^.]+$/, "");
 
@@ -430,7 +434,7 @@ function ImportWeightsDialog({ onClose, onDone }: { onClose: () => void; onDone:
               <Field label={t("library.iwText")} control={<TextInput value={text} onChange={setText} className="selectable min-w-[240px]" />} />
               <Field
                 label={t("library.iwLang")}
-                control={<Select value={lang} onChange={setLang} options={REFERENCE_LANGS.map((l) => ({ id: l, label: l.toUpperCase() }))} />}
+                control={<Select value={lang} onChange={setLang} options={REFERENCE_LANGS.map((l) => ({ id: l, label: t(REFERENCE_LANG_KEYS[l]) }))} />}
               />
             </>
           ) : null}
