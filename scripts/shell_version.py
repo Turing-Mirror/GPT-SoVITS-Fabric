@@ -10,8 +10,8 @@
 * `--check <上一版>`：新版本必须**严格大于**上一版。这道闸挡的是
   「忘了升版本就发」—— 客户端的更新检查是比大小，版本没涨等于所有人
   都收不到这次更新，而且没有任何报错。
-* `--set <版本>`：一处改完，Cargo.toml / package.json 跟着同步，
-  免得三个文件各写各的。
+* `--set <版本>`：一处改完，Cargo.toml / Cargo.lock / package.json 跟着同步，
+  免得几个文件各写各的。
 
 用法::
 
@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -69,7 +70,9 @@ def set_version(new: str) -> None:
     pkg, n = re.subn(r'("version"\s*:\s*)"[^"]*"', rf'\1"{new}"', pkg, count=1)
     if n == 1:
         PACKAGE_JSON.write_text(pkg, encoding="utf-8")
-    print(f"[version] → {new}（tauri.conf.json / Cargo.toml{' / package.json' if n == 1 else ''}）")
+    # CI 构建带 --locked：Cargo.lock 里本包的版本不跟着改，发版构建会直接失败。
+    subprocess.run(["cargo", "update", "--workspace", "--offline"], cwd=CARGO_TOML.parent, check=True)
+    print(f"[version] → {new}（tauri.conf.json / Cargo.toml / Cargo.lock{' / package.json' if n == 1 else ''}）")
 
 
 def main() -> int:
