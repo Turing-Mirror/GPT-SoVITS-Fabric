@@ -2160,7 +2160,7 @@ dependencies = [
 
 [[package]]
 name = "gpt-sovits-fabric"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "chrono",
  "fabric-diagnostics",
