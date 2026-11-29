@@ -1,9 +1,17 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SegmentControl } from "./SegmentControl";
 import { navPages, type PageId } from "../lib/nav";
 import { useI18n } from "../i18n";
 import logo from "../assets/brand/gsvf-main-logo.svg";
+
+/** 0：全部显示；1：隐藏产品名；2：再收紧页签左右内边距。 */
+type Fit = 0 | 1 | 2;
+/** 产品名与页签之间至少留出的距离。 */
+const NAME_GAP = 16;
+/** 收紧后每个页签省出的宽度：左右内边距各从 16px 减到 10px。 */
+const DENSE_SAVING = 12;
+const DENSE_TABS = "[&_.block]:px-2.5";
 
 type Props = {
   page: PageId;
@@ -31,6 +39,49 @@ export function TitleBar({
   const pages = navPages();
   void locale;
 
+  // 窗口窄、页签放不下时逐级让位：先隐藏产品名，仍不够再收紧页签间距。
+  const headerRef = useRef<HTMLElement>(null);
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const navRef = useRef<HTMLDivElement>(null);
+  const nameWidth = useRef(0);
+  const [fit, setFit] = useState<Fit>(0);
+  const fitRef = useRef<Fit>(0);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const nav = navRef.current;
+    if (!header || !nav) return;
+    const measure = () => {
+      if (nameRef.current) nameWidth.current = nameRef.current.offsetWidth;
+      const seg = nav.querySelector<HTMLElement>("[role=tablist]");
+      const tail = nav.nextElementSibling as HTMLElement | null;
+      if (!seg || !tail) return;
+      const style = getComputedStyle(header);
+      const used = [...header.children]
+        .filter((el) => el !== nameRef.current && el !== nav.parentElement)
+        .reduce((sum, el) => sum + (el as HTMLElement).offsetWidth + parseFloat(getComputedStyle(el).marginRight), 0);
+      const room =
+        header.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight) -
+        used -
+        tail.offsetWidth -
+        parseFloat(getComputedStyle(tail).marginLeft);
+      const tabs = seg.querySelectorAll("[role=tab]").length;
+      const full = seg.offsetWidth + (fitRef.current === 2 ? DENSE_SAVING * tabs : 0);
+      const next: Fit = full + nameWidth.current + NAME_GAP <= room ? 0 : full <= room ? 1 : 2;
+      if (next !== fitRef.current) {
+        fitRef.current = next;
+        setFit(next);
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(header);
+    const seg = nav.querySelector("[role=tablist]");
+    if (seg) ro.observe(seg);
+    return () => ro.disconnect();
+  }, [locale, pages.length]);
+
   const options = pages.map((p) => ({
     id: p.id as PageId,
     label: (
@@ -48,6 +99,7 @@ export function TitleBar({
 
   return (
     <header
+      ref={headerRef}
       className="flex-none h-[60px] flex items-center pl-[22px] pr-2"
       data-tauri-drag-region
     >
@@ -58,15 +110,19 @@ export function TitleBar({
         data-tauri-drag-region
         className="h-8 w-8 mr-2 select-none flex-none"
       />
-      <span
-        data-tauri-drag-region
-        className="text-[13px] font-medium whitespace-nowrap select-none flex-none"
-      >
-        GPT-SoVITS Fabric
-      </span>
+      {fit === 0 ? (
+        <span
+          ref={nameRef}
+          data-tauri-drag-region
+          className="text-[13px] font-medium whitespace-nowrap select-none flex-none"
+        >
+          GPT-SoVITS Fabric
+        </span>
+      ) : null}
 
       <div className="ml-auto flex items-center min-w-0" data-tauri-drag-region>
         <div
+          ref={navRef}
           className="min-w-0"
           onPointerDown={(e) => e.stopPropagation()}
         >
@@ -76,6 +132,7 @@ export function TitleBar({
             value={page}
             onChange={onPage}
             compact={compactNav}
+            className={fit === 2 ? DENSE_TABS : ""}
           />
         </div>
 
