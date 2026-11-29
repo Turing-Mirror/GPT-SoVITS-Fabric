@@ -1,17 +1,33 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SegmentControl } from "./SegmentControl";
+import { Tooltip } from "./Tooltip";
 import { navPages, type PageId } from "../lib/nav";
 import { useI18n } from "../i18n";
 import logo from "../assets/brand/gsvf-main-logo.svg";
 
-/** 0：全部显示；1：隐藏产品名；2：再收紧页签左右内边距。 */
-type Fit = 0 | 1 | 2;
 /** 产品名与页签之间至少留出的距离。 */
 const NAME_GAP = 16;
-/** 收紧后每个页签省出的宽度：左右内边距各从 16px 减到 10px。 */
-const DENSE_SAVING = 12;
-const DENSE_TABS = "[&_.block]:px-2.5";
+/** 截短后的页签名至少保留的宽度。 */
+const MIN_LABEL = 28;
+/** 截短处渐隐的长度。 */
+const FADE = 14;
+const FADE_MASK = `linear-gradient(to right, #000 calc(100% - ${FADE}px), transparent)`;
+
+/**
+ * 页签名总宽度要压到 target 以内时，每个名字最多能占多宽：
+ * 短的名字原样保留，只把最长的几个截到同一宽度。
+ */
+function labelCap(widths: number[], target: number): number | null {
+  const sorted = [...widths].sort((a, b) => a - b);
+  let left = target;
+  for (let i = 0; i < sorted.length; i++) {
+    const rest = sorted.length - i;
+    if (sorted[i] * rest > left) return Math.max(MIN_LABEL, Math.floor(left / rest));
+    left -= sorted[i];
+  }
+  return null;
+}
 
 type Props = {
   page: PageId;
@@ -39,13 +55,14 @@ export function TitleBar({
   const pages = navPages();
   void locale;
 
-  // 窗口窄、页签放不下时逐级让位：先隐藏产品名，仍不够再收紧页签间距。
+  // 窗口窄、页签放不下时逐级让位：先隐藏产品名，仍不够再截短最长的页签名。
   const headerRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLSpanElement>(null);
   const navRef = useRef<HTMLDivElement>(null);
   const nameWidth = useRef(0);
-  const [fit, setFit] = useState<Fit>(0);
-  const fitRef = useRef<Fit>(0);
+  const [showName, setShowName] = useState(true);
+  /** cut[i]：第 i 个页签名截到 cap 宽并渐隐。 */
+  const [fade, setFade] = useState<{ cap: number; cut: boolean[] } | null>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
     const nav = navRef.current;
@@ -66,13 +83,15 @@ export function TitleBar({
         used -
         tail.offsetWidth -
         parseFloat(getComputedStyle(tail).marginLeft);
-      const tabs = seg.querySelectorAll("[role=tab]").length;
-      const full = seg.offsetWidth + (fitRef.current === 2 ? DENSE_SAVING * tabs : 0);
-      const next: Fit = full + nameWidth.current + NAME_GAP <= room ? 0 : full <= room ? 1 : 2;
-      if (next !== fitRef.current) {
-        fitRef.current = next;
-        setFit(next);
-      }
+      // 只量按钮里的名字，不量滑块镜片里那一份副本。scrollWidth 是截短前的全宽。
+      const labels = [...seg.querySelectorAll<HTMLElement>("[role=tab] [data-tab-label]")];
+      const natural = labels.map((el) => el.scrollWidth);
+      const chrome = seg.offsetWidth - labels.reduce((sum, el) => sum + el.offsetWidth, 0);
+      const full = chrome + natural.reduce((sum, w) => sum + w, 0);
+      setShowName(full + nameWidth.current + NAME_GAP <= room);
+      const cap = full <= room ? null : labelCap(natural, room - chrome);
+      const next = cap == null ? null : { cap, cut: natural.map((w) => w > cap) };
+      setFade((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -82,20 +101,38 @@ export function TitleBar({
     return () => ro.disconnect();
   }, [locale, pages.length]);
 
-  const options = pages.map((p) => ({
-    id: p.id as PageId,
-    label: (
-      <span className="inline-flex items-center">
+  const options = pages.map((p, i) => {
+    const cut = fade?.cut[i] ? fade.cap : null;
+    const name = (
+      <span
+        data-tab-label
+        className="block overflow-hidden whitespace-nowrap"
+        style={cut == null ? undefined : { maxWidth: cut, maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK }}
+      >
         {p.label}
-        {"badge" in p && p.badge && plazaUnread ? (
-          <span
-            className="inline-block w-[5px] h-[5px] rounded-full bg-[var(--notify)] ml-1.5 align-middle animate-[pulse_2.4s_var(--ease)_infinite]"
-            aria-label={t("nav.newContent")}
-          />
-        ) : null}
       </span>
-    ),
-  }));
+    );
+    return {
+      id: p.id as PageId,
+      label: (
+        <span className="inline-flex items-center">
+          {cut == null ? (
+            name
+          ) : (
+            <Tooltip text={String(p.label)} triggerClassName="inline-flex min-w-0">
+              {name}
+            </Tooltip>
+          )}
+          {"badge" in p && p.badge && plazaUnread ? (
+            <span
+              className="inline-block w-[5px] h-[5px] rounded-full bg-[var(--notify)] ml-1.5 align-middle animate-[pulse_2.4s_var(--ease)_infinite]"
+              aria-label={t("nav.newContent")}
+            />
+          ) : null}
+        </span>
+      ),
+    };
+  });
 
   return (
     <header
@@ -110,7 +147,7 @@ export function TitleBar({
         data-tauri-drag-region
         className="h-8 w-8 mr-2 select-none flex-none"
       />
-      {fit === 0 ? (
+      {showName ? (
         <span
           ref={nameRef}
           data-tauri-drag-region
@@ -132,7 +169,6 @@ export function TitleBar({
             value={page}
             onChange={onPage}
             compact={compactNav}
-            className={fit === 2 ? DENSE_TABS : ""}
           />
         </div>
 
