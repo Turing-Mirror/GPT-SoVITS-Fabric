@@ -698,9 +698,6 @@ function AnnotPageImpl() {
                         {t("s.annot.colWav")}
                       </th>
                       <th className={`${CELL} w-px font-medium whitespace-nowrap`}>
-                        {t("s.annot.colSpeaker")}
-                      </th>
-                      <th className={`${CELL} w-px font-medium whitespace-nowrap`}>
                         {t("s.annot.colLang")}
                       </th>
                       <th className={`${CELL} font-medium`}>{t("s.annot.colText")}</th>
@@ -769,14 +766,6 @@ function AnnotPageImpl() {
                         <td className={CELL}>
                           {/* design-allow: py-1(12.5px) 与 compact(7px 9px, 13px) 高度差 6px 且描边色不同（--line 对 --hairline）。 */}
                           <input
-                            value={r.speaker}
-                            onChange={(e) => edit(r.line, { speaker: e.target.value })}
-                            className={`${INPUT} min-w-[80px] max-w-[220px]`}
-                          />
-                        </td>
-                        <td className={CELL}>
-                          {/* design-allow: py-1(12.5px) 与 compact(7px 9px, 13px) 高度差 6px 且描边色不同（--line 对 --hairline）。 */}
-                          <input
                             value={r.lang}
                             list="annot-langs"
                             onChange={(e) => edit(r.line, { lang: e.target.value })}
@@ -808,7 +797,7 @@ function AnnotPageImpl() {
                     {!pageRows.length ? (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={5}
                           className="px-2 py-8 text-center text-[var(--meta)]"
                         >
                           {t("s.annot.noRows")}

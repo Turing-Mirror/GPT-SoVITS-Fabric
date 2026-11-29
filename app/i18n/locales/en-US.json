@@ -777,7 +777,6 @@
     "annot.relocatedNone": "No missing audio was found in this folder.",
     "annot.colLine": "Line",
     "annot.colWav": "Audio",
-    "annot.colSpeaker": "Speaker",
     "annot.colLang": "Language",
     "annot.colText": "Text",
     "annot.play": "Play",

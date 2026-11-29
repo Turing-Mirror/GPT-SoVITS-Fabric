@@ -777,7 +777,6 @@
     "annot.relocatedNone": "該目錄中沒有找到缺失的音訊。",
     "annot.colLine": "行",
     "annot.colWav": "音訊",
-    "annot.colSpeaker": "說話人",
     "annot.colLang": "語種",
     "annot.colText": "文字",
     "annot.play": "試聽",

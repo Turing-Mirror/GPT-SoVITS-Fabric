@@ -777,7 +777,6 @@
     "annot.relocatedNone": "このフォルダーには不足している音声が見つかりませんでした。",
     "annot.colLine": "行",
     "annot.colWav": "音声",
-    "annot.colSpeaker": "話者",
     "annot.colLang": "言語",
     "annot.colText": "テキスト",
     "annot.play": "再生",

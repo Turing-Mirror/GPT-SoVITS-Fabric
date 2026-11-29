@@ -777,7 +777,6 @@
     "annot.relocatedNone": "Aucun audio manquant n’a été trouvé dans ce dossier.",
     "annot.colLine": "Ligne",
     "annot.colWav": "Audio",
-    "annot.colSpeaker": "Locuteur",
     "annot.colLang": "Langue",
     "annot.colText": "Texte",
     "annot.play": "Écouter",

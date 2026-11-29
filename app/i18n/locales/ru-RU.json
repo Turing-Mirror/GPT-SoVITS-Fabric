@@ -777,7 +777,6 @@
     "annot.relocatedNone": "В этой папке не найдено недостающих аудио.",
     "annot.colLine": "Стр.",
     "annot.colWav": "Аудио",
-    "annot.colSpeaker": "Диктор",
     "annot.colLang": "Язык",
     "annot.colText": "Текст",
     "annot.play": "Прослушать",

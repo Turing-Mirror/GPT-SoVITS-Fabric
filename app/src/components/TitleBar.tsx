@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SegmentControl } from "./SegmentControl";
-import { Tooltip } from "./Tooltip";
 import { navPages, type PageId } from "../lib/nav";
 import { useI18n } from "../i18n";
 import logo from "../assets/brand/gsvf-main-logo.svg";
@@ -10,9 +9,6 @@ import logo from "../assets/brand/gsvf-main-logo.svg";
 const NAME_GAP = 16;
 /** 截短后的页签名至少保留的宽度。 */
 const MIN_LABEL = 28;
-/** 截短处渐隐的长度。 */
-const FADE = 14;
-const FADE_MASK = `linear-gradient(to right, #000 calc(100% - ${FADE}px), transparent)`;
 
 /**
  * 页签名总宽度要压到 target 以内时，每个名字最多能占多宽：
@@ -103,26 +99,19 @@ export function TitleBar({
 
   const options = pages.map((p, i) => {
     const cut = fade?.cut[i] ? fade.cap : null;
-    const name = (
-      <span
-        data-tab-label
-        className="block overflow-hidden whitespace-nowrap"
-        style={cut == null ? undefined : { maxWidth: cut, maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK }}
-      >
-        {p.label}
-      </span>
-    );
     return {
       id: p.id as PageId,
       label: (
         <span className="inline-flex items-center">
-          {cut == null ? (
-            name
-          ) : (
-            <Tooltip text={String(p.label)} triggerClassName="inline-flex min-w-0">
-              {name}
-            </Tooltip>
-          )}
+          {/* 截短后的渐隐与全文提示由 FadeOverflow 负责。 */}
+          <span
+            data-tab-label
+            data-fade
+            className="block overflow-hidden whitespace-nowrap"
+            style={cut == null ? undefined : { maxWidth: cut }}
+          >
+            {p.label}
+          </span>
           {"badge" in p && p.badge && plazaUnread ? (
             <span
               className="inline-block w-[5px] h-[5px] rounded-full bg-[var(--notify)] ml-1.5 align-middle animate-[pulse_2.4s_var(--ease)_infinite]"

@@ -777,7 +777,6 @@
     "annot.relocatedNone": "该目录中没有找到缺失的音频。",
     "annot.colLine": "行",
     "annot.colWav": "音频",
-    "annot.colSpeaker": "说话人",
     "annot.colLang": "语种",
     "annot.colText": "文本",
     "annot.play": "试听",

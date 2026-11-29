@@ -777,7 +777,6 @@
     "annot.relocatedNone": "No se encontró ningún audio faltante en esta carpeta.",
     "annot.colLine": "Línea",
     "annot.colWav": "Audio",
-    "annot.colSpeaker": "Hablante",
     "annot.colLang": "Idioma",
     "annot.colText": "Texto",
     "annot.play": "Reproducir",
