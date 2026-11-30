@@ -27,6 +27,9 @@ pub const PACK_NAME: &str = "vcredist-x64.zip";
 /// 发布仓的 Release 标签，直连备用地址用它拼。
 /// 与发布仓的标签约定一致（`GSV-` 前缀那五条 + 这一条）。
 pub const RELEASE_TAG: &str = "GSV-vcredist";
+/// RVC Fabric 发布仓里的同一个安装包。
+const RVC_PACK_URL: &str =
+    "https://cnb.cool/Turing-Mirror/RVC-Fabric-Releases/-/releases/download/vcredist/vcredist-x64.zip";
 
 pub fn pack_dir(root: &Path) -> PathBuf {
     root.join("VCREDIST")
@@ -125,8 +128,9 @@ pub fn ensure_pack(
     if PACK_SHA.is_empty() {
         return Err(crate::i18n::t("s.vcrPackMissing"));
     }
-    // 备用源：按 sha 寻址要等 CNB 建索引，刚传上去的包会 404 一阵子。
-    let extra = crate::engine_assets::release_urls(root, RELEASE_TAG, PACK_NAME);
+    // 清单里没有这一项时的备用源：与 RVC Fabric 是同一个文件（SHA-256 相同）。
+    let mut extra = vec![RVC_PACK_URL.to_string()];
+    extra.extend(crate::engine_assets::release_urls(root, RELEASE_TAG, PACK_NAME));
     crate::engine_assets::fetch_pack_with_fallback(
         PACK_NAME,
         PACK_SHA,

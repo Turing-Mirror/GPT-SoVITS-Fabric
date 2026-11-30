@@ -74,6 +74,14 @@ TAG_SETUP = "GSV-setup"
 #: 而 Release 附件按扩展名给 image/jpeg，也没有 nosniff。
 TAG_COVERS = "GSV-covers"
 
+#: 2026-11-22 CNB 封禁了旧的 GSV 发布仓，11-24 重建的同名仓库只放清单等小文件，
+#: Release 附件与 LFS 全部不可用。清单里不再出现这两类地址，大文件改由 ModelScope
+#: 提供（catalog/modelscope.json）。
+RETIRED_PREFIXES = (f"{CNB_BASE}/-/releases/", f"{CNB_BASE}/-/lfs/")
+
+#: VC++ 运行库安装包与 RVC Fabric 是同一个文件（SHA-256 相同），从 RVC 的发布仓下载。
+VCREDIST_URL = "https://cnb.cool/Turing-Mirror/RVC-Fabric-Releases/-/releases/download/vcredist/vcredist-x64.zip"
+
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -221,7 +229,7 @@ def build_roles(src: dict, rep: Report) -> list[dict]:
                 entry[k] = v[k]
         if cover := str(v.get("cover", "")).strip():
             entry["cover"] = cover
-            entry["cover_url"] = asset_url(TAG_COVERS, cover)
+            entry["cover_url"] = raw_url(cover)
         out.append(entry)
     return out
 
@@ -392,10 +400,44 @@ def build(src: dict, rep: Report, modelscope: dict[str, str] | None = None) -> d
                 "release_tag": TAG_GSV_CPP,
                 "urls": [asset_url(TAG_GSV_CPP, name)],
             }
+    if vc := src.get("vcredist"):
+        name = str(vc.get("name", "")).strip()
+        if not name:
+            rep.error("vcredist: 缺 name")
+        else:
+            out["vcredist"] = {
+                "name": name,
+                "channel": "release",
+                "size_bytes": need_size(rep, "vcredist", vc),
+                "sha256": need_sha(rep, "vcredist", vc),
+                "urls": [str(u) for u in vc.get("urls") or [VCREDIST_URL]],
+            }
     for section, value in out.items():
         if section != "app":
             apply_modelscope(value, modelscope or {})
+            drop_retired(value, rep, section)
     return out
+
+
+def retired(url: str) -> bool:
+    return url.startswith(RETIRED_PREFIXES)
+
+
+def drop_retired(node: Any, rep: Report, who: str) -> None:
+    """去掉已经下线的 GSV CNB 下载地址。去掉后一个地址都不剩就报错。"""
+    if isinstance(node, dict):
+        if isinstance(node.get("urls"), list):
+            node["urls"] = [u for u in node["urls"] if not retired(str(u))]
+            if not node["urls"]:
+                rep.error(f"{who}: 没有可用的下载地址（CNB 上的 GSV 附件已下线，需在 modelscope.json 里补镜像）")
+        for key in ("pack_url", "cover_url"):
+            if retired(str(node.get(key, ""))):
+                rep.error(f"{who}.{key}: 指向已下线的 CNB 附件")
+        for key, value in node.items():
+            drop_retired(value, rep, f"{who}.{key}")
+    elif isinstance(node, list):
+        for i, value in enumerate(node):
+            drop_retired(value, rep, f"{who}[{i}]")
 
 
 def loopback(doc: dict, rep: Report) -> None:
@@ -488,7 +530,7 @@ def main() -> int:
         bp = Path(args.bundle)
         bundled = json.loads(bp.read_text(encoding="utf-8")) if bp.is_file() else {}
         for k in ("schema", "format", "cnb_repo", "runtime_release_tag", "manifest_urls",
-                  "app", "engine_core", "runtimes", "roles", "voices", "extras", "gsv-cpp"):
+                  "app", "engine_core", "runtimes", "roles", "voices", "extras", "gsv-cpp", "vcredist"):
             if k in doc:
                 bundled[k] = doc[k]
         bp.write_text(json.dumps(bundled, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

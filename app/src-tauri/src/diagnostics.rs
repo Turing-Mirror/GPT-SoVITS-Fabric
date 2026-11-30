@@ -101,7 +101,36 @@ fn adopt_specific_cause(d: &mut Diagnostic, source_code: Option<&str>, params: &
 }
 
 /// Internal String-returning APIs keep their ABI; IPC unwraps this into an object.
-pub fn encode(d: &Diagnostic) -> String { serde_json::to_string(d).expect("diagnostic serializes") }
+pub fn encode(d: &Diagnostic) -> String {
+    log_failure(d);
+    serde_json::to_string(d).expect("diagnostic serializes")
+}
+
+/// 每次失败写一条进软件日志：用户只报 error_id 时，诊断包里的日志能按它找到
+/// 完整的原始错误。同一个 error_id 只写一次；详情截到 8000 字节。
+fn log_failure(d: &Diagnostic) {
+    static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    if !d.is_failure() {
+        return;
+    }
+    if let Ok(mut last) = LAST.lock() {
+        if *last == d.error_id {
+            return;
+        }
+        last.clone_from(&d.error_id);
+    }
+    let mut detail = d.detail.text.clone();
+    if detail.len() > 8000 {
+        let mut cut = 8000;
+        while !detail.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        detail.truncate(cut);
+        detail.push_str("\n[truncated]");
+    }
+    crate::logging::shell_log!("diagnostic {} {:?}/{} {}\n{}", d.error_id, d.scope.feature,
+        d.scope.stage.as_deref().unwrap_or("-"), d.code, detail);
+}
 pub fn summary(error: &str) -> String {
     decode(error).map(|d| crate::i18n::t(&d.title.key)).unwrap_or_else(|| error.into())
 }

@@ -1,22 +1,22 @@
 {
   "schema": 3,
   "app": {
-    "name": "GPT-SoVITS-Fabric-Setup-1.0.4.exe",
-    "version": "1.0.4",
+    "name": "GPT-SoVITS-Fabric-Setup-1.0.7.exe",
+    "version": "1.0.7",
     "channel": "release",
-    "size_bytes": 26196311,
-    "sha256": "771f164d3db31009b4f86908629f74ffc389366eb24b73bb1ee74d8908b06e43",
+    "size_bytes": 26565775,
+    "sha256": "1254cc1299ef6559a5b1056ba15c4554fb300909cfabb6fb6392fd1b24bf3735",
     "urls": [
-      "https://cdn.turingmirror.com/f/gpt-sovits-fabric/GPT-SoVITS-Fabric-Setup-1.0.4.exe"
+      "https://cdn.turingmirror.com/f/gpt-sovits-fabric/GPT-SoVITS-Fabric-Setup-1.0.7.exe"
     ],
     "gui": {
       "package_type": "full_package",
-      "version": "1.0.4",
+      "version": "1.0.7",
       "kind": "exe",
-      "url": "https://cdn.turingmirror.com/f/gpt-sovits-fabric/GPT-SoVITS-Fabric-Setup-1.0.4.exe",
-      "sha256": "771f164d3db31009b4f86908629f74ffc389366eb24b73bb1ee74d8908b06e43",
-      "size_bytes": 26196311,
-      "notes": "运行环境和底模改用新的下载地址，无法访问时自动切换至备用地址。\n安装包和更新改在图灵镜官网提供下载。"
+      "url": "https://cdn.turingmirror.com/f/gpt-sovits-fabric/GPT-SoVITS-Fabric-Setup-1.0.7.exe",
+      "sha256": "1254cc1299ef6559a5b1056ba15c4554fb300909cfabb6fb6392fd1b24bf3735",
+      "size_bytes": 26565775,
+      "notes": "统一八种语言的界面文字、标点与提示，错误和状态提示不再显示内部名称，并移除重复的页面副标题和空状态说明。\n卡片已有作者按钮时不再在菜单中重复显示「作者主页」，并移除「我的发布」页内重复的「刷新」按钮。\n列表仅在超过一页时显示页码；参考音频和标注的语种选项改为显示语言名称，导出格式改为大写显示。\n修正「设置」中在线更新的说明文字，明确发现新版本时会先询问是否安装。"
     }
   },
   "community": {
@@ -50,8 +50,7 @@
           "sha256": "cf923a03d80ea3abc8371e375c0c10ed663543c3c519b9241c5ae9a52eb34fd2",
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/runtime/runtime-nvidia-2026.10.31.tar.gz",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-runtime/runtime-nvidia-2026.10.31.tar.gz"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/runtime/runtime-nvidia-2026.10.31.tar.gz"
           ],
           "sha256_urls": [
             "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main/assets/runtime/runtime-nvidia-2026.10.31.tar.gz.sha256"
@@ -76,8 +75,7 @@
           "sha256": "30910118ba208dc6ef599dca060d99bea44f55fc32665b0ed9f53ac816cc989f",
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/runtime/runtime-cpu-2026.10.31.tar.gz",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-runtime/runtime-cpu-2026.10.31.tar.gz"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/runtime/runtime-cpu-2026.10.31.tar.gz"
           ],
           "sha256_urls": [
             "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main/assets/runtime/runtime-cpu-2026.10.31.tar.gz.sha256"
@@ -105,7 +103,7 @@
       "series": "蔚蓝档案",
       "group": "研讨会",
       "cover": "ch-banner/tp-yuuka.jpg",
-      "cover_url": "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-covers/tp-yuuka.jpg"
+      "cover_url": "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main/ch-banner/tp-yuuka.jpg"
     }
   ],
   "thirdparty_voices": [],
@@ -129,7 +127,7 @@
       "series": "蔚蓝档案",
       "group": "研讨会",
       "cover": "ch-banner/tp-yuuka.jpg",
-      "cover_url": "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-covers/tp-yuuka.jpg"
+      "cover_url": "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main/ch-banner/tp-yuuka.jpg"
     }
   ],
   "extras": {
@@ -150,8 +148,7 @@
           "size_bytes": 766406144,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v5/s2Gv5turbo.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/s2Gv5turbo.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v5/s2Gv5turbo.pth"
           ]
         },
         {
@@ -160,8 +157,7 @@
           "size_bytes": 766385517,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v5/s2Gv5dev.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/s2Gv5dev.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v5/s2Gv5dev.pth"
           ]
         },
         {
@@ -170,8 +166,7 @@
           "size_bytes": 57761163,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v5/vocoder.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/vocoder.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v5/vocoder.pth"
           ]
         }
       ]
@@ -639,8 +634,7 @@
           "size_bytes": 155315150,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v2/s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v2/s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt"
           ]
         },
         {
@@ -649,8 +643,7 @@
           "size_bytes": 93534164,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v2/s2D2333k.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/s2D2333k.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v2/s2D2333k.pth"
           ]
         },
         {
@@ -659,8 +652,7 @@
           "size_bytes": 106035259,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v2/s2G2333k.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/s2G2333k.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v2/s2G2333k.pth"
           ]
         }
       ]
@@ -682,8 +674,7 @@
           "size_bytes": 769035145,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v3/s2Gv3.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-v3-base/s2Gv3.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v3/s2Gv3.pth"
           ]
         },
         {
@@ -692,8 +683,7 @@
           "size_bytes": 1402,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v3/models--nvidia--bigvgan_v2_24khz_100band_256x/config.json",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-v3-base/config.json"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v3/models--nvidia--bigvgan_v2_24khz_100band_256x/config.json"
           ]
         },
         {
@@ -702,8 +692,7 @@
           "size_bytes": 225179685,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v3/models--nvidia--bigvgan_v2_24khz_100band_256x/bigvgan_generator.pt",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-v3-base/bigvgan_generator.pt"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v3/models--nvidia--bigvgan_v2_24khz_100band_256x/bigvgan_generator.pt"
           ]
         }
       ]
@@ -725,8 +714,7 @@
           "size_bytes": 769025545,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v4/s2Gv4.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-v4-base/s2Gv4.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v4/s2Gv4.pth"
           ]
         },
         {
@@ -735,8 +723,7 @@
           "size_bytes": 57781109,
           "channel": "release",
           "urls": [
-            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v4/vocoder.pth",
-            "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-v4-base/vocoder.pth"
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/extras/gsv-v4/vocoder.pth"
           ]
         }
       ]
@@ -750,8 +737,7 @@
       "size_bytes": 840309330,
       "sha256": "6b68a21a344931460fc12288382eecfe751f67ddfb97eecf440ce6625eee63c5",
       "urls": [
-        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-hubert-bert.zip",
-        "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/base-hubert-bert.zip"
+        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-hubert-bert.zip"
       ]
     },
     "base-gpt-s1v3": {
@@ -761,8 +747,7 @@
       "size_bytes": 155285008,
       "sha256": "a0bdc3d323b3cdcd0b728f32c46c8d017c1f01b71d36c3357c0f6cfa15329ea8",
       "urls": [
-        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-gpt-s1v3.zip",
-        "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/base-gpt-s1v3.zip"
+        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-gpt-s1v3.zip"
       ]
     },
     "base-v2proplus": {
@@ -772,8 +757,7 @@
       "size_bytes": 434087597,
       "sha256": "4b1a31ec85c75333a3e5c0dc5f66885cd599b867c7b5feb8a470648540065e68",
       "urls": [
-        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-v2proplus.zip",
-        "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/base-v2proplus.zip"
+        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-v2proplus.zip"
       ]
     },
     "base-g2pw": {
@@ -783,8 +767,7 @@
       "size_bytes": 637296041,
       "sha256": "c74963eba422412f0e86c3623d7ef24251579fcef236f971f68c5c34516fade5",
       "urls": [
-        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-g2pw.zip",
-        "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/base-g2pw.zip"
+        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-g2pw.zip"
       ]
     },
     "base-langdetect": {
@@ -794,8 +777,7 @@
       "size_bytes": 131266386,
       "sha256": "a0fe2fbfb0decf18bd03b599e6ed3fb59060a2eca9fe2225d482cf768f164543",
       "urls": [
-        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-langdetect.zip",
-        "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-engine-core/base-langdetect.zip"
+        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/engine-core/base-langdetect.zip"
       ]
     }
   },
@@ -806,8 +788,7 @@
       "sha256": "265b64a65a9a4bb778978f9702c639fdfae80c79a5f370f290a50dc8442e3837",
       "release_tag": "GSV-cpp",
       "urls": [
-        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/gsv-cpp/gsv-cpp-engine-v2.zip",
-        "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-cpp/gsv-cpp-engine-v2.zip"
+        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/gsv-cpp/gsv-cpp-engine-v2.zip"
       ]
     },
     "shared": {
@@ -816,9 +797,17 @@
       "sha256": "e369c8d5ed4162c6c08a82a4092678fc476f20416f023c64e294b4619919fd76",
       "release_tag": "GSV-cpp",
       "urls": [
-        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/gsv-cpp/gsv-cpp-shared-v1.zip",
-        "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-cpp/gsv-cpp-shared-v1.zip"
+        "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/ba30c8ae2d8a533926d664f1691e3b757a6c3902/fabric/gsv-cpp/gsv-cpp-shared-v1.zip"
       ]
     }
+  },
+  "vcredist": {
+    "name": "vcredist-x64.zip",
+    "channel": "release",
+    "size_bytes": 25382564,
+    "sha256": "8070a3607eef0f8e24de95eef079426456ea7d30bfd25d722c23f77b1c3c6d60",
+    "urls": [
+      "https://cnb.cool/Turing-Mirror/RVC-Fabric-Releases/-/releases/download/vcredist/vcredist-x64.zip"
+    ]
   }
 }

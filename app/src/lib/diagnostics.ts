@@ -75,7 +75,25 @@ export function diagnosticContent(value: unknown, feature: Feature = "other"): E
   const cause = resolve(d.cause ?? message("diag.cause.unknown"));
   const steps = d.steps.map(resolve);
   const detail = `${d.detail.text}\n\nerror_id: ${d.error_id}${d.detail.log_ref ? `\nlog_ref: ${d.detail.log_ref}` : ""}\ntruncated: ${d.detail.truncated}`;
-  return { title, cause, steps, detail, copy: [title, cause, ...steps.map((s, i) => `${i + 1}. ${s}`), detail].join("\n") };
+  const line = errorLine(d.detail.text);
+  const head = [title, cause, ...steps.map((s, i) => `${i + 1}. ${s}`), ...(line ? [`error: ${line}`] : [])];
+  return { title, cause, steps, detail, copy: [...head, detail].join("\n") };
+}
+
+/**
+ * The line that names the failure. Python tracebacks print it last, so a pasted
+ * error that gets cut off keeps only the call stack. Copied text repeats it near
+ * the top when it is not already the first line of the detail.
+ */
+export function errorLine(detail: string): string {
+  const lines = detail.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const stack = lines.findIndex(line => line.startsWith("Traceback (most recent call last)"));
+  if (stack < 0) return "";
+  const exception = /^[A-Za-z_][\w.]*(Error|Exception|Exit|Interrupt)\b.*/;
+  for (let i = lines.length - 1; i > stack; i--) {
+    if (exception.test(lines[i])) return lines[i] === lines[0] ? "" : lines[i];
+  }
+  return "";
 }
 
 /** String compatibility for existing state/hooks, without losing the wire object. */
