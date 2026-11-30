@@ -120,7 +120,7 @@ export function ApiSection() {
               min={PORT_MIN}
               max={PORT_MAX}
               value={portText}
-              invalid={validPort(portText) === null}
+              invalid={openai !== null && validPort(portText) === null}
               disabled={!openai || busy}
               aria-label={t("api.openaiPort")}
               onChange={setPortText}
