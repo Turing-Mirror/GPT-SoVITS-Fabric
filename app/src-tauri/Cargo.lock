@@ -1624,7 +1624,7 @@ dependencies = [
 [[package]]
 name = "fabric-diagnostics"
 version = "0.1.0"
-source = "git+https://github.com/Turing-Mirror/fabric-diagnostics.git?rev=bf349861939b0f7bbc9a27d981f234f9429fb7a3#bf349861939b0f7bbc9a27d981f234f9429fb7a3"
+source = "git+https://github.com/Turing-Mirror/fabric-diagnostics.git?rev=606d114cac77f1bcd70abe45ed3a5fd64131f497#606d114cac77f1bcd70abe45ed3a5fd64131f497"
 dependencies = [
  "serde",
  "serde_json",
@@ -2166,6 +2166,9 @@ dependencies = [
  "fabric-diagnostics",
  "flate2",
  "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "keyring",
  "openidconnect",
  "regex",
@@ -2377,6 +2380,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "httpdate"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+
+[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2400,6 +2409,7 @@ dependencies = [
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",

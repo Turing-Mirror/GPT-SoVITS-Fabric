@@ -24,7 +24,7 @@ name = "catalog-check"
 path = "src/bin/catalog-check.rs"
 
 [dependencies]
-fabric-diagnostics = { git = "https://github.com/Turing-Mirror/fabric-diagnostics.git", rev = "bf349861939b0f7bbc9a27d981f234f9429fb7a3" }
+fabric-diagnostics = { git = "https://github.com/Turing-Mirror/fabric-diagnostics.git", rev = "606d114cac77f1bcd70abe45ed3a5fd64131f497" }
 trm-app-protocol = { git = "https://github.com/Turing-Mirror/trm-app-protocol.git", rev = "f02269b436215a04980b0b450edf7764a5d79493" }
 tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
@@ -37,6 +37,9 @@ ripget = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync", "net", "io-util"] }
 # Catalog JSON fetch (lightweight)
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 openidconnect = { version = "=4.1.0", features = ["timing-resistant-secret-traits"] }
 keyring = { version = "=4.2.0", features = ["v1"] }
 url = "2"

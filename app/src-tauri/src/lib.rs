@@ -28,6 +28,7 @@ mod known_issues;
 mod legacy;
 mod link_check;
 mod local_api;
+mod openai_api;
 mod logging;
 mod mirrors;
 pub mod paths;
@@ -62,6 +63,16 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 struct AppState {
     root: PathBuf,
+}
+
+#[tauri::command]
+fn openai_api_status() -> Value {
+    openai_api::status()
+}
+
+#[tauri::command]
+async fn openai_api_set(enabled: bool, port: u16) -> Result<Value, diagnostics::CommandError> {
+    openai_api::set(enabled, port).await
 }
 
 fn root_clone(state: &State<'_, Mutex<AppState>>) -> Result<PathBuf, String> {
@@ -2006,6 +2017,8 @@ pub fn run() {
             diagnostics_preview,
             diagnostics_summary_text,
             api_mcp_path,
+            openai_api_status,
+            openai_api_set,
             cache_status,
             cache_clear,
             consult_build,
@@ -2166,6 +2179,7 @@ pub fn run() {
             window_watch::round_corners(&main_window);
             if !local_api::headless() {window_watch::report_and_rescue(&main_window, &crate::i18n::t("s.ad667e5e16"));}
             local_api::start(app.handle(),root.clone()).map_err(std::io::Error::other)?;
+            openai_api::start(app.handle(), root.clone());
 
             // A blank window is the one failure the user cannot describe and we
             // cannot see. If the UI never reports back, say so in the log with
@@ -2287,6 +2301,7 @@ pub fn run() {
         .run(|app, event| {
             // 退出时再清一遍，把本会话分离/下载留下的中间文件收掉。
             if let tauri::RunEvent::Exit = event {
+                openai_api::stop();
                 if let Some(service)=app.try_state::<std::sync::Arc<trm_app_protocol::Service>>() {service.remove_running_record();}
                 if let Ok(g) = app.state::<Mutex<AppState>>().lock() {
                     synth::shutdown();

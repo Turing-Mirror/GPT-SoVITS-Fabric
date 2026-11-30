@@ -43,6 +43,36 @@ cap.call 接收 capability、arguments，以及可选 clientId/requestId。相�
 
 运行依赖和模型沿用本软件现有安装流程。API 不自行下载模型，不代替用户选择音色。未安装运行环境或指定资源不存在时返回实际错误。
 
+## OpenAI 兼容接口
+
+只支持 OpenAI 语音接口的软件可以使用本软件的角色朗读。在「其他」页的「API 与 MCP」中开启「OpenAI 兼容接口」，复制地址，填入该软件的接口地址（Base URL）。API Key 可以填写任意内容。默认端口为 9881，可以在同一处修改。
+
+接口只监听本机 127.0.0.1，局域网中的其他设备无法访问。软件以 `--headless` 启动时，已开启的接口同样启动。
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| GET /v1/models | 返回模型 `gpt-sovits` |
+| GET /v1/audio/voices | 返回可用角色的 id 与名称 |
+| POST /v1/audio/speech | 合成语音，直接返回音频 |
+
+`POST /v1/audio/speech` 接收以下字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| input | 必填，要朗读的文字，最多 4096 个字符 |
+| voice | 必填，角色 id 或角色名称（名称不区分大小写） |
+| response_format | mp3（默认）、wav、flac、opus、aac、pcm；pcm 为 24 kHz、16 位、单声道 |
+| speed | 可选，0.5 至 2.0 |
+| model | 可以填写任意值 |
+
+参考音频使用合成页为该角色选中的主参考；未选择时使用该角色列表中的第一条。参数依次采用角色作者的推荐值和用户在合成页保存的值，请求中的 speed 最后生效。同一时间只处理一个合成请求，界面或其他接口正在合成时，请求最多等待 120 秒。
+
+示例：
+
+    curl http://127.0.0.1:9881/v1/audio/speech -H "Content-Type: application/json" -d "{\"model\":\"gpt-sovits\",\"voice\":\"角色名称\",\"input\":\"你好。\"}" -o out.mp3
+
+出错时返回 OpenAI 格式的 `error` 对象。`runtime_missing` 表示尚未安装运行环境，`no_reference` 表示该角色没有参考音频，`busy` 表示等待超时，`audio_tools_missing` 表示缺少转换 opus、aac、pcm 所需的音频工具。
+
 ## 界面适配
 
 Manifest 同时发布原前端入口和通用 Host 协议，供原生容器加载软件实际页面。UI 命令桥接不作为 Agent 的任意执行工具暴露。托管适配仍在 Neptune 验证；普通独立窗口和 API 可分别使用。
