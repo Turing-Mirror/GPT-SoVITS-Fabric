@@ -1752,5 +1752,16 @@
       "voicechange": "Voice conversion did not finish.",
       "provisionVbcable": "Virtual sound card installation did not finish."
     }
+  },
+  "api": {
+    "title": "API and MCP",
+    "mcp": "MCP configuration",
+    "mcpMissing": "This build does not include the MCP program.",
+    "copyConfig": "Copy configuration",
+    "tools": "Available functions",
+    "docs": "Usage instructions"
+  },
+  "apiTools": {
+    "gsv": "List characters, synthesize speech"
   }
 }

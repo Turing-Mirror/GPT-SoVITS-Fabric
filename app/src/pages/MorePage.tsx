@@ -11,6 +11,7 @@ import { allLinks } from "../lib/links";
 import { tip } from "../lib/glossary";
 import type { EngineStatus, ProvisionStatus } from "../lib/engine";
 import { StorageSection } from "../components/StorageSection";
+import { ApiSection } from "../components/ApiSection";
 import { t } from "../i18n/t";
 import { askConfirm } from "trm-ui/fabric";
 import { DiagnosticsDialog, type DiagReport } from "../components/DiagnosticsDialog";
@@ -554,6 +555,8 @@ export function MorePage({
           训练产物现在落在 User_Data/train 下，一个实验就是几个 GB，
           这一块是用户唯一能看见「谁占了我的盘」的地方。 */}
       <StorageSection />
+
+      <ApiSection />
 
       <Block id="more-community" title={t("s.2bd28fc9c2")}>
         <Group>

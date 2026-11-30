@@ -1752,5 +1752,16 @@
       "voicechange": "语音转换未能完成。",
       "provisionVbcable": "虚拟声卡安装未完成。"
     }
+  },
+  "api": {
+    "title": "API 与 MCP",
+    "mcp": "MCP 配置",
+    "mcpMissing": "当前版本未附带 MCP 程序。",
+    "copyConfig": "复制配置",
+    "tools": "可用功能",
+    "docs": "使用说明"
+  },
+  "apiTools": {
+    "gsv": "查询角色、合成语音"
   }
 }

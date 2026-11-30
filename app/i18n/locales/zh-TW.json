@@ -1752,5 +1752,16 @@
       "voicechange": "語音轉換未能完成。",
       "provisionVbcable": "虛擬音效卡安裝未完成。"
     }
+  },
+  "api": {
+    "title": "API 與 MCP",
+    "mcp": "MCP 設定",
+    "mcpMissing": "目前版本未附帶 MCP 程式。",
+    "copyConfig": "複製設定",
+    "tools": "可用功能",
+    "docs": "使用說明"
+  },
+  "apiTools": {
+    "gsv": "查詢角色、合成語音"
   }
 }

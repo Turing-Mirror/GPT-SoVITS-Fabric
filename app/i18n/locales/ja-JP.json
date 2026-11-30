@@ -1752,5 +1752,16 @@
       "voicechange": "音声変換を完了できませんでした。",
       "provisionVbcable": "仮想サウンドカードのインストールが完了しませんでした。"
     }
+  },
+  "api": {
+    "title": "API と MCP",
+    "mcp": "MCP 設定",
+    "mcpMissing": "現在のバージョンには MCP プログラムが含まれていません。",
+    "copyConfig": "設定をコピー",
+    "tools": "利用可能な機能",
+    "docs": "使用説明"
+  },
+  "apiTools": {
+    "gsv": "キャラクターの照会、音声合成"
   }
 }

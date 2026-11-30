@@ -1752,5 +1752,16 @@
       "voicechange": "음성 변환을 완료하지 못했습니다.",
       "provisionVbcable": "가상 사운드 카드 설치가 완료되지 않았습니다."
     }
+  },
+  "api": {
+    "title": "API 및 MCP",
+    "mcp": "MCP 구성",
+    "mcpMissing": "현재 버전에는 MCP 프로그램이 포함되어 있지 않습니다.",
+    "copyConfig": "구성 복사",
+    "tools": "사용 가능한 기능",
+    "docs": "사용 안내"
+  },
+  "apiTools": {
+    "gsv": "캐릭터 조회, 음성 합성"
   }
 }

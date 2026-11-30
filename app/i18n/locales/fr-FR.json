@@ -1752,5 +1752,16 @@
       "voicechange": "La conversion vocale n'a pas pu être terminée.",
       "provisionVbcable": "L’installation de la carte son virtuelle n’a pas abouti."
     }
+  },
+  "api": {
+    "title": "API et MCP",
+    "mcp": "Configuration MCP",
+    "mcpMissing": "Cette version n'inclut pas le programme MCP.",
+    "copyConfig": "Copier la configuration",
+    "tools": "Fonctions disponibles",
+    "docs": "Instructions d'utilisation"
+  },
+  "apiTools": {
+    "gsv": "Lister les personnages, synthétiser la parole"
   }
 }
