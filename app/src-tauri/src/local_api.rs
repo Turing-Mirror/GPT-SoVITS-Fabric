@@ -13,6 +13,49 @@ use tauri::{AppHandle, Listener, Manager};
 use tauri_plugin_opener::OpenerExt;
 use trm_app_protocol::{discovery::Installation, jobs::JobContext, *};
 include!(concat!(env!("OUT_DIR"), "/ui_dispatch.rs"));
+/// ffmpeg arguments for formats the synthesis worker cannot write itself (it writes wav and flac).
+fn conversion_args(format: &str) -> Option<&'static [&'static str]> {
+    match format {
+        "mp3" => Some(&["-c:a", "libmp3lame", "-b:a", "192k"]),
+        "m4a" => Some(&["-c:a", "aac", "-b:a", "192k"]),
+        _ => None,
+    }
+}
+
+/// Converts the synthesized file to the requested format and removes the intermediate file.
+fn convert_output(root: &std::path::Path, path: PathBuf, format: &str) -> Result<PathBuf, ApiError> {
+    let Some(codec) = conversion_args(format) else { return Ok(path) };
+    if path.extension().and_then(|e| e.to_str()) == Some(format) {
+        return Ok(path);
+    }
+    let ffmpeg = paths::audio_tool(root, "ffmpeg")
+        .ok_or_else(|| ApiError::new("audio_tools_missing", "Audio conversion is unavailable"))?;
+    let target = path.with_extension(format);
+    let mut command = std::process::Command::new(ffmpeg);
+    command
+        .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(&path)
+        .arg("-vn")
+        .args(codec)
+        .arg(&target)
+        .stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let output = command.output()?;
+    if !output.status.success() {
+        let _ = std::fs::remove_file(&target);
+        return Err(ApiError::new(
+            "conversion_failed",
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
+    }
+    let _ = std::fs::remove_file(&path);
+    Ok(target)
+}
+
 pub fn headless() -> bool {
     std::env::args().any(|arg| arg == "--headless")
 }
@@ -270,6 +313,7 @@ impl Application for AudioApp {
                 .as_str()
                 .ok_or_else(|| ApiError::new("output_missing", "No speech output"))?,
         );
+        let path = convert_output(&self.root, path, args["format"].as_str().unwrap_or("wav"))?;
         let probe = paths::audio_tool(&self.root, "ffprobe")
             .ok_or_else(|| ApiError::new("audio_tools_missing", "Audio probe is unavailable"))?;
         let artifact = trm_app_protocol::media::audio_artifact(
@@ -371,5 +415,51 @@ fn label_schema(schema: &mut Value) {
     }
     if let Some(items) = schema.get_mut("items") {
         label_schema(items);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_formats_are_not_converted() {
+        let path = PathBuf::from("missing/job.wav");
+        assert_eq!(convert_output(std::path::Path::new("."), path.clone(), "wav").unwrap(), path);
+        assert_eq!(convert_output(std::path::Path::new("."), path.clone(), "flac").unwrap(), path);
+        assert!(conversion_args("mp3").is_some() && conversion_args("m4a").is_some());
+    }
+
+    /// Uses the development product root when it has ffmpeg; skipped otherwise.
+    #[test]
+    fn mp3_is_converted_from_wav() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/dev-root");
+        if paths::audio_tool(&root, "ffmpeg").is_none() {
+            return;
+        }
+        let dir = crate::testutil::scratch("local-api-convert");
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("job.wav");
+        let mut writer = std::io::BufWriter::new(std::fs::File::create(&wav).unwrap());
+        use std::io::Write;
+        let (rate, samples) = (16_000u32, 16_000u32);
+        let data = samples * 2;
+        writer.write_all(b"RIFF").unwrap();
+        writer.write_all(&(36 + data).to_le_bytes()).unwrap();
+        writer.write_all(b"WAVEfmt ").unwrap();
+        for v in [16u32] { writer.write_all(&v.to_le_bytes()).unwrap(); }
+        for v in [1u16, 1] { writer.write_all(&v.to_le_bytes()).unwrap(); }
+        for v in [rate, rate * 2] { writer.write_all(&v.to_le_bytes()).unwrap(); }
+        for v in [2u16, 16] { writer.write_all(&v.to_le_bytes()).unwrap(); }
+        writer.write_all(b"data").unwrap();
+        writer.write_all(&data.to_le_bytes()).unwrap();
+        writer.write_all(&vec![0u8; data as usize]).unwrap();
+        drop(writer);
+        let out = convert_output(&root, wav.clone(), "mp3").unwrap();
+        assert_eq!(out, dir.join("job.mp3"));
+        assert!(out.is_file() && !wav.exists());
+        let head = std::fs::read(&out).unwrap();
+        assert!(head.starts_with(b"ID3") || head.starts_with(&[0xFF]));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

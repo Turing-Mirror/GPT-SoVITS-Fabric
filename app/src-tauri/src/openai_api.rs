@@ -140,9 +140,9 @@ impl AudioFormat {
         }
     }
 
+    /// The synthesis worker writes only wav and flac; other formats are converted from wav.
     fn synthesis_format(self) -> &'static str {
         match self {
-            Self::Mp3 => "mp3",
             Self::Flac => "flac",
             _ => "wav",
         }
@@ -161,6 +161,7 @@ impl AudioFormat {
 
     fn conversion_args(self) -> &'static [&'static str] {
         match self {
+            Self::Mp3 => &["-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3"],
             Self::Opus => &["-c:a", "libopus", "-f", "ogg"],
             Self::Aac => &["-c:a", "aac", "-f", "adts"],
             Self::Pcm => &["-f", "s16le", "-ac", "1", "-ar", "24000"],
@@ -240,7 +241,11 @@ fn normalize_wav(wav: &str) -> String {
     wav.replace('\\', "/").trim_start_matches("./").to_string()
 }
 
-fn select_reference<'a>(role: &'a Value, cfg: &Map<String, Value>) -> ApiResult<&'a Value> {
+fn select_reference<'a>(
+    role: &'a Value,
+    cfg: &Map<String, Value>,
+    probe: Option<&Path>,
+) -> ApiResult<&'a Value> {
     let primary = cfg
         .get(&format!(
             "synth_references:{}",
@@ -256,10 +261,19 @@ fn select_reference<'a>(role: &'a Value, cfg: &Map<String, Value>) -> ApiResult<
             .flatten()
             .flat_map(|list| list["rows"].as_array().into_iter().flatten())
     };
+    let usable = |row: &&Value| row["text"].as_str().is_some_and(|t| !t.trim().is_empty());
     primary
         .and_then(|wav| {
             rows().find(|row| row["wav"].as_str().is_some_and(|v| normalize_wav(v) == wav))
         })
+        // Like the synthesis page, skip references the model rejects for their length.
+        .or_else(|| {
+            rows()
+                .filter(usable)
+                .take(PROBE_LIMIT)
+                .find(|row| reference_fits(row["abs"].as_str().map(Path::new), probe))
+        })
+        .or_else(|| rows().find(usable))
         .or_else(|| rows().next())
         .ok_or_else(|| {
             ApiError::invalid(
@@ -267,6 +281,72 @@ fn select_reference<'a>(role: &'a Value, cfg: &Map<String, Value>) -> ApiResult<
                 "The requested voice has no reference audio.",
             )
         })
+}
+
+/// The inference model accepts reference audio from 3 to 10 seconds.
+const REF_SECONDS: std::ops::RangeInclusive<f64> = 3.0..=10.0;
+
+/// How many candidate references are measured before falling back to the first one.
+const PROBE_LIMIT: usize = 20;
+
+/// A reference whose length cannot be read counts as usable, as on the synthesis page.
+fn reference_fits(path: Option<&Path>, probe: Option<&Path>) -> bool {
+    path.and_then(|p| wav_seconds(p).or_else(|| probe_seconds(probe?, p)))
+        .is_none_or(|seconds| REF_SECONDS.contains(&seconds))
+}
+
+/// Reads the length of any audio file with ffprobe.
+fn probe_seconds(probe: &Path, path: &Path) -> Option<f64> {
+    let mut command = Command::new(probe);
+    command
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().parse().ok())
+        .flatten()
+}
+
+/// Reads the length of a RIFF WAVE file from its header.
+fn wav_seconds(path: &Path) -> Option<f64> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(4096);
+    std::fs::File::open(path)
+        .ok()?
+        .take(4096)
+        .read_to_end(&mut head)
+        .ok()?;
+    if head.get(0..4)? != b"RIFF" || head.get(8..12)? != b"WAVE" {
+        return None;
+    }
+    let u32_at = |i: usize| Some(u32::from_le_bytes(head.get(i..i + 4)?.try_into().ok()?));
+    let (mut at, mut byte_rate) = (12, None);
+    while at + 8 <= head.len() {
+        let (id, size) = (&head[at..at + 4], u32_at(at + 4)? as usize);
+        if id == b"fmt " {
+            byte_rate = u32_at(at + 16).filter(|r| *r > 0);
+        } else if id == b"data" {
+            return Some(size as f64 / f64::from(byte_rate?));
+        }
+        at += 8 + size + (size & 1);
+    }
+    None
 }
 
 fn merge_params(role: &Value, cfg: &Map<String, Value>, speed: Option<f64>) -> Value {
@@ -323,7 +403,8 @@ fn prepare(root: &Path, request: SpeechRequest) -> ApiResult<PreparedSpeech> {
         message: "The requested voice was not found.",
     })?;
     let cfg = config::read(root);
-    let row = select_reference(role, &cfg)?;
+    let probe = paths::audio_tool(root, "ffprobe");
+    let row = select_reference(role, &cfg, probe.as_deref())?;
     if !paths::runtime_ready(root) {
         return Err(ApiError::unavailable(
             "runtime_missing",
@@ -475,6 +556,11 @@ fn synthesize(
         // Another producer can take admission after our is_busy check.
         if error == crate::i18n::t("s.synthErrBusy") {
             ApiError::busy()
+        } else if error.contains("synth.ref_length") {
+            ApiError::invalid(
+                "reference_length",
+                "The reference audio must be 3 to 10 seconds long. Choose another reference for this voice on the synthesis page.",
+            )
         } else {
             ApiError::failed()
         }
@@ -962,20 +1048,65 @@ mod tests {
     fn reference_saved_primary_fallback_and_missing() {
         let role = role();
         let mut cfg = Map::new();
-        assert_eq!(select_reference(&role, &cfg).unwrap()["text"], "First");
+        assert_eq!(
+            select_reference(&role, &cfg, None).unwrap()["text"],
+            "First"
+        );
         cfg.insert("synth_references:test-role".into(), json!({"primary":json!(["old.list", ".\\audio\\second.wav", "speaker", "en", "Old text"]).to_string()}));
-        let selected = select_reference(&role, &cfg).unwrap();
+        let selected = select_reference(&role, &cfg, None).unwrap();
         assert_eq!(selected["text"], "Second");
         assert_eq!(selected["lang"], "");
         cfg["synth_references:test-role"] =
             json!({"primary":json!(["list", "missing.wav", "", "", ""]).to_string()});
-        assert_eq!(select_reference(&role, &cfg).unwrap()["text"], "First");
+        assert_eq!(
+            select_reference(&role, &cfg, None).unwrap()["text"],
+            "First"
+        );
         cfg["synth_references:test-role"] = json!({"primary":"broken JSON"});
-        assert_eq!(select_reference(&role, &cfg).unwrap()["text"], "First");
-        let error =
-            select_reference(&json!({"id":"empty", "lists":[{"rows":[]}]}), &cfg).unwrap_err();
+        assert_eq!(
+            select_reference(&role, &cfg, None).unwrap()["text"],
+            "First"
+        );
+        let error = select_reference(&json!({"id":"empty", "lists":[{"rows":[]}]}), &cfg, None)
+            .unwrap_err();
         assert_eq!(error.status, StatusCode::BAD_REQUEST);
         assert_eq!(error.code, "no_reference");
+    }
+
+    #[test]
+    fn fallback_skips_references_outside_the_model_length() {
+        let dir = std::env::temp_dir().join(format!("openai-ref-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = |name: &str, seconds: u32| {
+            let rate = 16_000u32;
+            let data = rate * 2 * seconds;
+            let mut bytes = b"RIFF".to_vec();
+            bytes.extend((36 + data).to_le_bytes());
+            bytes.extend(b"WAVEfmt ");
+            bytes.extend(16u32.to_le_bytes());
+            bytes.extend(1u16.to_le_bytes());
+            bytes.extend(1u16.to_le_bytes());
+            bytes.extend(rate.to_le_bytes());
+            bytes.extend((rate * 2).to_le_bytes());
+            bytes.extend(2u16.to_le_bytes());
+            bytes.extend(16u16.to_le_bytes());
+            bytes.extend(b"data");
+            bytes.extend(data.to_le_bytes());
+            bytes.resize(bytes.len() + data as usize, 0);
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let (short, fit) = (wav("short.wav", 1), wav("fit.wav", 5));
+        assert_eq!(wav_seconds(Path::new(&fit)), Some(5.0));
+        let role = json!({"id":"r","lists":[{"rows":[
+            {"wav":"short.wav","abs":short,"text":"Short"},
+            {"wav":"fit.wav","abs":fit,"text":"Fit"}]}]});
+        assert_eq!(
+            select_reference(&role, &Map::new(), None).unwrap()["text"],
+            "Fit"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1064,16 +1195,17 @@ mod tests {
         ] {
             let format = AudioFormat::parse(Some(&json!(name))).unwrap();
             assert_eq!(format.content_type(), expected);
-            if matches!(
-                format,
-                AudioFormat::Mp3 | AudioFormat::Wav | AudioFormat::Flac
-            ) {
+            if matches!(format, AudioFormat::Wav | AudioFormat::Flac) {
                 assert_eq!(format.synthesis_format(), name);
                 assert!(format.conversion_args().is_empty());
             } else {
                 assert_eq!(format.synthesis_format(), "wav");
             }
         }
+        assert_eq!(
+            AudioFormat::Mp3.conversion_args(),
+            ["-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3"]
+        );
         assert_eq!(
             AudioFormat::Opus.conversion_args(),
             ["-c:a", "libopus", "-f", "ogg"]

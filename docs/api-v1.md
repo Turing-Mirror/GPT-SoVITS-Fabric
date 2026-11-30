@@ -71,7 +71,7 @@ cap.call 接收 capability、arguments，以及可选 clientId/requestId。相�
 
     curl http://127.0.0.1:9881/v1/audio/speech -H "Content-Type: application/json" -d "{\"model\":\"gpt-sovits\",\"voice\":\"角色名称\",\"input\":\"你好。\"}" -o out.mp3
 
-出错时返回 OpenAI 格式的 `error` 对象。`runtime_missing` 表示尚未安装运行环境，`no_reference` 表示该角色没有参考音频，`busy` 表示等待超时，`audio_tools_missing` 表示缺少转换 opus、aac、pcm 所需的音频工具。
+出错时返回 OpenAI 格式的 `error` 对象。`runtime_missing` 表示尚未安装运行环境，`no_reference` 表示该角色没有参考音频，`reference_length` 表示该角色的参考音频不在 3 至 10 秒之间，需要在合成页换一条参考，`busy` 表示等待超时，`audio_tools_missing` 表示缺少转换 mp3、opus、aac、pcm 所需的音频工具。
 
 ## 界面适配
 

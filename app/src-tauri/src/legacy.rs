@@ -149,6 +149,8 @@ mod tests {
 
     #[test]
     fn missing_scripts_report_missing_component() {
+        // Other tests switch the shared locale; hold it so both sides use the same language.
+        let _locale = crate::i18n::testing::pin("zh-CN");
         let empty = crate::testutil::scratch("legacy-empty");
         let _ = std::fs::create_dir_all(&empty);
         let e = open_infer_webui(&empty).unwrap_err();
