@@ -29,8 +29,8 @@ export function VulkanResourceAction({ jobs, disabled = false }: { jobs: ExtraJo
           </>
         ) : (
           <Btn
-            disabled={disabled || jobs.coreBusy || Object.keys(jobs.busyKeys).length > 0}
-            onClick={startVulkanDownload}
+            disabled={disabled}
+            onClick={() => startVulkanDownload(t("synth.vulkanResources"))}
           >
             {t("synth.vulkanDownload")}
           </Btn>

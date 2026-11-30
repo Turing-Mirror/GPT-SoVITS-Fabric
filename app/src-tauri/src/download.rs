@@ -7,13 +7,113 @@
 //! reconnect on HTTP 500 (ripget treats it as fatal), and a blocking API
 //! for Tauri commands.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use ripget::{DownloadOptions, ProgressReporter};
 use sha2::{Digest, Sha256};
+
+/// Admission for optional assets, engine-core and Vulkan. The mutex protects
+/// registration and empty-directory pruning; transfers/extraction never hold it.
+#[derive(Default)]
+pub(crate) struct AssetJobs(Mutex<HashMap<String, ActiveAssetJob>>);
+
+struct ActiveAssetJob {
+    cancel: Arc<AtomicBool>,
+    paths: Vec<PathBuf>,
+}
+
+pub(crate) struct AssetJob<'a> {
+    jobs: &'a AssetJobs,
+    id: String,
+    pub cancel: Arc<AtomicBool>,
+}
+
+pub(crate) fn asset_jobs() -> &'static AssetJobs {
+    static JOBS: OnceLock<AssetJobs> = OnceLock::new();
+    JOBS.get_or_init(AssetJobs::default)
+}
+
+/// Keep comparisons consistent for registration and shared-file removal.
+pub(crate) fn asset_path(path: &Path) -> PathBuf {
+    let path = path.to_string_lossy().replace('\\', "/");
+    PathBuf::from(if cfg!(windows) { path.to_lowercase() } else { path })
+}
+
+fn paths_overlap(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// Each download owns its destination and the resumable files derived from it.
+pub(crate) fn download_paths(destination: &Path) -> Vec<PathBuf> {
+    vec![destination.to_path_buf(), suffixed(destination, ".part"), suffixed(destination, ".part.src")]
+}
+
+impl AssetJobs {
+    pub(crate) fn begin(&self, id: &str) -> Result<AssetJob<'_>, String> {
+        let mut jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if jobs.contains_key(id) { return Err(crate::i18n::t("s.42b898eb36")); }
+        let cancel = Arc::new(AtomicBool::new(false));
+        jobs.insert(id.into(), ActiveAssetJob { cancel: cancel.clone(), paths: Vec::new() });
+        Ok(AssetJob { jobs: self, id: id.into(), cancel })
+    }
+
+    pub(crate) fn cancel(&self, id: Option<&str>, prefix: &str) {
+        let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for (key, job) in jobs.iter() {
+            if id.map_or_else(|| key.starts_with(prefix), |id| key == id) {
+                job.cancel.store(true, Ordering::SeqCst);
+            }
+        }
+    }
+
+    pub(crate) fn keys(&self, prefix: &str) -> Vec<String> {
+        let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut keys: Vec<_> = jobs.keys().filter_map(|key| key.strip_prefix(prefix).map(str::to_owned)).collect();
+        keys.sort();
+        keys
+    }
+
+    pub(crate) fn prune_empty_dir(&self, path: &Path, owner: &str) -> std::io::Result<()> {
+        let normalized = asset_path(path);
+        let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if jobs.iter().any(|(id, job)| id != owner && job.paths.iter().any(|other| paths_overlap(&normalized, other))) {
+            return Err(std::io::Error::other("directory is used by another resource task"));
+        }
+        // Registration/reservation cannot race between the check and removal.
+        // No recursive removal or network work runs under this mutex.
+        std::fs::remove_dir(path)
+    }
+}
+
+impl AssetJob<'_> {
+    /// Exact files, or a directory when the operation replaces that entire tree.
+    /// Reservations grow atomically, including after an online catalog resolves.
+    pub(crate) fn reserve(&self, paths: Vec<PathBuf>) -> Result<(), String> {
+        let paths: Vec<_> = paths.iter().map(|path| asset_path(path)).collect();
+        let mut jobs = self.jobs.0.lock().unwrap_or_else(|e| e.into_inner());
+        if jobs.iter().any(|(id, job)| id != &self.id && paths.iter().any(|path| {
+            job.paths.iter().any(|other| paths_overlap(path, other))
+        })) {
+            return Err(crate::i18n::t("s.42b898eb36"));
+        }
+        jobs.get_mut(&self.id).expect("registered asset job").paths.extend(paths);
+        Ok(())
+    }
+
+    pub(crate) fn check_cancelled(&self) -> Result<(), String> {
+        if self.cancel.load(Ordering::SeqCst) { Err(crate::i18n::t("s.a5ffdc95ee")) } else { Ok(()) }
+    }
+}
+
+impl Drop for AssetJob<'_> {
+    fn drop(&mut self) {
+        self.jobs.0.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.id);
+    }
+}
 
 /// UA 里的版本号跟包版本走。写死过的 1.3 在 1.5.4 上原样发了一年，服务端
 /// 按版本统计的数据全是错的；env! 在编译期取 Cargo.toml 的值，零运行时开销。
@@ -920,6 +1020,77 @@ async fn wait_first_byte_or_timeout(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_directory_cleanup_does_not_race_another_download() {
+        let jobs = AssetJobs::default();
+        let root = crate::testutil::scratch("parallel-prune");
+        std::fs::create_dir_all(&root).unwrap();
+        let removing = jobs.begin("extra:removing").unwrap();
+        removing.reserve(vec![root.join("removed.pth")]).unwrap();
+        let downloading = jobs.begin("extra:downloading").unwrap();
+        downloading.reserve(vec![root.join("pending.pth")]).unwrap();
+        assert!(jobs.prune_empty_dir(&root, "extra:removing").is_err());
+        assert!(root.is_dir());
+        drop(downloading);
+        jobs.prune_empty_dir(&root, "extra:removing").unwrap();
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn independent_downloads_use_the_shared_runtime_concurrently() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::time::Instant;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut clients = Vec::new();
+            while clients.len() < 2 {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                        let mut headers = Vec::new();
+                        while !headers.ends_with(b"\r\n\r\n") {
+                            let mut byte = [0];
+                            stream.read_exact(&mut byte).unwrap();
+                            headers.push(byte[0]);
+                        }
+                        clients.push((stream, String::from_utf8(headers).unwrap()));
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        assert!(Instant::now() < deadline, "both downloads must connect before either finishes");
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(error) => panic!("{error}"),
+                }
+            }
+            for (mut stream, request) in clients {
+                let body = if request.starts_with("GET /first ") { "first" } else { "second" };
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        let root = crate::testutil::scratch("parallel-downloads");
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = ["first", "second"].into_iter().map(|name| {
+                let destination = root.join(name);
+                scope.spawn(move || {
+                    download_request(DownloadRequest {
+                        urls: vec![format!("http://{address}/{name}")], root: None,
+                        dest: destination.clone(), expected_sha256: hex::encode(Sha256::digest(name.as_bytes())),
+                        size_hint: name.len() as u64, connections: None, kind: DownloadKind::Dependency,
+                    }, Arc::new(AtomicBool::new(false)), None).unwrap();
+                    assert_eq!(std::fs::read(&destination).unwrap(), name.as_bytes());
+                })
+            }).collect();
+            for handle in handles { handle.join().unwrap(); }
+        });
+        server.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn primary_source_selection_uses_url_order_and_latest_error() {

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -37,17 +37,8 @@ const SHARED_FILES: &[&str] = &[
     "bert_tokenizer/config.json",
 ];
 
-static INSTALL: Mutex<()> = Mutex::new(());
-static CANCEL: OnceLock<Arc<AtomicBool>> = OnceLock::new();
-
-fn cancel_flag() -> Arc<AtomicBool> {
-    CANCEL
-        .get_or_init(|| Arc::new(AtomicBool::new(false)))
-        .clone()
-}
-
 pub(crate) fn cancel() {
-    cancel_flag().store(true, Ordering::Release);
+    download::asset_jobs().cancel(Some("vulkan"), "");
 }
 
 pub(crate) fn asset_root(root: &Path) -> PathBuf {
@@ -61,6 +52,13 @@ pub(crate) fn cache_root(root: &Path) -> PathBuf {
 fn base_path(root: &Path) -> PathBuf {
     root.join("GPT_SoVITS/pretrained_models/gsv-v5-pretrained")
         .join(BASE_FILE)
+}
+
+fn install_paths(root: &Path) -> Vec<PathBuf> {
+    let destination = base_path(root);
+    let mut paths = vec![asset_root(root).join("engine"), asset_root(root).join("shared"), destination.clone()];
+    paths.extend(download::download_paths(&destination.with_extension("pth.vulkan-part")));
+    paths
 }
 
 fn base_ready(root: &Path) -> bool {
@@ -340,9 +338,9 @@ pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Valu
             "此设备无法使用 Vulkan 推理。",
         ));
     }
-    let _lock = INSTALL.try_lock().map_err(|_| i18n::t("s.synthErrBusy"))?;
-    let cancel = cancel_flag();
-    cancel.store(false, Ordering::Release);
+    let job = download::asset_jobs().begin("vulkan")?;
+    job.reserve(install_paths(root))?;
+    let cancel = job.cancel.clone();
     if missing(root).is_empty() {
         return Ok(json!({"ok": true}));
     }
@@ -353,6 +351,11 @@ pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Valu
         .filter(|d| d[GROUP].is_object())
         .unwrap_or(local);
     let total = missing_bytes(root, &data).max(1);
+    for part in ["engine", "shared"] {
+        if let Some(pack) = pack(&data, part) {
+            job.reserve(download::download_paths(&paths::update_cache(root).join(pack.name)))?;
+        }
+    }
     let result: Result<(), String> = (|| {
         let mut done = 0;
         for part in ["engine", "shared"] {
@@ -399,6 +402,28 @@ pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vulkan_conflicts_only_with_shared_v5_base_or_its_installation_tree() {
+        let jobs = download::AssetJobs::default();
+        let root = crate::testutil::scratch("vulkan-admission");
+        let vulkan = jobs.begin("vulkan").unwrap();
+        vulkan.reserve(install_paths(&root)).unwrap();
+        let catalog: Value = serde_json::from_str(include_str!("../engine-payload/configs/online_catalog.json")).unwrap();
+        for (key, value) in catalog["extras"].as_object().unwrap() {
+            let spec = extra_assets::parse_spec(key, value).unwrap();
+            let extra = jobs.begin(&format!("extra:{key}")).unwrap();
+            let result = extra.reserve(spec.files.iter().map(|file| root.join(&spec.dest).join(&file.name)).collect());
+            assert_eq!(result.is_err(), key == "gsv-v5", "{key}");
+        }
+        let core = jobs.begin("core").unwrap();
+        core.reserve(vec![root.join("GPT_SoVITS/pretrained_models/s1v3.ckpt")]).unwrap();
+        let overwrite = jobs.begin("extra:engine-file").unwrap();
+        assert!(overwrite.reserve(vec![asset_root(&root).join("engine/bin/gsv_server.exe")]).is_err());
+        jobs.cancel(Some("vulkan"), "");
+        assert!(vulkan.cancel.load(Ordering::SeqCst));
+        assert!(!core.cancel.load(Ordering::SeqCst));
+    }
 
     #[test]
     fn pack_keeps_modelscope_mirrors_and_checksum() {

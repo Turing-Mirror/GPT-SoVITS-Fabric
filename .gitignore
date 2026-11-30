@@ -49,3 +49,6 @@ app/src-tauri/engine-payload/GPT_SoVITS/text/ja_userdic/userdict.md5
 
 # Cloudflare Wrangler cache from release uploads
 .wrangler/
+
+# Local task logs
+/temp/

@@ -144,7 +144,6 @@ async fn assets_ensure_engine_core(
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
     let root = root_clone(&state)?;
-    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     tauri::async_runtime::spawn_blocking(move || {
         let cb: download::ProgressFn = Arc::new(move |done, total, phase| {
             let pct = ((done as f64 / total.max(1) as f64) * 100.0).clamp(0.0, 100.0);
@@ -170,12 +169,17 @@ async fn assets_ensure_engine_core(
                 }),
             );
         });
-        engine_assets::ensure_engine_core(&root, cancel, Some(cb)).map(|_| json!({"ok": true}))
+        engine_assets::ensure_engine_core(&root, Some(cb)).map(|_| json!({"ok": true}))
     })
     .await
     .map_err(|e| e.to_string())?
     }.await;
     result.map_err(|error| diagnostics::CommandError::new("assets_ensure_engine_core", error))
+}
+
+#[tauri::command]
+fn assets_cancel_engine_core() {
+    engine_assets::cancel_engine_core();
 }
 
 /// 机器上装没装 VC++ 运行库。补全页据此决定要不要显示那一步。
@@ -1531,8 +1535,8 @@ async fn extra_download(
 }
 
 #[tauri::command]
-fn extra_cancel() {
-    extra_assets::cancel();
+fn extra_cancel(key: Option<String>) {
+    extra_assets::cancel(key.as_deref());
 }
 
 /// 卸载一条已下载的附加资源，把磁盘还给用户。
@@ -2027,6 +2031,7 @@ pub fn run() {
             close_finish,
             assets_status,
             assets_ensure_engine_core,
+            assets_cancel_engine_core,
             assets_ensure_gsv_cpp,
             assets_cancel_gsv_cpp,
             vcredist_installed,

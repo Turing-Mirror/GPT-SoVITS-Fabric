@@ -18,6 +18,8 @@ import {
   type AssetsStatus,
 } from "../lib/downloadModels";
 import {
+  cancelEngineCoreDownload,
+  cancelExtraDownload,
   startEngineCoreDownload,
   startExtraDownload,
   useExtraJobs,
@@ -116,6 +118,7 @@ export function ExtrasPanel({
   useI18n();
   const jobs = useExtraJobs();
   const { busyKeys, coreBusy, progByKey, coreProg, vulkanBusy } = jobs;
+  const coreCancelling = jobs.jobs.some((job) => job.id === "core" && job.phase === "cancelling");
   const [list, setList] = useState<List | null>(null);
   const [assets, setAssets] = useState<AssetsStatus | null>(null);
   const [msg, setMsg] = useState("");
@@ -180,11 +183,11 @@ export function ExtrasPanel({
   );
 
   const downloadEngineCore = () => {
-    startEngineCoreDownload();
+    startEngineCoreDownload(t("extras.engineTitle"));
   };
 
-  const start = (key: string) => {
-    startExtraDownload(key);
+  const start = (it: Item) => {
+    startExtraDownload(it.key, extraLabel(it));
   };
 
   /**
@@ -194,7 +197,7 @@ export function ExtrasPanel({
    * 点错一下的代价太大。确认框里把体积写出来，别让用户去猜删的是什么。
    */
   const remove = async (it: Item) => {
-    if (coreBusy || vulkanBusy || removeKey || Object.keys(busyKeys).length) return;
+    if (removeKey || busyKeys[it.key]) return;
     const ok = await askConfirm(
       t("s.extraRemoveConfirm", {
         v0: extraLabel(it),
@@ -310,14 +313,15 @@ export function ExtrasPanel({
               ) : null}
             </div>
             {engineReady === false ? (
-              <Btn
-                primary
-                className="shrink-0"
-                disabled={coreBusy || vulkanBusy || downloading.length > 0}
-                onClick={() => void downloadEngineCore()}
-              >
-                {coreBusy ? t("s.65188d08a2") : t("s.cbf7f4dada")}
-              </Btn>
+              coreBusy ? (
+                <Btn className="shrink-0" disabled={coreCancelling} onClick={cancelEngineCoreDownload}>
+                  {t("synth.cancel")}
+                </Btn>
+              ) : (
+                <Btn primary className="shrink-0" onClick={() => void downloadEngineCore()}>
+                  {t("s.cbf7f4dada")}
+                </Btn>
+              )
             ) : engineReady === true ? (
               <span className="shrink-0 text-[13px] text-[var(--ink-muted)] px-2 py-1">{t("s.eb88ff57c9")}</span>
             ) : null}
@@ -362,8 +366,9 @@ export function ExtrasPanel({
                     busy={!!busyKeys[it.key]}
                     progress={progByKey[it.key]}
                     removeKey={removeKey}
-                    disabled={coreBusy || downloading.length > 0 || !!removeKey}
+                    cancelling={jobs.jobs.some((job) => job.id === `extra:${it.key}` && job.phase === "cancelling")}
                     onStart={start}
+                    onCancel={cancelExtraDownload}
                     onRemove={remove}
                   />
                 ))}
@@ -388,13 +393,9 @@ export function ExtrasPanel({
           <ErrorNote feature="download" text={msg || jobs.msg} error={!!readDiagnostic(msg) || jobs.hasError} />
         ) : null}
 
-        {downloading.length > 0 || onClose ? (
+        {onClose ? (
           <div className="mt-5 flex justify-end gap-2.5">
-            {downloading.length > 0 ? (
-              <Btn onClick={() => void invoke("extra_cancel")}>{t("s.7115f2e29d")}</Btn>
-            ) : onClose ? (
-              <Btn onClick={onClose} disabled={coreBusy || !!removeKey}>{t("s.6c14bd7f6f")}</Btn>
-            ) : null}
+            <Btn onClick={onClose} disabled={!!removeKey}>{t("s.6c14bd7f6f")}</Btn>
           </div>
         ) : null}
     </>
@@ -451,16 +452,18 @@ function ItemRow({
   busy,
   progress,
   removeKey,
-  disabled,
+  cancelling,
   onStart,
+  onCancel,
   onRemove,
 }: {
   it: Item;
   busy: boolean;
   progress?: ExtraProgress;
   removeKey: string;
-  disabled?: boolean;
-  onStart: (key: string) => void;
+  cancelling: boolean;
+  onStart: (it: Item) => void;
+  onCancel: (key: string) => void;
   onRemove: (it: Item) => void;
 }) {
   return (
@@ -475,9 +478,11 @@ function ItemRow({
       installed={it.installed}
       downloading={busy}
       removing={removeKey === it.key}
-      disabled={disabled || !!removeKey}
+      disabled={!!removeKey}
       progress={progress}
-      onDownload={() => void onStart(it.key)}
+      cancelling={cancelling}
+      onCancel={() => onCancel(it.key)}
+      onDownload={() => void onStart(it)}
       onRemove={() => void onRemove(it)}
     />
   );

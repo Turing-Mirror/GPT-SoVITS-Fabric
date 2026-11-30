@@ -22,8 +22,8 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
@@ -32,17 +32,9 @@ use crate::{catalog, download};
 
 const CNB_REPO: &str = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases";
 
-static BUSY: Mutex<bool> = Mutex::new(false);
-static CANCEL: OnceLock<Arc<AtomicBool>> = OnceLock::new();
-
-fn cancel_flag() -> Arc<AtomicBool> {
-    CANCEL
-        .get_or_init(|| Arc::new(AtomicBool::new(false)))
-        .clone()
-}
-
-pub fn cancel() {
-    cancel_flag().store(true, Ordering::SeqCst);
+pub fn cancel(key: Option<&str>) {
+    let id = key.map(|key| format!("extra:{key}"));
+    download::asset_jobs().cancel(id.as_deref(), "extra:");
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +75,24 @@ impl ExtraSpec {
     pub fn total_bytes(&self) -> u64 {
         self.files.iter().map(|f| f.size_bytes).sum()
     }
+}
+
+fn file_paths(root: &Path, spec: &ExtraSpec) -> Result<Vec<PathBuf>, String> {
+    let dir = safe_dest(root, &spec.dest)
+        .ok_or_else(|| crate::i18n::te("s.341bc35cbf", &spec.dest))?;
+    Ok(spec.files.iter().map(|file| dir.join(&file.name)).collect())
+}
+
+fn reservation_paths(root: &Path, spec: &ExtraSpec) -> Result<Vec<PathBuf>, String> {
+    let files = file_paths(root, spec)?;
+    Ok(files.iter().flat_map(|path| {
+        let temporary = PathBuf::from(format!("{}.part", path.to_string_lossy()));
+        std::iter::once(path.clone()).chain(download::download_paths(&temporary))
+    }).collect())
+}
+
+fn reserve_files(job: &download::AssetJob<'_>, root: &Path, spec: &ExtraSpec) -> Result<(), String> {
+    job.reserve(reservation_paths(root, spec)?)
 }
 
 /// 老清单没写 group 时按 key 兜底，避免下载列表又堆成一坨无意义名字。
@@ -361,10 +371,12 @@ pub fn list(root: &Path) -> Value {
             })
         })
         .collect();
+    let busy_keys = download::asset_jobs().keys("extra:");
     json!({
         "available": reachable,
         "items": items,
-        "busy": *BUSY.lock().unwrap_or_else(|e| e.into_inner()),
+        "busy": !busy_keys.is_empty(),
+        "busy_keys": busy_keys,
     })
 }
 
@@ -387,12 +399,12 @@ fn file_ok(p: &Path, f: &ExtraFile) -> bool {
 ///
 /// `dest` 留着不删：它是十几条资源共用的（分离模型全在 `assets/pymss`），
 /// 而且分离启动时要按这个目录扫模型，没了会报另一种错。
-fn prune_empty_dirs(from: Option<&Path>, stop: &Path) {
+fn prune_empty_dirs(from: Option<&Path>, stop: &Path, key: &str) {
     let Some(p) = from else { return };
     let mut cur = p.to_path_buf();
     while cur.starts_with(stop) && cur.as_path() != stop {
         // 非空就删不掉，那再往上也一样非空，直接收工。
-        if std::fs::remove_dir(&cur).is_err() {
+        if download::asset_jobs().prune_empty_dir(&cur, &format!("extra:{key}")).is_err() {
             return;
         }
         match cur.parent() {
@@ -423,23 +435,17 @@ pub fn remove(
     sep_busy: bool,
     train_busy: bool,
 ) -> Result<Value, String> {
-    // 占住和下载同一把锁，不是只瞄一眼：只判断的话，判完到删完之间正好起一个
-    // 下载，两边就会对着同一批文件一个写一个删。
-    {
-        let mut g = BUSY.lock().unwrap_or_else(|e| e.into_inner());
-        if *g {
-            return Err(crate::i18n::t("s.extraRemoveBusy"));
-        }
-        *g = true;
-    }
+    let job = download::asset_jobs().begin(&format!("extra:{key}"))
+        .map_err(|_| crate::i18n::t("s.extraRemoveBusy"))?;
     let (data, _) = catalog_for_extras(root, true);
     let specs = extras_from(&data);
-    let r = remove_with(root, key, &specs, sep_busy, train_busy);
-    *BUSY.lock().unwrap_or_else(|e| e.into_inner()) = false;
-    r
+    let spec = specs.iter().find(|spec| spec.key == key)
+        .ok_or_else(|| crate::i18n::te("s.ae3f0d2168", &key))?;
+    job.reserve(reservation_paths(root, spec)?).map_err(|_| crate::i18n::t("s.extraRemoveBusy"))?;
+    remove_with(root, key, &specs, sep_busy, train_busy)
 }
 
-/// 卸载的实际动作。清单从外面递进来，测试才能不碰网络也不碰全局 BUSY。
+/// 卸载的实际动作。清单从外面递进来，测试不用碰网络。
 fn remove_with(
     root: &Path,
     key: &str,
@@ -462,12 +468,7 @@ fn remove_with(
     // 整条落地路径一致才算共用；同名文件落在不同目录是两份东西。
     let mut shared: HashSet<PathBuf> = HashSet::new();
     for other in specs.iter().filter(|s| s.key != spec.key) {
-        let Some(d) = safe_dest(root, &other.dest) else {
-            continue;
-        };
-        for f in &other.files {
-            shared.insert(d.join(&f.name));
-        }
+        shared.extend(file_paths(root, other).unwrap_or_default().iter().map(|path| download::asset_path(path)));
     }
 
     let mut removed = 0usize;
@@ -480,7 +481,7 @@ fn remove_with(
         if part.is_file() {
             let _ = std::fs::remove_file(&part);
         }
-        if shared.contains(&path) {
+        if shared.contains(&download::asset_path(&path)) {
             kept += 1;
             continue;
         }
@@ -493,7 +494,7 @@ fn remove_with(
                 freed += len;
             }
         }
-        prune_empty_dirs(path.parent(), &dir);
+        prune_empty_dirs(path.parent(), &dir, &spec.key);
     }
 
     Ok(json!({
@@ -507,29 +508,23 @@ fn remove_with(
 
 /// 下载一条附加资源。阻塞，调用方负责挪到后台线程。
 pub fn download(app: &AppHandle, root: &Path, key: &str) -> Result<Value, String> {
-    {
-        let mut g = BUSY.lock().unwrap_or_else(|e| e.into_inner());
-        if *g {
-            return Err(crate::i18n::t("s.42b898eb36").into());
-        }
-        *g = true;
-    }
-    cancel_flag().store(false, Ordering::SeqCst);
-    let r = download_inner(app, root, key).map_err(|e| {
+    let job = download::asset_jobs().begin(&format!("extra:{key}"))?;
+    let r = download_inner(app, root, key, &job).and_then(|result| job.check_cancelled().map(|_| result)).map_err(|e| {
+        if job.cancel.load(Ordering::SeqCst) { return crate::i18n::t("s.a5ffdc95ee"); }
         if e == crate::i18n::t("s.a5ffdc95ee") { return e; }
         crate::diagnostics::encode(&crate::diagnostics::from_error(fabric_diagnostics::Feature::Download, &e, false))
     });
-    *BUSY.lock().unwrap_or_else(|e| e.into_inner()) = false;
     if let Err(ref e) = r {
+        let cancelled = job.cancel.load(Ordering::SeqCst);
         let _ = app.emit(
             "extra-progress",
-            json!({ "key": key, "phase": "error", "message": crate::diagnostics::summary(e), "diagnostic": crate::diagnostics::decode(e) }),
+            json!({ "key": key, "phase": if cancelled { "cancelled" } else { "error" }, "message": crate::diagnostics::summary(e), "diagnostic": crate::diagnostics::decode(e) }),
         );
     }
     r
 }
 
-fn download_inner(app: &AppHandle, root: &Path, key: &str) -> Result<Value, String> {
+fn download_inner(app: &AppHandle, root: &Path, key: &str, job: &download::AssetJob<'_>) -> Result<Value, String> {
     // 下载也允许内置清单：规格里已经带了 sha256 和 CNB URL，不依赖 index 在线。
     let (data, _) = catalog_for_extras(root, true);
     // 用户主动点下载时再硬拉一次线上，避免内置过旧；失败就用刚才那份。
@@ -538,6 +533,8 @@ fn download_inner(app: &AppHandle, root: &Path, key: &str) -> Result<Value, Stri
         .into_iter()
         .find(|s| s.key == key)
         .ok_or_else(|| crate::i18n::te("s.ae3f0d2168", &(key)))?;
+    job.check_cancelled()?;
+    reserve_files(job, root, &spec)?;
     let dir = safe_dest(root, &spec.dest)
         .ok_or_else(|| crate::i18n::te("s.341bc35cbf", &(spec.dest)))?;
     std::fs::create_dir_all(&dir).map_err(|e| crate::i18n::te("s.ec982d9c98", &(e)))?;
@@ -545,6 +542,7 @@ fn download_inner(app: &AppHandle, root: &Path, key: &str) -> Result<Value, Stri
     let total: u64 = spec.total_bytes();
     let mut before: u64 = 0;
     for f in &spec.files {
+        job.check_cancelled()?;
         let dest = dir.join(&f.name);
         if file_ok(&dest, f) {
             before += f.size_bytes;
@@ -585,10 +583,11 @@ fn download_inner(app: &AppHandle, root: &Path, key: &str) -> Result<Value, Stri
                 connections: None,
                 kind: download::DownloadKind::Dependency,
             },
-            cancel_flag(),
+            job.cancel.clone(),
             Some(cb),
         )
             .map_err(|e| crate::i18n::t2("s.0df1f31a67", &f.name, &e))?;
+        job.check_cancelled()?;
         if dest.exists() {
             let _ = std::fs::remove_file(&dest);
         }
@@ -607,6 +606,78 @@ fn download_inner(app: &AppHandle, root: &Path, key: &str) -> Result<Value, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn task_spec(key: &str, dest: &str, name: &str) -> ExtraSpec {
+        parse_spec(key, &json!({"dest": dest, "release_tag": "test", "files": [
+            {"name": name, "sha256": "a".repeat(64), "size_bytes": 4}
+        ]})).unwrap()
+    }
+
+    #[test]
+    fn different_keys_register_together_and_duplicate_key_is_rejected() {
+        let jobs = download::AssetJobs::default();
+        let root = crate::testutil::scratch("extra-admission");
+        let first = jobs.begin("extra:first").unwrap();
+        reserve_files(&first, &root, &task_spec("first", "assets/shared", "a.pth")).unwrap();
+        let second = jobs.begin("extra:second").unwrap();
+        reserve_files(&second, &root, &task_spec("second", "assets/shared", "b.pth")).unwrap();
+        assert_eq!(jobs.keys("extra:"), ["first", "second"]);
+        assert!(jobs.begin("extra:first").is_err());
+        drop(first);
+        assert_eq!(jobs.keys("extra:"), ["second"]);
+        let restarted = jobs.begin("extra:first").unwrap();
+        assert!(!restarted.cancel.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn shared_destination_is_rejected_but_same_basename_elsewhere_is_allowed() {
+        let jobs = download::AssetJobs::default();
+        let root = crate::testutil::scratch("extra-shared-admission");
+        let first = jobs.begin("extra:first").unwrap();
+        reserve_files(&first, &root, &task_spec("first", "assets/shared", "nested/model.pth")).unwrap();
+        let other = jobs.begin("extra:other").unwrap();
+        assert!(reserve_files(&other, &root, &task_spec("other", "assets\\shared\\nested", "model.pth")).is_err());
+        assert!(reserve_files(&other, &root, &task_spec("other", "assets/different", "model.pth")).is_ok());
+        let partial = jobs.begin("extra:partial").unwrap();
+        assert!(reserve_files(&partial, &root, &task_spec("partial", "assets/shared", "nested/model.pth.part.part")).is_err());
+    }
+
+    #[test]
+    fn cancelling_one_key_leaves_other_keys_and_resource_kinds_running() {
+        let jobs = download::AssetJobs::default();
+        let first = jobs.begin("extra:first").unwrap();
+        let second = jobs.begin("extra:second").unwrap();
+        let core = jobs.begin("core").unwrap();
+        let vulkan = jobs.begin("vulkan").unwrap();
+        jobs.cancel(Some("extra:first"), "extra:");
+        assert!(first.cancel.load(Ordering::SeqCst));
+        assert!(!second.cancel.load(Ordering::SeqCst));
+        jobs.cancel(None, "extra:");
+        assert!(second.cancel.load(Ordering::SeqCst));
+        assert!(!core.cancel.load(Ordering::SeqCst));
+        assert!(!vulkan.cancel.load(Ordering::SeqCst));
+        drop(first);
+        let restarted = jobs.begin("extra:first").unwrap();
+        assert!(!restarted.cancel.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn removal_reservation_only_blocks_overlapping_files_and_releases_after_failure() {
+        let jobs = download::AssetJobs::default();
+        let root = crate::testutil::scratch("extra-remove-admission");
+        let download = jobs.begin("extra:download").unwrap();
+        reserve_files(&download, &root, &task_spec("download", "assets", "a.pth")).unwrap();
+        let remove = jobs.begin("extra:remove").unwrap();
+        assert!(reserve_files(&remove, &root, &task_spec("remove", "assets", "a.pth")).is_err());
+        drop(remove);
+        assert_eq!(jobs.keys("extra:"), ["download"]);
+        let remove = jobs.begin("extra:remove").unwrap();
+        reserve_files(&remove, &root, &task_spec("remove", "assets", "b.pth")).unwrap();
+        assert!(jobs.begin("extra:remove").is_err());
+        drop(download);
+        drop(remove);
+        assert!(jobs.keys("extra:").is_empty());
+    }
 
     #[test]
     fn extra_mirrors_keep_catalog_order_and_append_release_fallback() {

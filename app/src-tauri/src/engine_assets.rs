@@ -25,8 +25,8 @@
 //! `BASE_MODEL_PACKS`，由 `scripts/build_engine_core.py` 打包时算出。
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -75,16 +75,27 @@ const BASE_MODEL_PACKS: &[(&str, &str)] = &[
     ),
 ];
 
-/// 同一时刻只允许一个引擎资源包在下载。
-///
-/// 触发入口有好几个：首跑补全、工具窗、更多页。以前每个入口各起一条下载线程，
-/// 全往同一个 `.part` 里写：一个在续传追加，另一个把文件预分配成完整长度盖上
-/// 去，最后整包作废从零再来 —— 用户看到的就是「下完一遍又重新下一遍」。
-/// 串行化之后后来的等先来的做完，轮到它时一看就绪了，直接返回。
-static PACK_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) fn cancel_engine_core() {
+    download::asset_jobs().cancel(Some("core"), "");
+}
 
-fn pack_lock() -> std::sync::MutexGuard<'static, ()> {
-    PACK_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+fn core_install_paths(root: &Path) -> Vec<PathBuf> {
+    let mut paths: Vec<_> = engine_core_files().into_iter().map(|(path, _)| root.join(path)).collect();
+    // These packs include configuration/tokenizer sidecars as well as weights.
+    // Reserve their own subtrees, not the shared pretrained_models parent.
+    paths.extend([
+        "GPT_SoVITS/pretrained_models/chinese-hubert-base",
+        "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large",
+        "GPT_SoVITS/pretrained_models/v2Pro",
+        "GPT_SoVITS/pretrained_models/sv",
+        "GPT_SoVITS/pretrained_models/fast_langdetect",
+        "GPT_SoVITS/text/G2PWModel",
+    ].map(|path| root.join(path)));
+    for (file, _) in BASE_MODEL_PACKS {
+        paths.extend(download::download_paths(&paths::update_cache(root).join(file)));
+        paths.push(engine_core_dest(root).join(file.trim_end_matches(".zip")));
+    }
+    paths
 }
 
 fn local_catalog(root: &Path) -> Value {
@@ -368,12 +379,13 @@ fn fetch_base_pack(
                 connections: None,
                 kind: download::DownloadKind::Dependency,
             },
-            cancel,
+            cancel.clone(),
             progress,
         )
         .map_err(|e| crate::i18n::te("s.04c4e3b2b3", &(e)))?;
     }
 
+    if cancel.load(Ordering::SeqCst) { return Err(crate::i18n::t("s.a5ffdc95ee")); }
     extract::extract_zip(&archive, dest_root).map_err(|e| crate::i18n::te("s.0707e8af4e", &(e)))?;
     let _ = std::fs::remove_file(&archive);
     Ok(())
@@ -389,12 +401,22 @@ fn hoist_nested(dir: &Path, name: &str) {
     if !nested.is_dir() {
         return;
     }
-    let Ok(entries) = std::fs::read_dir(&nested) else {
+    merge_nested(&nested, dir);
+}
+
+fn merge_nested(nested: &Path, dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(nested) else {
         return;
     };
     for e in entries.filter_map(|e| e.ok()) {
         let from = e.path();
         let to = dir.join(e.file_name());
+        // pretrained_models/text also contain independently installed extras.
+        // Merge a wrapper directory instead of replacing those shared parents.
+        if from.is_dir() && to.is_dir() {
+            merge_nested(&from, &to);
+            continue;
+        }
         if to.exists() {
             let _ = if to.is_dir() {
                 std::fs::remove_dir_all(&to)
@@ -404,7 +426,7 @@ fn hoist_nested(dir: &Path, name: &str) {
         }
         let _ = std::fs::rename(&from, &to);
     }
-    let _ = std::fs::remove_dir(&nested);
+    let _ = std::fs::remove_dir(nested);
 }
 
 /// Download + extract every required base-model pack under `GPT_SoVITS/`.
@@ -415,20 +437,31 @@ fn hoist_nested(dir: &Path, name: &str) {
 /// no event at all, which reads exactly like a hang.
 pub fn ensure_engine_core(
     root: &Path,
-    cancel: Arc<AtomicBool>,
     progress: Option<download::ProgressFn>,
 ) -> Result<(), String> {
-    // 先拿锁再看就绪：并发触发的第二个调用等第一个下完，回头一看文件都在
-    // 了，直接返回 —— 而不是再起一条下载线程去打同一个 .part。
-    let _flight = pack_lock();
+    let job = download::asset_jobs().begin("core")?;
+    job.reserve(core_install_paths(root))?;
+    let result = ensure_engine_core_inner(root, &job, progress);
+    job.check_cancelled()?;
+    result
+}
+
+fn ensure_engine_core_inner(
+    root: &Path,
+    job: &download::AssetJob<'_>,
+    progress: Option<download::ProgressFn>,
+) -> Result<(), String> {
+    job.check_cancelled()?;
     if engine_core_ready(root) {
         return Ok(());
     }
     let dest = engine_core_dest(root);
     std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
     for &(file, sha) in BASE_MODEL_PACKS {
-        fetch_base_pack(file, sha, &dest, root, cancel.clone(), progress.clone())?;
+        job.check_cancelled()?;
+        fetch_base_pack(file, sha, &dest, root, job.cancel.clone(), progress.clone())?;
     }
+    job.check_cancelled()?;
     if !engine_core_ready(root) {
         // Same guard: a single top-level folder in the zip would put
         // pretrained_models/ one level too deep.
@@ -460,6 +493,51 @@ pub fn assets_status(root: &Path) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn core_duplicate_is_rejected_and_module_cancel_reaches_the_active_job() {
+        let job = download::asset_jobs().begin("core").unwrap();
+        let root = crate::testutil::scratch("core-busy");
+        assert!(ensure_engine_core(&root, None).is_err());
+        cancel_engine_core();
+        assert!(job.check_cancelled().is_err());
+        drop(job);
+        let next = download::asset_jobs().begin("core").unwrap();
+        assert!(next.check_cancelled().is_ok());
+    }
+
+    #[test]
+    fn core_and_bundled_extras_have_independent_destinations() {
+        let jobs = download::AssetJobs::default();
+        let root = crate::testutil::scratch("core-extra-paths");
+        let core = jobs.begin("core").unwrap();
+        core.reserve(core_install_paths(&root)).unwrap();
+        let catalog: Value = serde_json::from_str(include_str!("../engine-payload/configs/online_catalog.json")).unwrap();
+        for (key, value) in catalog["extras"].as_object().unwrap() {
+            let spec = crate::extra_assets::parse_spec(key, value).unwrap();
+            let extra = jobs.begin(&format!("extra:{key}")).unwrap();
+            extra.reserve(spec.files.iter().map(|file| root.join(&spec.dest).join(&file.name)).collect()).unwrap();
+        }
+        let conflict = jobs.begin("extra:core-sidecar").unwrap();
+        assert!(conflict.reserve(vec![root.join("GPT_SoVITS/pretrained_models/chinese-hubert-base/config.json")]).is_err());
+    }
+
+    #[test]
+    fn hoisting_a_core_pack_preserves_independently_installed_models() {
+        let root = crate::testutil::scratch("core-hoist-neighbor");
+        let base = engine_core_dest(&root);
+        let neighbor = base.join("pretrained_models/gsv-v5-pretrained/s2Gv5turbo.pth");
+        let incoming = base.join("base-hubert-bert/pretrained_models/chinese-hubert-base/config.json");
+        std::fs::create_dir_all(neighbor.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(incoming.parent().unwrap()).unwrap();
+        std::fs::write(&neighbor, b"installed extra").unwrap();
+        std::fs::write(&incoming, b"core config").unwrap();
+        hoist_nested(&base, "base-hubert-bert");
+        assert_eq!(std::fs::read(&neighbor).unwrap(), b"installed extra");
+        assert_eq!(std::fs::read(base.join("pretrained_models/chinese-hubert-base/config.json")).unwrap(), b"core config");
+        assert!(!base.join("base-hubert-bert").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn core_and_vcredist_use_verified_catalog_mirrors_before_cnb() {

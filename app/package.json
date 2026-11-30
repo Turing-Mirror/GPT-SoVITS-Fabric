@@ -21,7 +21,7 @@
     "@tauri-apps/plugin-opener": "^2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "trm-ui": "github:Turing-Mirror/TRM-UI#f72b4239dde00b81540b1ffb6abdd4bc02fab117"
+    "trm-ui": "github:Turing-Mirror/TRM-UI#44d6e48228bf0e9626837aa10d7ecf4c03a65585"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
