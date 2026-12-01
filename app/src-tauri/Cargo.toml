@@ -12,7 +12,7 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-trm-app-protocol = { git = "https://github.com/Turing-Mirror/trm-app-protocol.git", rev = "f02269b436215a04980b0b450edf7764a5d79493", features = ["codegen"] }
+trm-app-protocol = { path = "../../../trm-app-protocol", features = ["codegen"] }
 tauri-build = { version = "2", features = [] }
 
 [[bin]]
@@ -25,7 +25,15 @@ path = "src/bin/catalog-check.rs"
 
 [dependencies]
 fabric-diagnostics = { git = "https://github.com/Turing-Mirror/fabric-diagnostics.git", rev = "606d114cac77f1bcd70abe45ed3a5fd64131f497" }
-trm-app-protocol = { git = "https://github.com/Turing-Mirror/trm-app-protocol.git", rev = "f02269b436215a04980b0b450edf7764a5d79493" }
+trm-app-protocol = { path = "../../../trm-app-protocol", features = ["lan"] }
+axum = { version = "0.8.9", features = ["ws"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+tower = { version = "0.5", features = ["util"] }
+hmac = "0.12"
+getrandom = "0.4"
+if-addrs = "0.15"
+percent-encoding = "2"
+futures-util = "0.3"
 tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-global-shortcut = "2"
@@ -34,7 +42,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Multi-part HTTP range downloader (https://github.com/sam0x17/ripget) — aria2-style
 ripget = "0.3"
-tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync", "net", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync", "net", "io-util", "fs"] }
 # Catalog JSON fetch (lightweight)
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip"] }
 hyper = { version = "1", features = ["server", "http1"] }
@@ -87,3 +95,6 @@ windows-sys = { version = "0.59", features = [
 [[bin]]
 name = "gpt-sovits-fabric-mcp"
 path = "src/bin/mcp.rs"
+
+[dev-dependencies]
+tokio-tungstenite = "=0.30.0"

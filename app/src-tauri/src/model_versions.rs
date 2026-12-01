@@ -89,6 +89,7 @@ fn pattern(exp: &str, kind: &str) -> Result<Regex, String> {
     Regex::new(&source).map_err(|e| e.to_string())
 }
 
+#[cfg(test)]
 pub(crate) fn parse_filename(exp: &str, kind: &str, file: &str) -> Option<(u64, Option<u64>)> {
     parse_with(&pattern(exp, kind).ok()?, file)
 }

@@ -133,7 +133,7 @@ pub fn run(
     {
         let mut g = BUSY.lock().unwrap_or_else(|e| e.into_inner());
         if *g {
-            return Err(crate::i18n::t("s.38d4c44c83").into());
+            return Err(crate::i18n::t("s.38d4c44c83"));
         }
         *g = true;
     }
@@ -222,6 +222,8 @@ pub fn run(
     result
 }
 
+// Keep worker arguments explicit alongside the existing trace and evidence context.
+#[allow(clippy::too_many_arguments)]
 fn run_inner(
     app: &AppHandle,
     root: &Path,
@@ -234,7 +236,7 @@ fn run_inner(
     evidence: &mut fabric_diagnostics::Evidence,
 ) -> Result<Value, String> {
     if !paths::runtime_ready(root) {
-        return Err(crate::i18n::t("s.75b84a31d6").into());
+        return Err(crate::i18n::t("s.75b84a31d6"));
     }
     let script = worker_script(root);
     if !script.is_file() {
@@ -244,7 +246,7 @@ fn run_inner(
         return Err(crate::i18n::t("s.6ff3d83b8f"));
     }
     if input.trim().is_empty() || output.trim().is_empty() {
-        return Err(crate::i18n::t("s.494f3ed5a0").into());
+        return Err(crate::i18n::t("s.494f3ed5a0"));
     }
     let mdir = model_dir(root);
     if !any_model_present(&mdir) {
@@ -318,7 +320,7 @@ fn run_inner(
             let _ = child.kill();
             let _ = child.wait();
             trace.note("cancelled by user");
-            return Err(crate::i18n::t("s.a5ffdc95ee").into());
+            return Err(crate::i18n::t("s.a5ffdc95ee"));
         }
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
             continue; // 不是我们的协议行，忽略

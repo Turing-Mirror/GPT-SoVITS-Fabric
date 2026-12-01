@@ -150,7 +150,7 @@ pub fn failure(feature: Feature, error: &str, context: Context) -> String {
 
 #[derive(Debug, Serialize)]
 pub struct CommandError {
-    pub message: String, pub diagnostic: Diagnostic,
+    pub message: String, pub diagnostic: Box<Diagnostic>,
     #[serde(flatten)] pub legacy: serde_json::Map<String, Value>,
 }
 // The local API's generated dispatcher uses Display for its legacy error ABI.
@@ -171,7 +171,7 @@ impl CommandError {
             finish(&e)
         } else { from_error(feature_for(command), &error, command.starts_with("train_")) };
         let message = crate::i18n::t(&diagnostic.title.key);
-        Self { message, diagnostic, legacy: Default::default() }
+        Self { message, diagnostic: Box::new(diagnostic), legacy: Default::default() }
     }
     pub fn api(command: &str, error: trm_app_protocol::ApiError) -> Self {
         let value = serde_json::to_value(error).expect("API error serializes");
@@ -186,7 +186,7 @@ impl CommandError {
         let diagnostic = finish(&evidence);
         let mut legacy = value.as_object().cloned().unwrap_or_default();
         legacy.remove("message");
-        Self { message: crate::i18n::t(&diagnostic.title.key), diagnostic, legacy }
+        Self { message: crate::i18n::t(&diagnostic.title.key), diagnostic: Box::new(diagnostic), legacy }
     }
 }
 pub fn feature_for(command: &str) -> Feature {

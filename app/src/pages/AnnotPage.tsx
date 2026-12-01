@@ -9,7 +9,7 @@ import { Field, Select, Slider } from "../components/controls";
 import { SegmentControl } from "../components/SegmentControl";
 import { ErrorNote } from "../components/ErrorNote";
 import { openTool } from "../components/ToolWindow";
-import { pickPath } from "trm-ui/fabric";
+import { pickPath } from "../lib/lanPick";
 import { askConfirm, askPrompt } from "trm-ui/fabric";
 import { goTo, onHandoff, take, trainWith } from "../lib/intent";
 import { joinClauses } from "../lib/text";

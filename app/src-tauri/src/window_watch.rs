@@ -239,7 +239,7 @@ fn hide_dwm_border_color(hwnd: windows_sys::Win32::Foundation::HWND) {
 /// 再钳工作区会把 `rcNormalPosition` 写成工作区本身，还原/拖边都缩不回
 /// 最大化前的尺寸。描边改由 `WM_NCCALCSIZE`（客户区铺满、无非客户区内缩）
 /// + `DWMWA_BORDER_COLOR=NONE` 处理。厚框只当隐形命中区，**永远不要再按
-/// 最大化状态开关**。
+///   最大化状态开关**。
 #[cfg(windows)]
 fn ensure_thickframe(hwnd: windows_sys::Win32::Foundation::HWND) {
     ensure_frame_styles(hwnd, false)

@@ -28,6 +28,7 @@ mod known_issues;
 mod legacy;
 mod link_check;
 mod local_api;
+mod lan;
 mod openai_api;
 mod logging;
 mod mirrors;
@@ -63,6 +64,46 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 struct AppState {
     root: PathBuf,
+}
+
+fn lan_error(error: lan::Error) -> diagnostics::CommandError {
+    diagnostics::CommandError::new("lan_set", error.message.unwrap_or(error.code))
+}
+
+#[tauri::command]
+fn lan_status(app: AppHandle) -> Value {
+    match lan::get(&app) {
+        Ok(lan) => lan.status(),
+        Err(e) => json!({"enabled":false,"address":"","port":lan::DEFAULT_PORT,"addresses":lan::addresses(),"error":e.to_string()}),
+    }
+}
+#[tauri::command]
+async fn lan_set(app: AppHandle, enabled: bool, address: Option<String>, port: Option<u16>) -> Result<Value, diagnostics::CommandError> {
+    lan::get(&app).map_err(lan_error)?.set(enabled,address,port).await.map_err(lan_error)
+}
+#[tauri::command]
+fn lan_invite(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
+    lan::get(&app).map_err(lan_error)?.invite().map_err(lan_error)
+}
+#[tauri::command]
+fn lan_devices(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
+    Ok(lan::get(&app).map_err(lan_error)?.device_list())
+}
+#[tauri::command]
+async fn lan_revoke(app: AppHandle, id: String) -> Result<(), diagnostics::CommandError> {
+    lan::get(&app).map_err(lan_error)?.revoke(&id).await.map_err(lan_error)
+}
+#[tauri::command]
+fn lan_control(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
+    Ok(lan::get(&app).map_err(lan_error)?.control(None))
+}
+#[tauri::command]
+async fn lan_control_take(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
+    let lan=lan::get(&app).map_err(lan_error)?;
+    let _gate=lan.execute.lock().await;
+    lan.leases.revoke_remote();
+    lan.local_changed();
+    Ok(lan.control(None))
 }
 
 #[tauri::command]
@@ -310,9 +351,7 @@ fn autostart_get() -> autostart::AutostartStatus {
 
 #[tauri::command]
 fn autostart_set(enabled: bool) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    autostart::set(enabled)
-    })();
+    let result: Result<(), String> = autostart::set(enabled);
     result.map_err(|error| diagnostics::CommandError::new("autostart_set", error))
 }
 
@@ -342,10 +381,10 @@ async fn cover_resolve_many(
 fn pick_wallpaper(window: tauri::WebviewWindow) -> Option<String> {
     let picked = crate::shell_extras::dialog_on(Some(&window))
         .add_filter(
-            &crate::i18n::t("s.be8da62ea1"),
+            crate::i18n::t("s.be8da62ea1"),
             &["jpg", "jpeg", "png", "webp", "bmp"],
         )
-        .set_title(&crate::i18n::t("s.501fdcd3ef"))
+        .set_title(crate::i18n::t("s.501fdcd3ef"))
         .pick_file()
         .map(|p| p.to_string_lossy().into_owned());
     // 壁纸可以是盘上任何一张图，asset 协议只放行选中的这一个文件。
@@ -850,7 +889,7 @@ fn open_external(app: AppHandle, url: String) -> Result<(), diagnostics::Command
     let result: Result<(), String> = (|| {
     let ok = url.starts_with("https://") || url.starts_with("http://");
     if !ok {
-        return Err(crate::i18n::t("s.88d3b1cad9").into());
+        return Err(crate::i18n::t("s.88d3b1cad9"));
     }
     use tauri_plugin_opener::OpenerExt;
     app.opener()
@@ -945,13 +984,13 @@ fn separate_pick(
     let d = shell_extras::dialog_on(Some(&window));
     let folder = dir || input_folder.unwrap_or(false);
     let picked = if folder {
-        d.set_title(&crate::i18n::t("s.cb12ce77e7")).pick_folder()
+        d.set_title(crate::i18n::t("s.cb12ce77e7")).pick_folder()
     } else {
         d.add_filter(
-            &crate::i18n::t("s.461189f186"),
+            crate::i18n::t("s.461189f186"),
             &["wav", "mp3", "flac", "m4a", "ogg", "wma", "aac"],
         )
-        .set_title(&crate::i18n::t("s.7ba52d2bf3"))
+        .set_title(crate::i18n::t("s.7ba52d2bf3"))
         .pick_file()
     }
     .map(|p| p.to_string_lossy().into_owned());
@@ -1014,30 +1053,24 @@ fn tools_open_downloads(
     reason: Option<String>,
     filter: Option<String>,
 ) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    tool_window::focus_main_downloads(
+    let result: Result<(), String> = tool_window::focus_main_downloads(
         &app,
         reason.as_deref().unwrap_or(""),
         filter.as_deref().unwrap_or(""),
-    )
-    })();
+    );
     result.map_err(|error| diagnostics::CommandError::new("tools_open_downloads", error))
 }
 
 /// 工具窗口点「查看说明」：主窗口跳到说明页对应段。
 #[tauri::command]
 fn tools_open_help(app: AppHandle, section: Option<String>) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    tool_window::focus_main_help(&app, section.as_deref().unwrap_or("train"))
-    })();
+    let result: Result<(), String> = tool_window::focus_main_help(&app, section.as_deref().unwrap_or("train"));
     result.map_err(|error| diagnostics::CommandError::new("tools_open_help", error))
 }
 
 #[tauri::command]
 fn tools_open_train(app: AppHandle, path: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    tool_window::focus_main_train(&app, &path)
-    })();
+    let result: Result<(), String> = tool_window::focus_main_train(&app, &path);
     result.map_err(|error| diagnostics::CommandError::new("tools_open_train", error))
 }
 
@@ -1057,6 +1090,7 @@ async fn synth_characters(window: tauri::WebviewWindow, state: State<'_, Mutex<A
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Preserve the existing desktop command contract.
 async fn synth_start(
     app: AppHandle,
     state: State<'_, Mutex<AppState>>,
@@ -1309,7 +1343,7 @@ async fn role_weight_replace(window: tauri::WebviewWindow, app: tauri::AppHandle
     let ext = role_assets::weight_extension(&kind)?;
     let source = match src.filter(|p| !p.trim().is_empty()) {
         Some(p) => PathBuf::from(p),
-        None => match crate::shell_extras::dialog_on(Some(&window)).set_title(&crate::i18n::t("s.roleWeightPickTitle")).add_filter(&kind, &[ext]).pick_file() {
+        None => match crate::shell_extras::dialog_on(Some(&window)).set_title(crate::i18n::t("s.roleWeightPickTitle")).add_filter(&kind, &[ext]).pick_file() {
             Some(p) => p, None => return Ok(None),
         },
     };
@@ -1325,12 +1359,12 @@ async fn role_weight_replace(window: tauri::WebviewWindow, app: tauri::AppHandle
 fn role_import_pick(window: tauri::WebviewWindow, kind: String) -> Option<String> {
     let dialog = crate::shell_extras::dialog_on(Some(&window));
     let dialog = match kind.as_str() {
-        "gpt" => dialog.set_title(&crate::i18n::t("s.roleImportPickGpt")).add_filter("GPT", &["ckpt"]),
-        "sovits" => dialog.set_title(&crate::i18n::t("s.roleImportPickSovits")).add_filter("SoVITS", &["pth"]),
+        "gpt" => dialog.set_title(crate::i18n::t("s.roleImportPickGpt")).add_filter("GPT", &["ckpt"]),
+        "sovits" => dialog.set_title(crate::i18n::t("s.roleImportPickSovits")).add_filter("SoVITS", &["pth"]),
         _ => {
             let mut exts = role_assets::REFERENCE_AUDIO.to_vec();
             exts.push("list");
-            dialog.set_title(&crate::i18n::t("s.roleImportPickReference")).add_filter(&crate::i18n::t("s.roleImportReference"), &exts)
+            dialog.set_title(crate::i18n::t("s.roleImportPickReference")).add_filter(crate::i18n::t("s.roleImportReference"), &exts)
         }
     };
     dialog.pick_file().map(|p| p.to_string_lossy().into_owned())
@@ -1377,7 +1411,7 @@ async fn role_list_associate(window: tauri::WebviewWindow, app: tauri::AppHandle
     let root = root_clone(&state)?;
     let source = match src.filter(|p| !p.trim().is_empty()) {
         Some(p) => PathBuf::from(p),
-        None => match crate::shell_extras::dialog_on(Some(&window)).set_title(&crate::i18n::t("s.roleListPickTitle")).add_filter(".list", &["list"]).pick_file() {
+        None => match crate::shell_extras::dialog_on(Some(&window)).set_title(crate::i18n::t("s.roleListPickTitle")).add_filter(".list", &["list"]).pick_file() {
             Some(p) => p, None => return Ok(None),
         },
     };
@@ -1499,9 +1533,7 @@ async fn role_export(
 
 #[tauri::command]
 fn annot_reveal(path: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    shell_extras::reveal_path(&path)
-    })();
+    let result: Result<(), String> = shell_extras::reveal_path(&path);
     result.map_err(|error| diagnostics::CommandError::new("annot_reveal", error))
 }
 
@@ -1572,8 +1604,8 @@ fn train_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics:
 #[tauri::command]
 fn train_pick_dataset(window: tauri::WebviewWindow) -> Option<String> {
     let picked = crate::shell_extras::dialog_on(Some(&window))
-        .set_title(&crate::i18n::t("s.annot.pickTitle"))
-        .add_filter(&crate::i18n::t("s.annot.pickFilter"), &["list"])
+        .set_title(crate::i18n::t("s.annot.pickTitle"))
+        .add_filter(crate::i18n::t("s.annot.pickFilter"), &["list"])
         .pick_file()
         .map(|p| p.to_string_lossy().into_owned());
     if let Some(dir) = picked.as_ref().and_then(|p| std::path::Path::new(p).parent()) {
@@ -1586,7 +1618,7 @@ fn train_pick_dataset(window: tauri::WebviewWindow) -> Option<String> {
 #[tauri::command]
 fn train_pick_output_dir(window: tauri::WebviewWindow) -> Option<String> {
     let picked = crate::shell_extras::dialog_on(Some(&window))
-        .set_title(&crate::i18n::t("s.trainOutPick"))
+        .set_title(crate::i18n::t("s.trainOutPick"))
         .pick_folder()
         .map(|p| p.to_string_lossy().into_owned());
     // 允许现有工具访问用户明确选择的训练目录。
@@ -1783,11 +1815,11 @@ async fn store_install(
 
 #[tauri::command]
 fn store_cancel(voice_id: Option<String>) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
+    let result: Result<(), String> = {
     // Empty / omitted id cancels everything in flight.
     store::cancel_store_download(voice_id.as_deref().unwrap_or(""));
     Ok(())
-    })();
+    };
     result.map_err(|error| diagnostics::CommandError::new("store_cancel", error))
 }
 
@@ -1979,6 +2011,13 @@ pub fn run() {
         })
         .manage(Mutex::new(AppState { root: root.clone() }))
         .invoke_handler(tauri::generate_handler![
+            lan_status,
+            lan_set,
+            lan_invite,
+            lan_devices,
+            lan_revoke,
+            lan_control,
+            lan_control_take,
             diagnostic_navigate,
             diagnostic_system_action,
             wallpaper_data_url,
@@ -2185,6 +2224,7 @@ pub fn run() {
             if !local_api::headless() {window_watch::report_and_rescue(&main_window, &crate::i18n::t("s.ad667e5e16"));}
             local_api::start(app.handle(),root.clone()).map_err(std::io::Error::other)?;
             openai_api::start(app.handle(), root.clone());
+            lan::init(app.handle(), root.clone());
 
             // A blank window is the one failure the user cannot describe and we
             // cannot see. If the UI never reports back, say so in the log with
@@ -2306,6 +2346,7 @@ pub fn run() {
         .run(|app, event| {
             // 退出时再清一遍，把本会话分离/下载留下的中间文件收掉。
             if let tauri::RunEvent::Exit = event {
+                if let Ok(lan) = lan::get(app) { tauri::async_runtime::block_on(lan.shutdown()); }
                 openai_api::stop();
                 if let Some(service)=app.try_state::<std::sync::Arc<trm_app_protocol::Service>>() {service.remove_running_record();}
                 if let Ok(g) = app.state::<Mutex<AppState>>().lock() {

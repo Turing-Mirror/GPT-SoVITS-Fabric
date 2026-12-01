@@ -12,7 +12,15 @@ use std::{
 use tauri::{AppHandle, Listener, Manager};
 use tauri_plugin_opener::OpenerExt;
 use trm_app_protocol::{discovery::Installation, jobs::JobContext, *};
-include!(concat!(env!("OUT_DIR"), "/ui_dispatch.rs"));
+// The pinned shared generator serializes both unit and non-unit command results.
+#[allow(clippy::unit_arg)]
+mod generated_ui {
+    include!(concat!(env!("OUT_DIR"), "/ui_dispatch.rs"));
+    pub(super) async fn invoke(app: tauri::AppHandle, command: &str, args: serde_json::Value) -> trm_app_protocol::ApiResult {
+        dispatch_ui(app, command, args).await
+    }
+}
+use generated_ui::invoke as dispatch_ui;
 /// ffmpeg arguments for formats the synthesis worker cannot write itself (it writes wav and flac).
 fn conversion_args(format: &str) -> Option<&'static [&'static str]> {
     match format {
@@ -447,7 +455,8 @@ mod tests {
         writer.write_all(b"RIFF").unwrap();
         writer.write_all(&(36 + data).to_le_bytes()).unwrap();
         writer.write_all(b"WAVEfmt ").unwrap();
-        for v in [16u32] { writer.write_all(&v.to_le_bytes()).unwrap(); }
+        {
+        let v = 16u32; writer.write_all(&v.to_le_bytes()).unwrap(); }
         for v in [1u16, 1] { writer.write_all(&v.to_le_bytes()).unwrap(); }
         for v in [rate, rate * 2] { writer.write_all(&v.to_le_bytes()).unwrap(); }
         for v in [2u16, 16] { writer.write_all(&v.to_le_bytes()).unwrap(); }

@@ -511,7 +511,7 @@ pub fn verify_sha256(path: &Path, expected: &str) -> Result<(), String> {
         .collect::<String>()
         .to_ascii_lowercase();
     if exp.len() != 64 {
-        return Err(crate::i18n::t("s.5ca337dd03").into());
+        return Err(crate::i18n::t("s.5ca337dd03"));
     }
     let got = file_sha256(path)?;
     if got != exp {
@@ -688,7 +688,7 @@ fn download_request_inner(
     progress: Option<ProgressFn>,
 ) -> Result<(), String> {
     if req.urls.is_empty() {
-        return Err(crate::i18n::t("s.d08e45e275").into());
+        return Err(crate::i18n::t("s.d08e45e275"));
     }
     let expected_size = req.size_hint;
     if let Some(parent) = req.dest.parent() {
@@ -708,7 +708,7 @@ fn download_request_inner(
     }
 
     if cancel.load(Ordering::SeqCst) {
-        return Err(crate::i18n::t("s.a5ffdc95ee").into());
+        return Err(crate::i18n::t("s.a5ffdc95ee"));
     }
 
     // Setup packages preserve their bytes from the first connection.
@@ -761,7 +761,7 @@ fn download_request_inner(
                 continue;
             }
             if cancel.load(Ordering::SeqCst) {
-                return Err(crate::i18n::t("s.a5ffdc95ee").into());
+                return Err(crate::i18n::t("s.a5ffdc95ee"));
             }
             let use_resume = threads == 1 || attempt > 1 || !resume_url.is_empty();
             let conns = if use_resume {
@@ -978,7 +978,7 @@ async fn download_one_url(
     tokio::select! {
         biased;
         _ = wait_for_cancel(&cancel) => {
-            Err(crate::i18n::t("s.a5ffdc95ee").into())
+            Err(crate::i18n::t("s.a5ffdc95ee"))
         }
         timed_out = &mut first_byte_wait => {
             timed_out

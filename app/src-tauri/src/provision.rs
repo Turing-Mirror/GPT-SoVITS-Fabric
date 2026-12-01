@@ -542,7 +542,7 @@ pub fn run_provision(
         // and every later provision would report 「已有补全任务在进行」.
         let mut g = PROVISION_BUSY.lock().unwrap_or_else(|e| e.into_inner());
         if *g {
-            return Err(crate::i18n::t("s.eca157a71e").into());
+            return Err(crate::i18n::t("s.eca157a71e"));
         }
         *g = true;
     }

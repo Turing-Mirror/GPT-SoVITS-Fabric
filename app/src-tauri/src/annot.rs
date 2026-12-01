@@ -325,7 +325,7 @@ pub(crate) fn read_rows(path: &Path) -> Result<Vec<Row>, String> {
 /// 选择音频目录，并允许界面播放其中的音频。原生对话框要主线程。
 pub fn pick_audio_dir(win: Option<&tauri::WebviewWindow>) -> Option<String> {
     let picked = crate::shell_extras::dialog_on(win)
-        .set_title(&crate::i18n::t("s.annot.audioDirTitle"))
+        .set_title(crate::i18n::t("s.annot.audioDirTitle"))
         .pick_folder()
         .map(|p| p.to_string_lossy().into_owned());
     if let (Some(win), Some(p)) = (win, picked.as_ref()) {
@@ -341,6 +341,22 @@ pub fn generate(
     lang: Option<&str>,
     window: &tauri::WebviewWindow,
 ) -> Result<Value, String> {
+    generate_for_app(root, source, speaker, lang, window.app_handle(), Some(window.label()))
+}
+
+/// Shared annotation service; browser calls have no native window or dialog.
+pub fn generate_for_app(
+    root: &Path,
+    source: &Path,
+    speaker: Option<&str>,
+    lang: Option<&str>,
+    app: &tauri::AppHandle,
+    target: Option<&str>,
+) -> Result<Value, String> {
+    let emit = |event: &str, value: Value| {
+        if let Some(target) = target { let _ = app.emit_to(target, event, value); }
+        else { let _ = app.emit(event, value); }
+    };
     let _generation = GENERATING.try_lock()
         .map_err(|_| crate::i18n::t("s.annot.alreadyGenerating"))?;
     GEN_CANCELLED.store(false, Ordering::SeqCst);
@@ -400,7 +416,7 @@ pub fn generate(
         let Ok(message) = serde_json::from_str::<Value>(&line) else { continue; };
         match message["phase"].as_str() {
             Some("stage") => {
-                let _ = window.emit_to(window.label(), "annot-progress", crate::i18n::t_worker_msg(&message));
+                emit("annot-progress", json!(crate::i18n::t_worker_msg(&message)));
             }
             Some("done" | "error") => result = Some(message),
             _ => {}
@@ -414,7 +430,7 @@ pub fn generate(
     if status.success() && read_error.is_none() {
         if let Some(path) = result.as_ref().and_then(|line| line["path"].as_str()) {
             if let Some(parent) = Path::new(path).parent() {
-                crate::asset_scope::grant_dir(window.app_handle(), parent);
+                crate::asset_scope::grant_dir(app, parent);
             }
             crate::logging::finish_run(&log, true, "ok");
             return load(path);
@@ -429,7 +445,7 @@ pub fn generate(
     slice.append(&mut evidence);
     let diagnostic = crate::diagnostics::finish(&evidence);
     crate::logging::finish_run(&log, true, "error");
-    let _ = window.emit_to(window.label(), "annot-error", json!({"diagnostic": diagnostic,
+    emit("annot-error", json!({"diagnostic": diagnostic,
         "message": crate::i18n::t(&diagnostic.title.key), "message_code": diagnostic.source_code,
         "message_params": evidence.source_params}));
     Err(crate::diagnostics::encode(&diagnostic))
@@ -526,8 +542,8 @@ pub fn save(path: &str, rows: &[Row]) -> Result<Value, String> {
 /// 选一份 .list。顺手把它所在的目录放进 asset 白名单 —— 界面要播那些音频。
 pub fn pick(win: Option<&tauri::WebviewWindow>) -> Option<String> {
     let picked = crate::shell_extras::dialog_on(win)
-        .set_title(&crate::i18n::t("s.annot.pickTitle"))
-        .add_filter(&crate::i18n::t("s.annot.pickFilter"), &["list", "txt"])
+        .set_title(crate::i18n::t("s.annot.pickTitle"))
+        .add_filter(crate::i18n::t("s.annot.pickFilter"), &["list", "txt"])
         .pick_file()
         .map(|p| p.to_string_lossy().into_owned());
     if let (Some(win), Some(p)) = (win, picked.as_ref()) {

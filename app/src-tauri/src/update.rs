@@ -227,14 +227,14 @@ pub fn apply_gui_patch(
     cancel: Arc<AtomicBool>,
 ) -> Result<PathBuf, String> {
     if url.is_empty() {
-        return Err(crate::i18n::t("s.099b3eb863").into());
+        return Err(crate::i18n::t("s.099b3eb863"));
     }
     // download_file skips verification when the expected hash is empty, so an
     // absent sha256 in the catalog would mean "apply whatever this URL
     // returns" — for code that becomes the UI. Refuse instead of trusting the
     // feed to always be well-formed.
     if sha256.chars().filter(|c| c.is_ascii_hexdigit()).count() != 64 {
-        return Err(crate::i18n::t("s.a6af760282").into());
+        return Err(crate::i18n::t("s.a6af760282"));
     }
     let target = ui_assets::external_dir()
         .ok_or(crate::i18n::t("s.6462f5c407"))?;
@@ -253,7 +253,7 @@ pub fn apply_gui_patch(
     let payload = single_child_dir(&stage).unwrap_or_else(|| stage.clone());
     if !payload.join("index.html").is_file() {
         let _ = std::fs::remove_dir_all(&stage);
-        return Err(crate::i18n::t("s.f0098a67e2").into());
+        return Err(crate::i18n::t("s.f0098a67e2"));
     }
 
     // Keep the previous UI next to the new one until the swap succeeds.
@@ -286,6 +286,46 @@ fn single_child_dir(dir: &Path) -> Option<PathBuf> {
     } else {
         None
     }
+}
+
+
+// ---------------------------------------------------------------------------
+// Strategy B — replace the executable via the Tauri updater
+// ---------------------------------------------------------------------------
+
+/// Check the signed updater feed and install if a newer build is published.
+///
+/// Signature verification is done by the plugin against the pubkey compiled
+/// into the binary; an unsigned or wrongly-signed package is rejected before a
+/// single byte is written. That is the difference from strategy A, where the
+/// only integrity check is the sha256 carried in the catalog.
+pub async fn run_app_updater(app: &tauri::AppHandle) -> Result<Value, String> {
+    use tauri_plugin_updater::UpdaterExt;
+
+    // Without a signing key pair there is nothing to verify against, and
+    // shipping an unverified exe replacement is worse than not having the
+    // feature. Say so plainly instead of failing with a plugin error.
+    let updater = app
+        .updater()
+        .map_err(|_| crate::i18n::t("s.6a3b354477"))?;
+    let Some(update) = updater
+        .check()
+        .await
+        .map_err(|e| crate::download::plain_error(&e.to_string()))?
+    else {
+        return Ok(json!({"available": false, "local": APP_VERSION}));
+    };
+    let version = update.version.clone();
+    update
+        .download_and_install(|_chunk, _total| {}, || {})
+        .await
+        .map_err(|e| crate::download::plain_error(&e.to_string()))?;
+    Ok(json!({
+        "available": true,
+        "installed": true,
+        "version": version,
+        "restart_required": true,
+    }))
 }
 
 #[cfg(test)]
@@ -413,44 +453,4 @@ mod tests {
         assert_eq!(compare_versions("", "1.3.0"), 0);
         assert_eq!(compare_versions("1.2.3.4", "1.3.0"), 0);
     }
-}
-
-
-// ---------------------------------------------------------------------------
-// Strategy B — replace the executable via the Tauri updater
-// ---------------------------------------------------------------------------
-
-/// Check the signed updater feed and install if a newer build is published.
-///
-/// Signature verification is done by the plugin against the pubkey compiled
-/// into the binary; an unsigned or wrongly-signed package is rejected before a
-/// single byte is written. That is the difference from strategy A, where the
-/// only integrity check is the sha256 carried in the catalog.
-pub async fn run_app_updater(app: &tauri::AppHandle) -> Result<Value, String> {
-    use tauri_plugin_updater::UpdaterExt;
-
-    // Without a signing key pair there is nothing to verify against, and
-    // shipping an unverified exe replacement is worse than not having the
-    // feature. Say so plainly instead of failing with a plugin error.
-    let updater = app
-        .updater()
-        .map_err(|_| crate::i18n::t("s.6a3b354477"))?;
-    let Some(update) = updater
-        .check()
-        .await
-        .map_err(|e| crate::download::plain_error(&e.to_string()))?
-    else {
-        return Ok(json!({"available": false, "local": APP_VERSION}));
-    };
-    let version = update.version.clone();
-    update
-        .download_and_install(|_chunk, _total| {}, || {})
-        .await
-        .map_err(|e| crate::download::plain_error(&e.to_string()))?;
-    Ok(json!({
-        "available": true,
-        "installed": true,
-        "version": version,
-        "restart_required": true,
-    }))
 }

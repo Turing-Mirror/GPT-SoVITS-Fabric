@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { lanPick } from "./lanPick";
 
 /**
  * 界面运行在哪里：桌面软件（Tauri 或其他宿主注入的同名桥）还是局域网浏览器。
@@ -140,14 +141,53 @@ export function randomHex(bytes: number) {
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** 局域网模式下调用后台命令。 */
-export async function lanInvoke<T>(cmd: string, args?: unknown): Promise<T> {
+async function rpc<T>(cmd: string, args: unknown, id = requestId()): Promise<T> {
   const body = await post<{ ok: true; result: T } | { ok: false; error: { code: string; message?: string; diagnostic?: unknown } }>(
     "/lan/rpc",
-    { cmd, args: args ?? {}, requestId: requestId() },
+    { cmd, args: args ?? {}, requestId: id },
   );
   if (body.ok) return body.result;
   throw new LanError(body.error.code, body.error.message, body.error.diagnostic);
+}
+
+/** 网页端只能改合成设置；其余设置项（语言、引导、显卡等）属于电脑本机。 */
+const LAN_CONFIG_PREFIX = "synth_";
+/** 本页提交、尚未结束的合成；取消时按各自的请求编号逐个取消。 */
+const synthRequests = new Set<string>();
+
+/** 局域网模式下调用后台命令。桌面命令与局域网命令不同的几处在这里对应。 */
+export async function lanInvoke<T>(cmd: string, args?: unknown): Promise<T> {
+  const a = (args ?? {}) as Record<string, unknown>;
+  switch (cmd) {
+    case "config_set": {
+      const patch = Object.fromEntries(
+        Object.entries((a.patch ?? {}) as Record<string, unknown>).filter(([k]) => k.startsWith(LAN_CONFIG_PREFIX)),
+      );
+      if (!Object.keys(patch).length) {
+        return { config: await rpc("config_get", {}), hot: {}, needs_restart: [] } as T;
+      }
+      return rpc<T>("lan_config_set", { ...a, patch });
+    }
+    case "role_delete":
+      // 界面在调用前已弹出确认框。
+      return rpc<T>(cmd, { ...a, confirmed: true });
+    case "synth_start": {
+      const id = requestId();
+      synthRequests.add(id);
+      try {
+        return await rpc<T>(cmd, a, id);
+      } finally {
+        synthRequests.delete(id);
+      }
+    }
+    case "synth_cancel":
+      await Promise.all([...synthRequests].map((id) => rpc("lan_synth_cancel", { id }).catch(() => undefined)));
+      return null as T;
+    default: {
+      const picked = await lanPick<T>(cmd, a, rpc);
+      return picked === undefined ? rpc<T>(cmd, a) : picked;
+    }
+  }
 }
 
 /** 本机文件（局域网模式下是资源令牌路径）转成界面能加载的地址。 */

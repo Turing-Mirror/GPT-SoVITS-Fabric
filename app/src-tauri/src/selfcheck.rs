@@ -242,11 +242,9 @@ mod tests {
 
     #[test]
     fn findings_are_sorted_with_the_worst_first() {
-        let mut v = vec![
-            Finding { code: "a", level: INFO, title: "i".into(), evidence: vec![] },
+        let mut v = [Finding { code: "a", level: INFO, title: "i".into(), evidence: vec![] },
             Finding { code: "b", level: ERROR, title: "e".into(), evidence: vec![] },
-            Finding { code: "c", level: WARN, title: "w".into(), evidence: vec![] },
-        ];
+            Finding { code: "c", level: WARN, title: "w".into(), evidence: vec![] }];
         v.sort_by_key(|f| rank(f.level));
         assert_eq!(v.iter().map(|f| f.code).collect::<Vec<_>>(), ["b", "c", "a"]);
     }

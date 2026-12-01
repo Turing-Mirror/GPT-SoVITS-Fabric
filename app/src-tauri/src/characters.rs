@@ -251,20 +251,22 @@ pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>
         write_cfg(&stage, &cfg)?;
         static INSTALL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _lock = INSTALL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let replacing = dest.exists();
-        if replacing {
-            std::fs::rename(&dest, &backup).map_err(|e| e.to_string())?;
-        }
-        if let Err(e) = std::fs::rename(&stage, &dest) {
+        crate::synth::while_idle(|| {
+            let replacing = dest.exists();
             if replacing {
-                std::fs::rename(&backup, &dest).map_err(|restore| format!("{e}; {restore}"))?;
+                std::fs::rename(&dest, &backup).map_err(|e| e.to_string())?;
             }
-            return Err(e.to_string());
-        }
-        if replacing {
-            let _ = std::fs::remove_dir_all(&backup);
-        }
-        Ok(())
+            if let Err(e) = std::fs::rename(&stage, &dest) {
+                if replacing {
+                    std::fs::rename(&backup, &dest).map_err(|restore| format!("{e}; {restore}"))?;
+                }
+                return Err(e.to_string());
+            }
+            if replacing {
+                let _ = std::fs::remove_dir_all(&backup);
+            }
+            Ok(())
+        })
     })();
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&stage);
@@ -291,8 +293,8 @@ pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>
 /// 选包对话框。原生对话框要主线程，所以留在调用方那一侧。
 pub fn pick_pack(win: Option<&tauri::WebviewWindow>) -> Vec<PathBuf> {
     crate::shell_extras::dialog_on(win)
-        .add_filter(&crate::i18n::t("s.rolePackFilter"), &["zip"])
-        .set_title(&crate::i18n::t("s.rolePackPickTitle"))
+        .add_filter(crate::i18n::t("s.rolePackFilter"), &["zip"])
+        .set_title(crate::i18n::t("s.rolePackPickTitle"))
         .pick_files()
         .unwrap_or_default()
 }
@@ -341,8 +343,10 @@ pub fn update_meta(root: &Path, id: &str, name: &str, author: &str) -> Result<Va
 
 /// 删除整个角色目录。
 pub fn delete(root: &Path, id: &str) -> Result<(), String> {
-    let dir = role_dir(root, id)?;
-    std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))
+    crate::synth::while_idle(|| {
+        let dir = role_dir(root, id)?;
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))
+    })
 }
 
 /// Local image bytes are shared with wallpaper sampling so canvas stays same-origin.
@@ -682,16 +686,16 @@ fn same_weight(entry: zip::read::ZipFile<'_>, installed: &Path) -> bool {
 /// 选封面图片。
 pub fn pick_cover(win: Option<&tauri::WebviewWindow>) -> Option<PathBuf> {
     crate::shell_extras::dialog_on(win)
-        .add_filter(&crate::i18n::t("s.roleCoverFilter"), COVER_EXTS)
-        .set_title(&crate::i18n::t("s.roleCoverPickTitle"))
+        .add_filter(crate::i18n::t("s.roleCoverFilter"), COVER_EXTS)
+        .set_title(crate::i18n::t("s.roleCoverPickTitle"))
         .pick_file()
 }
 
 /// 选导出位置，默认文件名 `<id>_voice.zip`。
 pub fn pick_export(win: Option<&tauri::WebviewWindow>, id: &str) -> Option<PathBuf> {
     crate::shell_extras::dialog_on(win)
-        .add_filter(&crate::i18n::t("s.rolePackFilter"), &["zip"])
-        .set_title(&crate::i18n::t("s.roleExportTitle"))
+        .add_filter(crate::i18n::t("s.rolePackFilter"), &["zip"])
+        .set_title(crate::i18n::t("s.roleExportTitle"))
         .set_file_name(format!("{id}_voice.zip"))
         .save_file()
 }

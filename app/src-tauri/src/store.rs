@@ -916,7 +916,7 @@ pub fn install_voice_entry(
     // 那 178 行删掉，不是因为用不上，是因为它**装到了引擎不看的目录** ——
     // 和刚修好的那个毛病一模一样，只是换了一扇门进来。留着它，哪天有人手写
     // 一条带 pth_url 的条目，用户又会得到一个「装好了但合成台看不见」的东西。
-    Err(crate::i18n::t("s.5ca65185f2").into())
+    Err(crate::i18n::t("s.5ca65185f2"))
 }
 
 /// 暂存区：`User_Data/downloads/<voice_id>/`。
@@ -973,7 +973,7 @@ pub fn staged_status(root: &Path) -> Value {
 pub fn reveal_staged(root: &Path, voice_id: &str) -> Result<(), String> {
     let dir = staged_dir(root, voice_id)?;
     if !dir.is_dir() {
-        return Err(crate::i18n::t("s.0c6c58c683").into());
+        return Err(crate::i18n::t("s.0c6c58c683"));
     }
     crate::shell_extras::reveal(&dir.join("x"))
 }
@@ -1007,9 +1007,9 @@ pub fn install_staged(
         // 目录不是空的但找不到 zip：用户丢进来的是裸权重或别的文件，
         // 不是这个角色包生态里的东西，直说而不是报「没文件」。
         None if fs::read_dir(&dir).map(|mut r| r.next().is_some()).unwrap_or(false) => {
-            return Err(crate::i18n::t("s.stagedNotRolePack").into());
+            return Err(crate::i18n::t("s.stagedNotRolePack"));
         }
-        None => return Err(crate::i18n::t("s.361cb27e7b").into()),
+        None => return Err(crate::i18n::t("s.361cb27e7b")),
     };
 
     let emit = |phase: &str, message: &str| {

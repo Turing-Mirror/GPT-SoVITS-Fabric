@@ -9,7 +9,7 @@ import { openDownloadModels } from "../lib/downloadModels";
 import { openHelpSection } from "../lib/helpNav";
 import { ToolActions, ToolBody } from "./ToolWindow";
 import { PopupSelect, TOOL_BOX } from "trm-ui";
-import { pickPath } from "trm-ui/fabric";
+import { pickPath } from "../lib/lanPick";
 import { t } from "../i18n/t";
 
 /**

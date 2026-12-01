@@ -214,7 +214,7 @@ pub fn recent_outputs(root: &Path, limit: usize) -> Value {
             ));
         }
     }
-    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.sort_by_key(|row| std::cmp::Reverse(row.0));
     rows.truncate(limit);
     json!(rows
         .into_iter()

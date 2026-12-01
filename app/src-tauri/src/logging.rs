@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn rotation_threshold_is_sane() {
-        assert!(MAX_BYTES >= 512 * 1024, "too small to hold a startup trace");
+        const { assert!(MAX_BYTES >= 512 * 1024, "too small to hold a startup trace"); }
     }
 
     #[test]

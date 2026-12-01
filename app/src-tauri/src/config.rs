@@ -228,7 +228,17 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 /// 边说话边改音高不能重开音频流，所以要分冷热。这个产品的合成是一次一个
 /// 进程、参数随请求一起发过去，没有「正在跑的流」可热更新，也就没有冷热之分。
 pub fn update(root: &Path, patch: Map<String, Value>) -> Result<Value, String> {
+    update_checked(root, patch, || Ok(()))
+}
+
+/// The browser's optimistic revision check shares the desktop's write lock.
+pub(crate) fn update_checked(
+    root: &Path,
+    patch: Map<String, Value>,
+    check: impl FnOnce() -> Result<(), String>,
+) -> Result<Value, String> {
     let _g = lock_files();
+    check()?;
     let mut saved = read_json(&paths::app_config_path(root));
     let mut needs_restart: Vec<String> = Vec::new();
 

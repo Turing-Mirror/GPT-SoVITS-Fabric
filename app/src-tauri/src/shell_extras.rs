@@ -27,9 +27,9 @@ use crate::{config, paths};
 /// the window is out of the way, so the tray must always exist — not only when
 /// the user picked "minimise to tray".
 pub fn install_tray(app: &AppHandle) -> Result<(), String> {
-    let show = MenuItem::with_id(app, "show", &crate::i18n::t("tray.show"), true, None::<&str>)
+    let show = MenuItem::with_id(app, "show", crate::i18n::t("tray.show"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let quit = MenuItem::with_id(app, "quit", &crate::i18n::t("tray.quit"), true, None::<&str>)
+    let quit = MenuItem::with_id(app, "quit", crate::i18n::t("tray.quit"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let menu = Menu::with_items(app, &[&show, &quit]).map_err(|e| e.to_string())?;
 
@@ -1041,7 +1041,7 @@ pub fn reveal(path: &Path) -> Result<(), String> {
 /// * `tray` — hide, keep converting. That is the point of having a tray.
 /// * `exit` — stop the stream, then quit.
 /// * `ask`  — hand it to the UI, which offers the same two choices plus
-///            「记住我的选择」, like the Tk shell.
+///   「记住我的选择」, like the Tk shell.
 pub fn install_close_handler(app: &AppHandle) {
     let Some(win) = app.get_webview_window("main") else {
         return;

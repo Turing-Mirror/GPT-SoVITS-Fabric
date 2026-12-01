@@ -64,7 +64,7 @@ pub fn data_url(path: &str) -> Result<String, String> {
 
 fn read_capped(p: &Path) -> Result<String, String> {
     let len = p.metadata().map(|m| m.len()).unwrap_or(0);
-    if len < 32 || len > MAX_BYTES {
+    if !(32..=MAX_BYTES).contains(&len) {
         return Err("size".into());
     }
     let data = std::fs::read(p).map_err(|e| e.to_string())?;
