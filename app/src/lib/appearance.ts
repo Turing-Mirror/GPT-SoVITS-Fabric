@@ -1,4 +1,4 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { fileSrc } from "./host";
 import { invoke } from "./invoke";
 import type { Config } from "./config";
 import { NEUTRAL_TONE, sampleWallpaper } from "trm-ui";
@@ -57,7 +57,7 @@ export function applyAppearance(cfg: Config): void {
     // convertFileSrc 在浏览器预览里没有 Tauri 环境会抛，背景图这一项本来
     // 就只有装好的软件里有意义，抛了就当没设。
     try {
-      const src = convertFileSrc(path);
+      const src = fileSrc(path);
       el.style.setProperty("--wp-image", `url("${src}")`);
       // 设了图就先把开关打上，别等采样。采样要解码一张几兆的图，慢的话是几十
       // 毫秒；这中间卡片如果还是「没有背景图」那一套，用户会看见界面闪一下。

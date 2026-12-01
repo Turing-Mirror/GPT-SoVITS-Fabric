@@ -1771,5 +1771,23 @@
   },
   "apiTools": {
     "gsv": "캐릭터 조회, 음성 합성"
+  },
+  "lan": {
+    "pairTitle": "컴퓨터에 연결",
+    "pairHint": "컴퓨터의 설정에서 기기를 추가한 다음 표시된 인증 코드를 입력하세요.",
+    "code": "인증 코드",
+    "connect": "연결",
+    "invalid": "인증 코드가 올바르지 않거나 만료되었습니다.",
+    "rateLimited": "시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.",
+    "failed": "컴퓨터에 연결할 수 없습니다.",
+    "viewing": "보기 전용",
+    "heldBy": "{name}에서 조작 중",
+    "thisComputer": "컴퓨터 본체",
+    "take": "조작 시작",
+    "takeOver": "제어 가져오기",
+    "offline": "컴퓨터와의 연결이 끊어졌습니다.",
+    "stopping": "컴퓨터의 앱이 종료되었습니다.",
+    "reconnect": "다시 연결",
+    "deviceName": "브라우저"
   }
 }

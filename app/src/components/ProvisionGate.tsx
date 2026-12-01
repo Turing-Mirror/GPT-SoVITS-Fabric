@@ -1,7 +1,7 @@
 import { DockableModal, TransferProgress } from "trm-ui";
 import { invoke } from "../lib/invoke";
 import { diagnosticContent, errorWithTitle, isCancelled, readDiagnostic } from "../lib/diagnostics";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../lib/events";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelProvision,

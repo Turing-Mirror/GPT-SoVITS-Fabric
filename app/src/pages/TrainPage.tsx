@@ -13,6 +13,7 @@ import { openTool } from "../components/ToolWindow";
 import { ErrorNote } from "../components/ErrorNote";
 import { t } from "../i18n/t";
 import { goTo, createAnnot, onHandoff, take } from "../lib/intent";
+import { hasBackend } from "../lib/host";
 
 /**
  * 训练台 —— 数据集准备与微调的统一入口。
@@ -97,7 +98,7 @@ type Inspect = {
 };
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 function hhmm(sec?: number): string {

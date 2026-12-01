@@ -1,9 +1,9 @@
 import { peekCharacters, readCharacters, type Character as Role, type AnnotRow } from "../lib/characters";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { fileSrc } from "../lib/host";
 import { invoke } from "../lib/invoke";
 import { errorWithTitle } from "../lib/diagnostics";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../lib/events";
 import { PagePad, PageHead, Btn } from "../components/ui";
 import { Field, Select, Slider, Toggle } from "../components/controls";
 import { Collapse } from "../components/Presence";
@@ -23,6 +23,7 @@ import { HelpMark } from "../components/Tooltip";
 import { VulkanResourceAction } from "../components/VulkanResourceAction";
 import { getAssetsStatus, type AssetsStatus } from "../lib/downloadModels";
 import { useExtraJobs } from "../lib/extraJobs";
+import { hasBackend } from "../lib/host";
 
 /**
  * 合成台 —— GPT-SoVITS Fabric 的核心页面。
@@ -57,7 +58,7 @@ type RefRow = AnnotRow & { from: string };
 type Params = Required<RoleParams>;
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 /** 上游 TTS.py 的硬性范围（16 kHz 下 48000–160000 采样）：超出直接报错。 */
@@ -396,7 +397,7 @@ export function SynthPage() {
     flush();
     void (async () => {
       for (const r of todo) {
-        const sec = await probeDuration(convertFileSrc(r.abs));
+        const sec = await probeDuration(fileSrc(r.abs));
         if (!alive) return;
         durCache.set(r.abs, sec);
         flush();
@@ -789,7 +790,7 @@ export function SynthPage() {
               className="w-[72px] aspect-[5/3] shrink-0 rounded-[calc(var(--r)-4px)] bg-center bg-cover"
               style={
                 role.cover_exists && isTauri()
-                  ? { backgroundImage: `url("${convertFileSrc(`${role.dir}/${role.cover}`)}")` }
+                  ? { backgroundImage: `url("${fileSrc(`${role.dir}/${role.cover}`)}")` }
                   : { background: artOf(role.id) }
               }
             />

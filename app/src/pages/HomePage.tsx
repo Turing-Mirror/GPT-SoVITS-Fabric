@@ -1,6 +1,6 @@
 import { peekCharacters, readCharacters } from "../lib/characters";
 import { useCallback, useEffect, useState } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { fileSrc } from "../lib/host";
 import { invoke } from "../lib/invoke";
 import { Btn } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -10,9 +10,10 @@ import { synthWithRole } from "../lib/intent";
 import { artOf } from "trm-ui";
 import { ThumbImage } from "trm-ui";
 import { FittedItems } from "../components/FittedItems";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../lib/events";
 import { useConfigSnapshot } from "../hooks/useConfigSnapshot";
 import emblem from "../assets/brand/gsvf-main-logo.svg";
+import { hasBackend } from "../lib/host";
 
 /**
  * 首页。
@@ -46,7 +47,7 @@ const DEMO_ROLES: Role[] = [
 ];
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 /**
@@ -57,7 +58,7 @@ function useBannerConfig() {
   const { config, loaded } = useConfigSnapshot();
   const str = (key: string) => typeof config[key] === "string" ? (config[key] as string).trim() : "";
   return { title: str("home_banner_text"), sub: str("home_banner_sub"), role: str("synth_role"),
-    ready: loaded || !("__TAURI_INTERNALS__" in window) };
+    ready: loaded || !hasBackend() };
 }
 
 /**
@@ -140,7 +141,7 @@ export function HomePage({ onNavigate, active = true }: Props) {
             <FittedItems className="home-role-grid" items={roles.map((r) => (
               <button key={r.id} type="button" onClick={() => pickRole(r)} className="home-role" title={r.name || r.id}>
                 {r.cover_exists && r.cover && r.dir && isTauri() ? (
-                  <ThumbImage src={convertFileSrc(`${r.dir}/${r.cover}`)} alt="" draggable={false} />
+                  <ThumbImage src={fileSrc(`${r.dir}/${r.cover}`)} alt="" draggable={false} />
                 ) : <div className="home-role-art" style={{ background: artOf(r.id) }} />}
                 <span className="block truncate text-[13px] font-medium">{r.name || r.id}</span>
                 <span className="block truncate text-[11.5px] text-[var(--meta)] mt-0.5">{r.version || ""}</span>

@@ -6,6 +6,7 @@ import { Btn } from "./ui";
 import { Select } from "./controls";
 import { t } from "../i18n/t";
 import { Icon, PromptDialog } from "../trm";
+import { hasBackend } from "../lib/host";
 
 /**
  * 合成页右栏：合成记录。
@@ -65,7 +66,7 @@ export function SynthResults({
   const [renaming, setRenaming] = useState(false);
 
   const reload = useCallback(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!hasBackend()) return;
     void invoke<ResultRow[]>("synth_recent", { limit: HISTORY_LIMIT })
       .then((r) => setRows(r ?? []))
       .catch((e) => onError(String(e)));

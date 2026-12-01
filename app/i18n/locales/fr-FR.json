@@ -1771,5 +1771,23 @@
   },
   "apiTools": {
     "gsv": "Lister les personnages, synthétiser la parole"
+  },
+  "lan": {
+    "pairTitle": "Se connecter à l’ordinateur",
+    "pairHint": "Ajoutez un appareil dans les paramètres de l’ordinateur, puis saisissez le code affiché.",
+    "code": "Code",
+    "connect": "Se connecter",
+    "invalid": "Le code est incorrect ou a expiré.",
+    "rateLimited": "Trop de tentatives. Réessayez plus tard.",
+    "failed": "Impossible de se connecter à l’ordinateur.",
+    "viewing": "Lecture seule",
+    "heldBy": "{name} a le contrôle",
+    "thisComputer": "L’ordinateur",
+    "take": "Prendre le contrôle",
+    "takeOver": "Prendre le relais",
+    "offline": "La connexion à l’ordinateur a été perdue.",
+    "stopping": "L’application de l’ordinateur a été fermée.",
+    "reconnect": "Se reconnecter",
+    "deviceName": "Navigateur"
   }
 }

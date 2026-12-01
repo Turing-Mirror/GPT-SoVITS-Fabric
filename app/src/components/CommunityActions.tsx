@@ -6,6 +6,7 @@ import { errorWithTitle } from "../lib/diagnostics";
 import { useI18n } from "../i18n";
 import { openExternal } from "../lib/plaza";
 import { Btn } from "./ui";
+import { isDesktop } from "../lib/host";
 
 type CommunityLinks = { enabled: boolean; accountUrl: string | null };
 type AccountStatus = {
@@ -25,7 +26,7 @@ export function useCommunityAccount() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!isDesktop()) return;
     let active = true;
     async function load() {
       try {

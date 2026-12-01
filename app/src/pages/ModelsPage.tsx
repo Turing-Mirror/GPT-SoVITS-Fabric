@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExportCharacterPackages } from "../components/ExportCharacterPackages";
 import { PagePad, PageHead, Block, Btn } from "../components/ui";
 import { Field, Select } from "../components/controls";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { fileSrc } from "../lib/host";
 import { invoke } from "../lib/invoke";
 import { CropCoverDialog } from "../components/CropCoverDialog";
 import { AdBanner } from "../components/AdBanner";
@@ -22,6 +22,7 @@ import { askConfirm } from "trm-ui/fabric";
 import { goTo, synthWithRole } from "../lib/intent";
 import { t } from "../i18n/t";
 import { joinClauses } from "../lib/text";
+import { hasBackend } from "../lib/host";
 
 /**
  * 角色库。
@@ -36,7 +37,7 @@ import { joinClauses } from "../lib/text";
  */
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 /** `synth_characters` 里这一页用得上的字段。合成台用的是同一份。 */
@@ -248,7 +249,7 @@ export function ModelsPage({
                 <FlowList layout="grid" items={paged.slice} keyOf={(r) => r.id}
                   className={MODEL_GRID_CLASS}
                   render={(r) => {
-                    const cover = r.cover_exists && r.cover && isTauri() ? `${convertFileSrc(`${r.dir}/${r.cover}`)}?v=${coverVer}` : "";
+                    const cover = r.cover_exists && r.cover && isTauri() ? `${fileSrc(`${r.dir}/${r.cover}`)}?v=${coverVer}` : "";
                     return (
                       <ModelCard id={r.id} name={r.name || r.id} cover={cover}>
                         <div className="text-[11.5px] text-[var(--meta)] mt-1 truncate">

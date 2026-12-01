@@ -3,6 +3,7 @@ import { t } from "../i18n/t";
 import type { Diagnostic, DiagnosticAction } from "./diagnostics";
 import { openDownloadModels } from "./downloadModels";
 import { openHelpSection } from "./helpNav";
+import { isDesktop } from "./host";
 
 export type TrainingCopy = { job_id: string; stage: "sovits" | "gpt" };
 type Editor = (copy: TrainingCopy) => Promise<void>;
@@ -11,7 +12,7 @@ export function registerTrainingEditor(fn: Editor | null) { editor = fn; }
 
 export function diagnosticActions(diagnostic: Diagnostic): { label: string; run: () => Promise<unknown> }[] {
   const dispatch = (a: DiagnosticAction): (() => Promise<unknown>) | null => {
-    if (!("__TAURI_INTERNALS__" in window) && a.id !== "edit_training_copy") return null;
+    if (!isDesktop() && a.id !== "edit_training_copy") return null;
     switch (a.id) {
       case "copy_error": return null;
       case "open_downloads": return () => openDownloadModels({ filter: "all", reason: diagnostic.code });

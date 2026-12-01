@@ -1771,5 +1771,23 @@
   },
   "apiTools": {
     "gsv": "List characters, synthesize speech"
+  },
+  "lan": {
+    "pairTitle": "Connect to Computer",
+    "pairHint": "Add a device in Settings on the computer, then enter the code shown.",
+    "code": "Code",
+    "connect": "Connect",
+    "invalid": "The code is invalid or has expired.",
+    "rateLimited": "Too many attempts. Try again later.",
+    "failed": "Unable to connect to the computer.",
+    "viewing": "View only",
+    "heldBy": "{name} is in control",
+    "thisComputer": "The computer",
+    "take": "Take control",
+    "takeOver": "Take over",
+    "offline": "The connection to the computer was lost.",
+    "stopping": "The app on the computer has closed.",
+    "reconnect": "Reconnect",
+    "deviceName": "Browser"
   }
 }

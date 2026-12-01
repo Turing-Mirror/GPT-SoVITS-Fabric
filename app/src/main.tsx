@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./lib/events";
 import { getConfig, type Config } from "./lib/config";
 import { configSnapshot } from "./lib/configSnapshot";
 import React from "react";
@@ -13,6 +13,8 @@ import { I18nProvider } from "./i18n";
 import { applyAppearance } from "./lib/appearance";
 import "./index.css";
 import { invoke } from "./lib/invoke";
+import { hasBackend, isLan } from "./lib/host";
+import { LanGate } from "./components/LanGate";
 
 // 焦点环只在键盘操作时出现（TRM UI）。
 trackInputModality();
@@ -52,7 +54,7 @@ if (tool) {
 }
 
 // Keep the window snapshot current even while no configuration page is mounted.
-if ("__TAURI_INTERNALS__" in window) {
+if (hasBackend()) {
   void listen<{ config?: Config }>("config-changed", event => {
     if (event.payload.config) configSnapshot.receive(event.payload.config, undefined, event.payload.config);
   }).catch(() => {});
@@ -63,7 +65,14 @@ ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <I18nProvider>
       <ErrorBoundary onError={logToHost}>
-        {tool ? <ToolWindow kind={tool} /> : (
+        {tool ? <ToolWindow kind={tool} /> : isLan() ? (
+          <LanGate>
+            <NoticeProvider>
+              <App />
+              <Notices />
+            </NoticeProvider>
+          </LanGate>
+        ) : (
           <NoticeProvider>
             <App />
             <Notices />

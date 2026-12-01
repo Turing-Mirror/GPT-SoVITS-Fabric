@@ -1,8 +1,9 @@
 import { configSnapshot } from "../lib/configSnapshot";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../lib/events";
 import { getConfig, notifyConfigPatch, setConfig, type Config } from "../lib/config";
 import { applyAppearance } from "../lib/appearance";
+import { hasBackend } from "../lib/host";
 
 /**
  * Settings state. Writes are optimistic so sliders feel live, then reconciled
@@ -44,7 +45,7 @@ export function useConfig() {
 
 
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!hasBackend()) return;
     let alive = true;
     mounted.current = true;
     let received: Config = {};

@@ -1771,5 +1771,23 @@
   },
   "apiTools": {
     "gsv": "查詢角色、合成語音"
+  },
+  "lan": {
+    "pairTitle": "連線到電腦",
+    "pairHint": "在電腦上的「設定」中新增裝置，然後輸入顯示的驗證碼。",
+    "code": "驗證碼",
+    "connect": "連線",
+    "invalid": "驗證碼無效或已過期。",
+    "rateLimited": "嘗試次數過多，請稍後再試。",
+    "failed": "無法連線到電腦。",
+    "viewing": "僅檢視",
+    "heldBy": "{name} 正在操作",
+    "thisComputer": "電腦本機",
+    "take": "開始操作",
+    "takeOver": "接管",
+    "offline": "與電腦的連線已中斷。",
+    "stopping": "電腦上的軟體已關閉。",
+    "reconnect": "重新連線",
+    "deviceName": "瀏覽器"
   }
 }

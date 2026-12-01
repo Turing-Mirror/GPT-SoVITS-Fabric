@@ -2,7 +2,8 @@ import type { Diagnostic } from "./diagnostics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "./invoke";
 import { Snapshot as Cache } from "./snapshot";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./events";
+import { hasBackend } from "./host";
 
 export type TrainJobState = "queued" | "running" | "cancelling" | "paused" | "interrupted" | "completed" | "failed" | "cancelled";
 export type TrainStage = "prepare" | "format" | "sovits" | "gpt";
@@ -46,7 +47,7 @@ export function useTrainingQueue() {
   const [error, setError] = useState("");
   const updates = useRef(0);
   const refresh = useCallback(async () => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!hasBackend()) return;
     const revision = updates.current;
     try {
       const jobs = await queueSnapshot.read(async () => (await invoke<Snapshot>("train_queue_list")).jobs);
@@ -55,7 +56,7 @@ export function useTrainingQueue() {
     } catch (e) { setError(String(e)); }
   }, []);
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!hasBackend()) return;
     let disposed = false;
     const un = listen<Snapshot>("train-queue", event => { if (!disposed) { updates.current += 1; queueSnapshot.receive(event.payload.jobs); setJobs(event.payload.jobs); setLoaded(true); } });
     // Subscribe before reading the snapshot to cover mounting during a transition.

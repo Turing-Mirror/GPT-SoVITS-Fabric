@@ -1771,5 +1771,23 @@
   },
   "apiTools": {
     "gsv": "查询角色、合成语音"
+  },
+  "lan": {
+    "pairTitle": "连接到电脑",
+    "pairHint": "在电脑上的「设置」中添加设备，然后输入显示的验证码。",
+    "code": "验证码",
+    "connect": "连接",
+    "invalid": "验证码无效或已过期。",
+    "rateLimited": "尝试次数过多，请稍后再试。",
+    "failed": "无法连接到电脑。",
+    "viewing": "仅查看",
+    "heldBy": "{name} 正在操作",
+    "thisComputer": "电脑本机",
+    "take": "开始操作",
+    "takeOver": "接管",
+    "offline": "与电脑的连接已断开。",
+    "stopping": "电脑上的软件已关闭。",
+    "reconnect": "重新连接",
+    "deviceName": "浏览器"
   }
 }

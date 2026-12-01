@@ -8,6 +8,7 @@ import { askConfirm } from "trm-ui/fabric";
 import { t } from "../i18n/t";
 import { Ring, Pager, useDir } from "../trm";
 import { listText } from "../lib/text";
+import { isDesktop } from "../lib/host";
 
 type Usage = {
   items: { name: string; bytes: number }[];
@@ -98,7 +99,7 @@ export function StorageSection() {
   };
 
   useEffect(() => {
-    if ("__TAURI_INTERNALS__" in window) void scan();
+    if (isDesktop()) void scan();
     const counter = request;
     return () => { counter.current++; };
   }, []);

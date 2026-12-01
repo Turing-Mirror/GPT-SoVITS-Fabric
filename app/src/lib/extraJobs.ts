@@ -2,8 +2,9 @@
 import { useEffect, useState } from "react";
 import { invoke, invokeFor } from "./invoke";
 import { errorWithTitle, isCancelled } from "./diagnostics";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./events";
 import { t } from "../i18n/t";
+import { hasBackend } from "./host";
 
 export type ExtraProgress = {
   diagnostic?: import("./diagnostics").Diagnostic;
@@ -53,7 +54,7 @@ export type ExtraJobsSnap = {
 };
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 const jobs = new Map<string, DownloadJob>();

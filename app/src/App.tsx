@@ -23,7 +23,7 @@ import { usePlaza } from "./hooks/usePlaza";
 import { forceKillEngine } from "./lib/engine";
 import { invoke } from "./lib/invoke";
 import { applyAppearance } from "./lib/appearance";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./lib/events";
 import { HomePage } from "./pages/HomePage";
 import { HelpPage } from "./pages/HelpPage";
 import { AnnotPage } from "./pages/AnnotPage";
@@ -40,6 +40,7 @@ import { mayCloseApp } from "./lib/windowLeave";
 import { registerNavigator, trainWith } from "./lib/intent";
 import { useI18n } from "./i18n";
 import { t } from "./i18n/t";
+import { hasBackend } from "./lib/host";
 
 /**
  * 合成完成多少次之后问一句「要不要关注」。
@@ -460,7 +461,7 @@ export default function App() {
     setPage("more");
   }, [setPage]);
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!hasBackend()) return;
     const ready = listen<string>("diagnostic-navigate", ({ payload }) => {
       if (payload === "community") openCommunity();
       if (payload === "runtime") {
@@ -537,7 +538,7 @@ export default function App() {
   }, [setPage]);
 
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!hasBackend()) return;
     const ready = listen<string>("open-train-dataset", ({ payload }) => trainWith(payload));
     return () => { void ready.then(unlisten => unlisten()); };
   }, []);

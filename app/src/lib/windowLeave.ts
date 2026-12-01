@@ -1,5 +1,6 @@
 import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { isLan } from "./host";
 import { mayLeave } from "./navigationGuard";
 
 const REQUEST = "annotation-leave-request";
@@ -12,6 +13,8 @@ export function mayCloseApp(): Promise<boolean> {
 }
 async function checkWindows(): Promise<boolean> {
   if (!(await mayLeave())) return false;
+  // 局域网浏览器里没有其他窗口要问。
+  if (isLan()) return true;
   const windows = await getAllWindows();
   for (const window of windows.filter(w => w.label === "tool-annot")) {
     const id = crypto.randomUUID();

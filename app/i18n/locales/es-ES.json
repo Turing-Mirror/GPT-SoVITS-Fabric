@@ -1771,5 +1771,23 @@
   },
   "apiTools": {
     "gsv": "Listar personajes, sintetizar voz"
+  },
+  "lan": {
+    "pairTitle": "Conectar con el ordenador",
+    "pairHint": "Añada un dispositivo en Ajustes del ordenador y escriba el código que se muestra.",
+    "code": "Código",
+    "connect": "Conectar",
+    "invalid": "El código no es válido o ha caducado.",
+    "rateLimited": "Demasiados intentos. Inténtelo más tarde.",
+    "failed": "No se puede conectar con el ordenador.",
+    "viewing": "Solo lectura",
+    "heldBy": "{name} tiene el control",
+    "thisComputer": "El ordenador",
+    "take": "Tomar el control",
+    "takeOver": "Tomar el control",
+    "offline": "Se perdió la conexión con el ordenador.",
+    "stopping": "La aplicación del ordenador se ha cerrado.",
+    "reconnect": "Reconectar",
+    "deviceName": "Navegador"
   }
 }

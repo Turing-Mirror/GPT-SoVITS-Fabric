@@ -1,6 +1,7 @@
 import { invoke } from "./invoke";
 import { errorWithTitle } from "./diagnostics";
 import { t } from "../i18n/t";
+import { hasBackend } from "./host";
 
 /** One feed row. Mirrors `plaza::PlazaItem`. */
 export type PlazaItem = {
@@ -55,7 +56,7 @@ const EMPTY: PlazaFeed = {
 };
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 export async function fetchPlaza(): Promise<PlazaFeed> {

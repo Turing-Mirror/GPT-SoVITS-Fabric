@@ -9,6 +9,7 @@ import { useI18n } from "../i18n";
 import { WebDialogHost } from "./WebDialog";
 import { protectToolClose } from "../lib/windowLeave";
 import { NativeDialogHint } from "./NativeDialogHint";
+import { isDesktop } from "../lib/host";
 
 /** 地址里带的 `#/tool/<kind>` —— 主窗口和工具窗口用的是同一份前端。 */
 export type ToolKind = "annot" | "separate";
@@ -58,7 +59,7 @@ export function ToolWindow({ kind }: { kind: ToolKind }) {
   // 结果同一扇窗上半截中文、下半截日文。
   useI18n();
   useEffect(() => {
-    if (kind === "annot" && "__TAURI_INTERNALS__" in window) return protectToolClose();
+    if (kind === "annot" && isDesktop()) return protectToolClose();
   }, [kind]);
   // 常驻操作栏挂载的那个格子。用 state 而不是 ref：ref 变了不会触发重渲染，
   // 面板第一次渲染时拿到的会永远是 null，按钮就再也进不了这条栏。

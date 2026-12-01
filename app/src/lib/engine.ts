@@ -1,5 +1,6 @@
 import { invoke } from "./invoke";
 import { tStatic } from "../i18n";
+import { hasBackend } from "./host";
 
 /**
  * 外壳与 Rust 侧引擎命令之间的这一层。
@@ -74,7 +75,7 @@ export type ProvisionProgress = {
 };
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 export async function getEngineStatus(): Promise<EngineStatus> {

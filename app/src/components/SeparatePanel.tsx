@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "../lib/invoke";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../lib/events";
 import { Btn } from "./ui";
 import { HelpMark } from "./Tooltip";
 import { ErrorNote } from "./ErrorNote";

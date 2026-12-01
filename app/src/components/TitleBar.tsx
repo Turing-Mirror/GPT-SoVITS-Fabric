@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isLan } from "../lib/host";
 import { SegmentControl } from "./SegmentControl";
 import { navPages, type PageId } from "../lib/nav";
 import { useI18n } from "../i18n";
@@ -161,7 +162,7 @@ export function TitleBar({
           />
         </div>
 
-        <div
+        {!isLan() ? <div
           className="native-window-controls flex text-[var(--meta)] ml-3.5"
           onPointerDown={(e) => e.stopPropagation()}
         >
@@ -184,7 +185,7 @@ export function TitleBar({
           >
             ✕
           </WinBtn>
-        </div>
+        </div> : null}
       </div>
     </header>
   );

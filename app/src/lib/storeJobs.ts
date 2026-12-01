@@ -7,7 +7,7 @@
  * JS side of the same job until it finishes or the user cancels.
  */
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./events";
 import { displayVoiceName } from "./voiceDisplay";
 import { errorWithTitle, type Diagnostic } from "./diagnostics";
 import {
@@ -16,6 +16,7 @@ import {
   installStoreVoice,
   type StoreVoice,
 } from "./voices";
+import { hasBackend } from "./host";
 
 export const MAX_STORE_JOBS = 2;
 
@@ -56,7 +57,7 @@ export function enqueueJobIds(
 }
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 const entries = new Map<string, { voice: StoreVoice; kind: Kind }>();

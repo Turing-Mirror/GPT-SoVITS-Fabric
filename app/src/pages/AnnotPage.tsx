@@ -1,9 +1,9 @@
 import { peekCharacters, readCharacters } from "../lib/characters";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { fileSrc } from "../lib/host";
 import { invoke } from "../lib/invoke";
 import { diagnosticContent, errorWithTitle, isCancelled, withFeature } from "../lib/diagnostics";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "../lib/events";
 import { Block, Btn, PageHead, PagePad } from "../components/ui";
 import { Field, Select, Slider } from "../components/controls";
 import { SegmentControl } from "../components/SegmentControl";
@@ -23,6 +23,7 @@ import { registerLeaveGuard } from "../lib/navigationGuard";
 import { DockableModal, TextInput, TransferProgress, usePageActive, usePageLeave } from "trm-ui";
 import { useConfig } from "../hooks/useConfig";
 import { MODEL_GRID_CLASS, useModelGrid } from "../hooks/useModelGrid";
+import { hasBackend } from "../lib/host";
 
 /**
  * `.list` 标注管理。
@@ -77,7 +78,7 @@ const PAGE_SIZE = 10;
 function listsOf(roles: NonNullable<ReturnType<typeof peekCharacters>>): RoleList[] {
   return roles.flatMap(role => (role.lists ?? []).map(l => ({
     key: `${role.id}/${l.file}`, roleId: role.id, role: role.name || role.id,
-    cover: role.cover_exists && role.cover ? convertFileSrc(`${role.dir}/${role.cover}`) : undefined,
+    cover: role.cover_exists && role.cover ? fileSrc(`${role.dir}/${role.cover}`) : undefined,
     file: l.file, path: `${role.dir}/${l.file}`, rows: l.rows?.length ?? 0,
   })));
 }
@@ -102,7 +103,7 @@ function folderBaseName(dir: string): string {
 }
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 /** 这一份是不是已经跑在工具窗里。是的话就别再给「独立窗口」按钮了。 */

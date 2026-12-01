@@ -23,6 +23,7 @@ import {
 import { fallbackPack, interpolate, lookup, packOf } from "../trm/i18n/dict";
 import { t as tStaticExport } from "../trm/i18n/t";
 import { setGlossaryLocale, termsFrom, type GlossaryTerm } from "./glossary";
+import { isDesktop } from "../lib/host";
 
 export type { LocaleCode, GlossaryTerm, TranslateFn };
 export { LOCALES, DEFAULT_LOCALE, detectSystemLocale, isLocaleCode } from "../trm/i18n";
@@ -53,7 +54,7 @@ const tauriStore: LocaleStore = {
 };
 
 /** 浏览器预览没有壳，invoke 必失败；交给 TRM 默认的 localStorage。 */
-const inHost = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const inHost = isDesktop();
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   return inHost ? (

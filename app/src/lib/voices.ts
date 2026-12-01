@@ -1,7 +1,8 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { fileSrc } from "./host";
 import { invoke } from "./invoke";
 import { errorWithTitle, type Diagnostic } from "./diagnostics";
 import { t } from "../i18n/t";
+import { hasBackend } from "./host";
 
 /**
  * 广场（社区角色）与它的暂存下载。
@@ -18,7 +19,7 @@ import { t } from "../i18n/t";
  */
 
 function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return hasBackend();
 }
 
 export type VoiceAuthor = { name: string; url?: string };
@@ -91,7 +92,7 @@ export function coverSrc(path?: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   if (!isTauri()) return "";
   try {
-    return convertFileSrc(path);
+    return fileSrc(path);
   } catch {
     return "";
   }
