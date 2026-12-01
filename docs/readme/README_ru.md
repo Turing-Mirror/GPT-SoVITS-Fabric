@@ -71,7 +71,7 @@ GPT-SoVITS Fabric представляет собой программу син�
 
 ```text
 GPT-SoVITS Fabric.exe (Tauri + Rust + React, настольный клиент и локальный API)
-    ├─ CUDA, обучение, выделение голоса  →  Runtime (Python 3.12, PyTorch 2.7.1) + ../../tools/*_worker.py
+    ├─ CUDA, обучение, выделение голоса  →  Runtime (Python 3.12, PyTorch 2.7.1) + tools/*_worker.py
     └─ Синтез с Vulkan                  →  gsv_server.exe (gsv.cpp, поддержка v5turbo)
 ```
 
@@ -86,9 +86,9 @@ GPT-SoVITS Fabric.exe (Tauri + Rust + React, настольный клиент �
 Порядок сборки, устранение неполадок и принятые правила проектирования описаны в документах [Разработка в Windows v1](../development-v1.md) и [Журнал проектных решений](../DECISIONS.md). Информация об упаковке и выпуске версий приведена в [руководстве по выпуску](../release.md).
 
 ```bash
-cd ../../app && npm test                            # Модульные тесты фронтенда
-cd ../../app/src-tauri && cargo test --locked --lib # Модульные тесты Rust
-cd ../../app && npm run dev                         # Предпросмотр интерфейса только в браузере
+cd app && npm test                            # Модульные тесты фронтенда
+cd app/src-tauri && cargo test --locked --lib # Модульные тесты Rust
+cd app && npm run dev                         # Предпросмотр интерфейса только в браузере
 ```
 
 </details>

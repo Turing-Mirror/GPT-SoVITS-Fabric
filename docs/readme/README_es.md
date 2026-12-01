@@ -71,7 +71,7 @@ La capa de escritorio utiliza Tauri, Rust y React, mientras que la inferencia y 
 
 ```text
 GPT-SoVITS Fabric.exe (Tauri + Rust + React, cliente de escritorio y API local)
-    ├─ CUDA, entrenamiento, separación  →  Runtime (Python 3.12, PyTorch 2.7.1) + ../../tools/*_worker.py
+    ├─ CUDA, entrenamiento, separación  →  Runtime (Python 3.12, PyTorch 2.7.1) + tools/*_worker.py
     └─ Síntesis con Vulkan              →  gsv_server.exe (gsv.cpp, compatible con v5turbo)
 ```
 
@@ -86,9 +86,9 @@ El desarrollo requiere Windows 10 u 11, Node.js 20 o posterior, Rust Stable (x86
 Los pasos de compilación, la resolución de problemas y las convenciones de diseño se describen en [Desarrollo en Windows v1](../development-v1.md) y en el [Registro de decisiones de diseño](../DECISIONS.md). Para el empaquetado y la publicación de versiones, consulte la [Guía de publicación](../release.md).
 
 ```bash
-cd ../../app && npm test                            # Pruebas unitarias del frontend
-cd ../../app/src-tauri && cargo test --locked --lib # Pruebas unitarias de Rust
-cd ../../app && npm run dev                         # Vista previa de la interfaz solo en el navegador
+cd app && npm test                            # Pruebas unitarias del frontend
+cd app/src-tauri && cargo test --locked --lib # Pruebas unitarias de Rust
+cd app && npm run dev                         # Vista previa de la interfaz solo en el navegador
 ```
 
 </details>

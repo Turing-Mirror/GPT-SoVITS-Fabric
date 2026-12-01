@@ -71,7 +71,7 @@ GPT-SoVITS Fabric は、[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) を
 
 ```text
 GPT-SoVITS Fabric.exe（Tauri + Rust + React、デスクトップクライアントとローカル API）
-    ├─ CUDA、学習、分離  →  Runtime（Python 3.12、PyTorch 2.7.1）+ ../../tools/*_worker.py
+    ├─ CUDA、学習、分離  →  Runtime（Python 3.12、PyTorch 2.7.1）+ tools/*_worker.py
     └─ Vulkan 音声合成   →  gsv_server.exe（gsv.cpp、v5turbo に対応）
 ```
 
@@ -86,9 +86,9 @@ GPT-SoVITS Fabric.exe（Tauri + Rust + React、デスクトップクライアン
 ビルド手順、トラブルシューティング、設計上の取り決めについては、[Windows 開発 v1](../development-v1.md) と[設計判断の記録](../DECISIONS.md)を参照してください。パッケージ化とリリースについては、[リリースガイド](../release.md)を参照してください。
 
 ```bash
-cd ../../app && npm test                            # フロントエンドの単体テスト
-cd ../../app/src-tauri && cargo test --locked --lib # Rust の単体テスト
-cd ../../app && npm run dev                         # ブラウザーでのみ画面をプレビュー
+cd app && npm test                            # フロントエンドの単体テスト
+cd app/src-tauri && cargo test --locked --lib # Rust の単体テスト
+cd app && npm run dev                         # ブラウザーでのみ画面をプレビュー
 ```
 
 </details>

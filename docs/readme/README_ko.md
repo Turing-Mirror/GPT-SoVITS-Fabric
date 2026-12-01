@@ -51,7 +51,7 @@ GPT-SoVITS Fabric은 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)를 기
 | 빌리빌리 | [图灵镜](https://space.bilibili.com/3546871148579062) |
 | 더우인 | [图灵镜](https://v.douyin.com/6NxXcrKK9cc) |
 | 샤오홍슈 | [图灵镜](https://www.xiaohongshu.com/user/profile/65f56bf1000000000b00e094) |
-| 유튜브 | [图灵镜](https://www.youtube.com/@TuringMirror) |
+| YouTube | [图灵镜](https://www.youtube.com/@TuringMirror) |
 | QQ 그룹 | 图灵镜 커뮤니티, 그룹 번호 1077458748 |
 
 <details>
@@ -71,7 +71,7 @@ GPT-SoVITS Fabric은 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)를 기
 
 ```text
 GPT-SoVITS Fabric.exe (Tauri + Rust + React, 데스크톱 클라이언트 및 로컬 API)
-    ├─ CUDA, 학습, 분리  →  Runtime (Python 3.12, PyTorch 2.7.1) + ../../tools/*_worker.py
+    ├─ CUDA, 학습, 분리  →  Runtime (Python 3.12, PyTorch 2.7.1) + tools/*_worker.py
     └─ Vulkan 합성      →  gsv_server.exe (gsv.cpp, v5turbo 지원)
 ```
 
@@ -86,9 +86,9 @@ GPT-SoVITS Fabric.exe (Tauri + Rust + React, 데스크톱 클라이언트 및 �
 빌드 절차, 문제 해결, 설계 규칙은 [Windows 개발 v1](../development-v1.md)과 [설계 결정 기록](../DECISIONS.md)을 참조하십시오. 패키징과 릴리스에 관한 내용은 [릴리스 가이드](../release.md)를 참조하십시오.
 
 ```bash
-cd ../../app && npm test                            # 프런트엔드 단위 테스트
-cd ../../app/src-tauri && cargo test --locked --lib # Rust 단위 테스트
-cd ../../app && npm run dev                         # 브라우저에서만 인터페이스 미리 보기
+cd app && npm test                            # 프런트엔드 단위 테스트
+cd app/src-tauri && cargo test --locked --lib # Rust 단위 테스트
+cd app && npm run dev                         # 브라우저에서만 인터페이스 미리 보기
 ```
 
 </details>

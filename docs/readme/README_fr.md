@@ -71,7 +71,7 @@ L’interface de bureau repose sur Tauri, Rust et React, tandis que l’inféren
 
 ```text
 GPT-SoVITS Fabric.exe (Tauri + Rust + React, client de bureau et API locale)
-    ├─ CUDA, entraînement, séparation  →  Runtime (Python 3.12, PyTorch 2.7.1) + ../../tools/*_worker.py
+    ├─ CUDA, entraînement, séparation  →  Runtime (Python 3.12, PyTorch 2.7.1) + tools/*_worker.py
     └─ Synthèse Vulkan                →  gsv_server.exe (gsv.cpp, compatible avec v5turbo)
 ```
 
@@ -86,9 +86,9 @@ Le développement nécessite Windows 10 ou 11, Node.js 20 ou une version ultéri
 Les étapes de compilation, le dépannage et les conventions de conception sont décrits dans [Développement sous Windows v1](../development-v1.md) et le [journal des décisions de conception](../DECISIONS.md). Pour la création des paquets et la publication des versions, consultez le [guide de publication](../release.md).
 
 ```bash
-cd ../../app && npm test                            # Tests unitaires du frontend
-cd ../../app/src-tauri && cargo test --locked --lib # Tests unitaires Rust
-cd ../../app && npm run dev                         # Aperçu de l’interface dans le navigateur uniquement
+cd app && npm test                            # Tests unitaires du frontend
+cd app/src-tauri && cargo test --locked --lib # Tests unitaires Rust
+cd app && npm run dev                         # Aperçu de l’interface dans le navigateur uniquement
 ```
 
 </details>

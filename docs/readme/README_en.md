@@ -71,7 +71,7 @@ The desktop shell uses Tauri, Rust, and React, while inference and training run 
 
 ```text
 GPT-SoVITS Fabric.exe (Tauri + Rust + React, desktop client and local API)
-    ├─ CUDA, training, separation  →  Runtime (Python 3.12, PyTorch 2.7.1) + ../../tools/*_worker.py
+    ├─ CUDA, training, separation  →  Runtime (Python 3.12, PyTorch 2.7.1) + tools/*_worker.py
     └─ Vulkan synthesis           →  gsv_server.exe (gsv.cpp, supports v5turbo)
 ```
 
@@ -86,9 +86,9 @@ Development requires Windows 10 or 11, Node.js 20 or later, Rust Stable (x86_64-
 For build steps, troubleshooting, and design conventions, see [Windows development v1](../development-v1.md) and the [design decision log](../DECISIONS.md). For packaging and releases, see the [release guide](../release.md).
 
 ```bash
-cd ../../app && npm test                            # Frontend unit tests
-cd ../../app/src-tauri && cargo test --locked --lib # Rust unit tests
-cd ../../app && npm run dev                         # Preview the interface in a browser only
+cd app && npm test                            # Frontend unit tests
+cd app/src-tauri && cargo test --locked --lib # Rust unit tests
+cd app && npm run dev                         # Preview the interface in a browser only
 ```
 
 </details>

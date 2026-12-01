@@ -48,11 +48,11 @@ GPT-SoVITS Fabric 是以 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) �
 
 | 平台 | 帳號 |
 | --- | --- |
-| 嗶哩嗶哩 | [图灵镜](https://space.bilibili.com/3546871148579062) |
-| 抖音 | [图灵镜](https://v.douyin.com/6NxXcrKK9cc) |
-| 小紅書 | [图灵镜](https://www.xiaohongshu.com/user/profile/65f56bf1000000000b00e094) |
-| YouTube | [图灵镜](https://www.youtube.com/@TuringMirror) |
-| QQ 群組 | 图灵镜社群，群組號碼 1077458748 |
+| 嗶哩嗶哩 | [圖靈鏡](https://space.bilibili.com/3546871148579062) |
+| 抖音 | [圖靈鏡](https://v.douyin.com/6NxXcrKK9cc) |
+| 小紅書 | [圖靈鏡](https://www.xiaohongshu.com/user/profile/65f56bf1000000000b00e094) |
+| YouTube | [圖靈鏡](https://www.youtube.com/@TuringMirror) |
+| QQ 群組 | 圖靈鏡社群，群組號碼 1077458748 |
 
 <details>
 <summary>QQ 群組 QR Code</summary>
@@ -71,7 +71,7 @@ GPT-SoVITS Fabric 是以 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) �
 
 ```text
 GPT-SoVITS Fabric.exe（Tauri + Rust + React，桌面用戶端與本機 API）
-    ├─ CUDA、訓練、分離  →  Runtime（Python 3.12，PyTorch 2.7.1）+ ../../tools/*_worker.py
+    ├─ CUDA、訓練、分離  →  Runtime（Python 3.12，PyTorch 2.7.1）+ tools/*_worker.py
     └─ Vulkan 合成       →  gsv_server.exe（gsv.cpp，支援 v5turbo）
 ```
 
@@ -86,9 +86,9 @@ GPT-SoVITS Fabric.exe（Tauri + Rust + React，桌面用戶端與本機 API）
 建置步驟、疑難排解和設計慣例請參閱 [Windows 開發 v1](../development-v1.md) 與 [設計決策紀錄](../DECISIONS.md)，封裝與發行請參閱 [發行說明](../release.md)。
 
 ```bash
-cd ../../app && npm test                            # 前端單元測試
-cd ../../app/src-tauri && cargo test --locked --lib # Rust 單元測試
-cd ../../app && npm run dev                         # 僅在瀏覽器中預覽介面
+cd app && npm test                            # 前端單元測試
+cd app/src-tauri && cargo test --locked --lib # Rust 單元測試
+cd app && npm run dev                         # 僅在瀏覽器中預覽介面
 ```
 
 </details>
