@@ -5,7 +5,7 @@
  * 输入电脑上显示的六位验证码。控制权同一时间只有一台设备持有，查看状态下可以一键接管。
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Btn, CenterPanel, ErrorNote, TextInput, useI18n } from "../trm";
+import { Btn, CenterPanel, TextInput, useI18n } from "../trm";
 import { control, installLanPolyfills, LanError, lanSession, loadSession, onLanSession, pair, type LanSession } from "../lib/host";
 import { LAN_LINK_EVENT, listen, reconnectLan, type LanLink } from "../lib/events";
 
@@ -26,7 +26,7 @@ export function LanGate({ children }: { children: ReactNode }) {
       pair({ ticket: match[1] }, t("lan.deviceName"))
         .then(() => setState("ready"))
         .catch((e) => {
-          setError(errorText(e, t));
+          setError(errorKey(e));
           setState("pair");
         });
       return;
@@ -34,7 +34,7 @@ export function LanGate({ children }: { children: ReactNode }) {
     loadSession()
       .then((s) => setState(s ? "ready" : "pair"))
       .catch((e) => {
-        setError(errorText(e, t));
+        setError(errorKey(e));
         setState("pair");
       });
     // 只在启动时判断一次；之后会话失效由 onLanSession 处理。
@@ -53,11 +53,11 @@ export function LanGate({ children }: { children: ReactNode }) {
   );
 }
 
-function errorText(e: unknown, t: (key: string, vars?: Record<string, string | number>) => string) {
-  if (e instanceof LanError && (e.code === "invalid_invite" || e.code === "rate_limited")) {
-    return t(e.code === "rate_limited" ? "lan.rateLimited" : "lan.invalid");
-  }
-  return t("lan.failed");
+/** 只记文案键，渲染时再翻译，语言包晚到也不会显示成别的语言。 */
+function errorKey(e: unknown) {
+  if (e instanceof LanError && e.code === "invalid_invite") return "lan.invalid";
+  if (e instanceof LanError && e.code === "rate_limited") return "lan.rateLimited";
+  return "lan.failed";
 }
 
 function PairScreen({ error, onPaired }: { error: string; onPaired: () => void }) {
@@ -75,7 +75,7 @@ function PairScreen({ error, onPaired }: { error: string; onPaired: () => void }
       await pair({ code }, t("lan.deviceName"));
       onPaired();
     } catch (e) {
-      setFailed(errorText(e, t));
+      setFailed(errorKey(e));
       setCode("");
     } finally {
       setBusy(false);
@@ -100,7 +100,7 @@ function PairScreen({ error, onPaired }: { error: string; onPaired: () => void }
           invalid={Boolean(failed)}
         />
       </form>
-      {failed ? <ErrorNote text={failed} /> : null}
+      {failed ? <p role="alert" className="lan-error">{t(failed)}</p> : null}
     </CenterPanel>
   );
 }

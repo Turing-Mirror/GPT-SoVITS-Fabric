@@ -109,3 +109,8 @@
   color: var(--ink);
   font-size: 13px;
 }
+.lan-error {
+  margin: 8px 0 0;
+  color: var(--danger-text);
+  font-size: 13px;
+}
