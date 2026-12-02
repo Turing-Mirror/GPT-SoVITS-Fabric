@@ -1581,6 +1581,9 @@
     "license": "授權條款"
   },
   "publication": {
+    "overview": "总览",
+    "todo": "待办",
+    "todoEmpty": "没有需要处理的发布。",
     "editListing": "編輯發布資訊",
     "proposeCategory": "建議分類「{v0}」",
     "searchCategory": "輸入分類名稱。",

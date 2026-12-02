@@ -6,6 +6,7 @@ import { FLOW_MS, NoticeProvider } from "trm-ui";
 import { I18nProvider } from "../i18n";
 import { ensurePack } from "../trm/i18n/packs";
 import { PlazaPage } from "./PlazaPage";
+import { setSubmissionsAccount } from "../lib/submissionsCache";
 import { editListingDraft, newDraft, newVersionDraft, prepareSubmission, type CatalogModel, type CommunityAsset, type Draft, type PublishedVersion } from "../lib/communityPublication";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -21,15 +22,19 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(async () => {
+  setSubmissionsAccount(null);
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(window, { __TAURI_INTERNALS__: {} });
   localStorage.setItem("trm.ui.locale", "en-US");
   await ensurePack("en-US");
-  invoke.mockReset().mockImplementation(async (command: string) => {
+  invoke.mockReset().mockImplementation(async (command: string, args?: { request?: { action: string } }) => {
     if (command === "community_links") return { enabled: true, accountUrl };
     if (command === "community_account_status" || command === "community_account_sign_out") return guest;
     if (command === "community_account_sign_in") return signedIn;
-    if (command === "community_publication") return { items: [], page: 1, totalPages: 1 };
+    if (command === "community_publication") return args?.request?.action === "overview" ? {
+      counts: { pending: 0, published: 0, rejected: 0, withdrawn: 0 },
+      states: Object.fromEntries(["pending", "published", "rejected", "withdrawn"].map(state => [state, { items: [], page: 1, totalPages: 1 }])),
+    } : { items: [], page: 1, totalPages: 1 };
     return {};
   });
   host = document.createElement("div");
@@ -88,9 +93,9 @@ it("opens character publishing and My submissions in the signed-in desktop windo
   await act(async () => {});
   const list = host.querySelector<HTMLElement>('[data-trm-pane="submissions"]')!;
   expect(list.hidden).toBe(false);
-  expect(list.textContent).toContain("No drafts yet.");
+  expect(list.textContent).toContain("没有需要处理的发布。");
   await act(async () => button("Under review", list).click());
-  expect(invoke).toHaveBeenCalledWith("community_publication", { request: { action: "mine", state: "pending", page: 1, limit: 16 } });
+  expect(invoke).toHaveBeenCalledWith("community_publication", { request: { action: "overview", limit: 16 } });
   expect(invoke.mock.calls.some(([command]) => command === "open_external")).toBe(false);
 });
 

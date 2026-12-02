@@ -1581,6 +1581,9 @@
     "license": "Лицензия"
   },
   "publication": {
+    "overview": "总览",
+    "todo": "待办",
+    "todoEmpty": "没有需要处理的发布。",
     "editListing": "Изменить публикацию",
     "proposeCategory": "Предложить категорию «{v0}»",
     "searchCategory": "Введите название категории.",

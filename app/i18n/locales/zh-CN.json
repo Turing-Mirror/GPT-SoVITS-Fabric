@@ -1581,6 +1581,9 @@
     "license": "许可证"
   },
   "publication": {
+    "overview": "总览",
+    "todo": "待办",
+    "todoEmpty": "没有需要处理的发布。",
     "editListing": "编辑发布信息",
     "proposeCategory": "建议分类「{v0}」",
     "searchCategory": "输入分类名称。",
