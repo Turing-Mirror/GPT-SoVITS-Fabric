@@ -11,6 +11,7 @@ import { SearchBox } from "../trm";
 import { useGlossary, useGlossarySectionTitle } from "../lib/glossary";
 import { useI18n } from "../i18n";
 import { t } from "../i18n/t";
+import { useLanLayout } from "../lib/layout";
 
 /**
  * 说明页。
@@ -132,6 +133,7 @@ function HelpPageImpl({
 }) {
   // 订阅语言：问答与词条都随界面语言切换重算。
   const { locale } = useI18n();
+  const layout = useLanLayout();
   const glossary = useGlossary();
   const glossaryTitle = useGlossarySectionTitle();
   const hit = useHelpFocus(focus, focusNonce);
@@ -218,7 +220,7 @@ function HelpPageImpl({
         title={t("help.title")}
         actions={
           <>
-            <div className="w-[240px] flex">
+            <div className={layout.isPhone ? "w-full flex" : "w-[240px] flex"}>
               <SearchBox value={query} onChange={setQuery} />
             </div>
             {onOpenCommunity ? <Btn onClick={() => onOpenCommunity()}>{t("s.contactCommunity")}</Btn> : null}

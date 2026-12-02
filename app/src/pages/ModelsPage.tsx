@@ -13,7 +13,7 @@ import { AdBanner } from "../components/AdBanner";
 import { Modal } from "../components/Modal";
 import { Leave } from "../components/Presence";
 import { CatalogTransition } from "../components/CatalogTransition";
-import { FlowList, Dropdown, Pager, SearchBox, Tag, useDir, useMenu, usePaged, type MenuItem } from "../trm";
+import { FlowList, Pager, SearchBox, Tag, useDir, useMenu, usePaged, type MenuItem } from "../trm";
 import type { PlazaItem } from "../lib/plaza";
 import { ModelCard } from "../components/ModelCard";
 import { RoleAssetsDialog } from "../components/RoleAssetsDialog";
@@ -230,7 +230,7 @@ export function ModelsPage({
         extra={roles.length ? <SearchBox value={query} onChange={setQuery} /> : undefined}
         action={
           roles.length > 1 ? (
-            <Dropdown<Sort>
+            <Select<Sort>
               value={sort}
               onChange={setSort}
               options={[
@@ -432,7 +432,7 @@ function ImportWeightsDialog({ onClose, onDone }: { onClose: () => void; onDone:
           {fileRow(t("library.iwReference"), reference, "reference")}
           {reference && !isList ? (
             <>
-              <Field label={t("library.iwText")} control={<TextInput value={text} onChange={setText} className="selectable min-w-[240px]" />} />
+              <Field label={t("library.iwText")} control={<TextInput value={text} onChange={setText} className="selectable" />} />
               <Field
                 label={t("library.iwLang")}
                 control={<Select value={lang} onChange={setLang} options={REFERENCE_LANGS.map((l) => ({ id: l, label: t(REFERENCE_LANG_KEYS[l]) }))} />}

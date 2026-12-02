@@ -7,6 +7,7 @@ import { Select } from "./controls";
 import { t } from "../i18n/t";
 import { Icon, PromptDialog } from "../trm";
 import { hasBackend } from "../lib/host";
+import { useLanLayout } from "../lib/layout";
 
 /**
  * 合成页右栏：合成记录。
@@ -60,6 +61,7 @@ export function SynthResults({
   onReuse: (rec: SynthRecord) => void;
   onError: (msg: string) => void;
 }) {
+  const layout = useLanLayout();
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [sel, setSel] = useState("");
   const { playing, play: playAudio, player } = useAudioPreview();
@@ -134,7 +136,7 @@ export function SynthResults({
           />
         </div>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-[var(--r)] bg-[var(--group)] p-1.5">
+      <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-[var(--r)] bg-[var(--group)] p-1.5 ${layout.isPhone ? "max-h-[360px]" : ""}`}>
         {rows.length === 0 ? (
           <p className="m-0 px-2.5 py-4 text-[12.5px] text-[var(--help)] leading-relaxed">{t("synth.resultEmpty")}</p>
         ) : (
@@ -162,7 +164,7 @@ export function SynthResults({
                     play(r.path);
                   }}
                   className={[
-                    "shrink-0 mt-px w-[22px] h-[22px] rounded-full grid place-items-center border-0 cursor-pointer",
+                    "lan-tap shrink-0 mt-px w-[22px] h-[22px] rounded-full grid place-items-center border-0 cursor-pointer",
                     playing === r.path
                       ? "bg-[var(--accent-fill)] text-[var(--accent-ink)]"
                       : "bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] text-[var(--ink-muted)]",

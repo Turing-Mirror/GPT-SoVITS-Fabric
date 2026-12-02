@@ -41,6 +41,9 @@ import { registerNavigator, trainWith } from "./lib/intent";
 import { useI18n } from "./i18n";
 import { t } from "./i18n/t";
 import { hasBackend } from "./lib/host";
+import { useLanLayout, useSyncLanLayout } from "./lib/layout";
+import { navPages, type PageId } from "./lib/nav";
+import { DialNav } from "./trm";
 
 /**
  * 合成完成多少次之后问一句「要不要关注」。
@@ -68,6 +71,12 @@ export default function App() {
 
   const [page, setPage] = usePageNavigation("home");
   const [compactNav, setCompactNav] = useState(false);
+  const layout = useLanLayout();
+  useSyncLanLayout(layout);
+  const [dialPreview, setDialPreview] = useState<PageId | null>(null);
+  useEffect(() => {
+    setDialPreview(null);
+  }, [page]);
   // 「下载模型」：用户主动打开，或音频工具缺引擎资源时跳转。
   const [extrasReason, setExtrasReason] = useState("");
   const [extrasFilter, setExtrasFilter] = useState<ExtrasFilter>("all");
@@ -582,20 +591,26 @@ export default function App() {
     };
   }, []);
 
+  const handlePageSelect = useCallback(
+    (id: PageId) => {
+      setDialPreview(null);
+      if (id === "plaza") plaza.markSeen();
+      setPage(id);
+    },
+    [plaza, setPage],
+  );
+
   return (
     // 根容器不铺底色：底色在 html 上，壁纸层夹在中间。这里再铺一层不透明的
     // --bg 会把壁纸盖死 —— 这正是「背景图设了没反应」的另一半原因。
     <div className="h-full flex flex-col text-[var(--ink)] overflow-hidden relative">
       <TitleBar
         page={page}
-        onPage={(id) => {
-          // Opening the plaza is what clears its dot — it used to be hardcoded
-          // on, so it meant nothing.
-          if (id === "plaza") plaza.markSeen();
-          setPage(id);
-        }}
+        onPage={handlePageSelect}
         plazaUnread={plaza.unread}
         compactNav={compactNav}
+        phone={layout.isPhone}
+        previewPage={dialPreview}
       />
 
       <LanguageGate
@@ -623,6 +638,7 @@ export default function App() {
         onOpenDownloads={() => openDownloadModels()}
       />
 
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
       <PageHost page={page}>
         {(id) => {
           switch (id) {
@@ -841,6 +857,23 @@ export default function App() {
         >{t("s.7f3ebfb67b")}</Nudge>
       ) : null}</Leave>
       </div>
+      </div>
+
+      {layout.isPhone ? (
+        <DialNav
+          items={navPages().map((p) => ({
+            id: p.id,
+            label: p.label,
+            badge: Boolean("badge" in p && p.badge && plaza.unread),
+          }))}
+          value={page}
+          onPreview={setDialPreview}
+          onChange={handlePageSelect}
+          label="GPT-SoVITS Fabric"
+          hideOnKeyboard
+          className="lan-dial-nav"
+        />
+      ) : null}
 
       <Leave>{qr ? (
         <QrDialog src={qr.src} label={qr.label} onClose={() => setQr(null)} />

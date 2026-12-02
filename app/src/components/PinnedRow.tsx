@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { colsForWidth } from "../lib/voices";
 import type { PlazaItem } from "../lib/plaza";
+import { useLanLayout } from "../lib/layout";
 
 /**
  * 广场顶部的「置顶」一排。
@@ -24,6 +25,7 @@ export function PinnedRow({
   /** 点了哪一条。父组件负责滚过去并高亮。 */
   onPick: (id: string) => void;
 }) {
+  const layout = useLanLayout();
   const ref = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(5);
 
@@ -40,11 +42,13 @@ export function PinnedRow({
 
   if (!items.length) return null;
 
+  const effectiveCols = layout.isPhone ? Math.min(2, items.length) : cols;
+
   return (
     <div
       ref={ref}
-      className="grid gap-x-[18px] gap-y-4"
-      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+      className={layout.isPhone ? "grid gap-3" : "grid gap-x-[18px] gap-y-4"}
+      style={{ gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))` }}
     >
       {items.map((it) => (
         <PinCard key={it.id} item={it} onPick={() => onPick(it.id)} />

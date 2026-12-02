@@ -11,6 +11,7 @@ import { useConfig } from "../hooks/useConfig";
 import { tips } from "../lib/config";
 import type { EngineStatus } from "../lib/engine";
 import { LOCALES, useI18n, type LocaleCode } from "../i18n";
+import { useLanLayout } from "../lib/layout";
 
 const TAB_KEYS = [
   "appearance",
@@ -66,6 +67,7 @@ function SettingsPageImpl({
   onOpenCommunity,
 }: Props = {}) {
   const { t, locale, setLocale } = useI18n();
+  const layout = useLanLayout();
   // Must re-resolve on locale change — module-level t() freezes zh-CN at import.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- tips() 读全局语言，locale 是重算信号
   const TIPS = useMemo(() => tips(), [locale]);
@@ -251,10 +253,10 @@ function SettingsPageImpl({
                 control={
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <TextInput
-                      fit
+                      fit={!layout.isPhone}
                       type="text"
                       maxLength={40}
-                      className="w-[260px]"
+                      className={layout.isPhone ? "w-full" : "w-[260px]"}
                       placeholder={t("settings.bannerTextPlaceholder")}
                       value={c.str("home_banner_text")}
                       onChange={(v) => c.set("home_banner_text", v)}
@@ -273,10 +275,10 @@ function SettingsPageImpl({
                 control={
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <TextInput
-                      fit
+                      fit={!layout.isPhone}
                       type="text"
                       maxLength={60}
-                      className="w-[260px]"
+                      className={layout.isPhone ? "w-full" : "w-[260px]"}
                       placeholder={t("settings.bannerSubPlaceholder")}
                       value={c.str("home_banner_sub")}
                       onChange={(v) => c.set("home_banner_sub", v)}
@@ -402,7 +404,7 @@ function SettingsPageImpl({
                 tip={t("settings.hotkeyToggleWindowTip")}
                 inline
                 control={
-                  <div className="w-[190px]">
+                  <div className={layout.isPhone ? "w-full" : "w-[190px]"}>
                     <TextInput
                       value={c.str("hotkey_toggle_window", "CmdOrCtrl+F11")}
                       // 打字时走 220ms 合并写，别每敲一个字符落一次盘。

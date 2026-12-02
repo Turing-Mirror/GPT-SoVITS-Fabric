@@ -468,7 +468,7 @@ function Feed({
           className="w-[104px] h-16 rounded-[var(--rs)] flex-none object-cover max-[720px]:w-[76px] max-[720px]:h-[50px]"
         />
       ) : null}
-      <div>
+      <div className="min-w-0 flex-1">
         <h4 className="m-0 mb-1.5 text-[15px] font-semibold flex items-center gap-2 flex-wrap">
           {item.title}
           {tags.map((t) => (

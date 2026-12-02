@@ -14,6 +14,7 @@ import { listen } from "../lib/events";
 import { useConfigSnapshot } from "../hooks/useConfigSnapshot";
 import emblem from "../assets/brand/gsvf-main-logo.svg";
 import { hasBackend } from "../lib/host";
+import { useLanLayout } from "../lib/layout";
 
 /**
  * 首页。
@@ -78,6 +79,7 @@ function fmtAgo(mtime: number): string {
 export function HomePage({ onNavigate, active = true }: Props) {
   const { locale } = useI18n();
   void locale;
+  const layout = useLanLayout();
   const [roles, setRoles] = useState<Role[] | null>(() => isTauri() ? peekCharacters() ?? homeSnapshot.roles : DEMO_ROLES);
   const [recent, setRecent] = useState<Recent[] | null>(() => isTauri() ? homeSnapshot.recent : []);
   const banner = useBannerConfig();
@@ -137,7 +139,19 @@ export function HomePage({ onNavigate, active = true }: Props) {
             <h3>{t("home.rolesTitle")}</h3>
             <Btn onClick={() => onNavigate("models")}>{t("home.allRoles")}</Btn>
           </div>
-          {roles === null ? null : roles.length === 0 ? <div className="home-empty">{t("home.rolesEmpty")}</div> : (
+          {roles === null ? null : roles.length === 0 ? <div className="home-empty">{t("home.rolesEmpty")}</div> : layout.isPhone ? (
+            <div className="home-role-grid">
+              {roles.map((r) => (
+                <button key={r.id} type="button" onClick={() => pickRole(r)} className="home-role" title={r.name || r.id}>
+                  {r.cover_exists && r.cover && r.dir && isTauri() ? (
+                    <ThumbImage src={fileSrc(`${r.dir}/${r.cover}`)} alt="" draggable={false} />
+                  ) : <div className="home-role-art" style={{ background: artOf(r.id) }} />}
+                  <span className="block truncate text-[13px] font-medium">{r.name || r.id}</span>
+                  <span className="block truncate text-[11.5px] text-[var(--meta)] mt-0.5">{r.version || ""}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
             <FittedItems className="home-role-grid" items={roles.map((r) => (
               <button key={r.id} type="button" onClick={() => pickRole(r)} className="home-role" title={r.name || r.id}>
                 {r.cover_exists && r.cover && r.dir && isTauri() ? (
@@ -154,7 +168,18 @@ export function HomePage({ onNavigate, active = true }: Props) {
             <h3>{t("home.recentTitle")}</h3>
             <span className="text-[11.5px] text-[var(--meta)]">{t("home.recentNote")}</span>
           </div>
-          {recent === null ? null : recent.length === 0 ? <div className="home-empty">{t("home.recentEmpty")}</div> : (
+          {recent === null ? null : recent.length === 0 ? <div className="home-empty">{t("home.recentEmpty")}</div> : layout.isPhone ? (
+            <div className="home-recent-list">
+              {recent.map((r) => (
+                <button key={r.path} type="button" title={r.name}
+                  onClick={() => void invoke("synth_reveal_file", { path: r.path }).catch(() => {})}
+                  className="home-recent-item">
+                  <span className="truncate min-w-0">{r.name}</span>
+                  <span className="text-[11.5px] text-[var(--meta)] shrink-0 tabular-nums">{fmtAgo(r.mtime)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
             <FittedItems className="home-recent-list" items={recent.map((r) => (
               <button key={r.path} type="button" title={r.name}
                 onClick={() => void invoke("synth_reveal_file", { path: r.path }).catch(() => {})}

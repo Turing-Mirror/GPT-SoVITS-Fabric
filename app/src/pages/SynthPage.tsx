@@ -24,6 +24,7 @@ import { VulkanResourceAction } from "../components/VulkanResourceAction";
 import { getAssetsStatus, type AssetsStatus } from "../lib/downloadModels";
 import { useExtraJobs } from "../lib/extraJobs";
 import { hasBackend } from "../lib/host";
+import { useLanLayout } from "../lib/layout";
 
 /**
  * 合成台 —— GPT-SoVITS Fabric 的核心页面。
@@ -247,6 +248,8 @@ const COL = "min-h-0 flex flex-col min-[900px]:overflow-y-auto min-[900px]:overs
 const keyOf = referenceKey;
 
 export function SynthPage() {
+  const layout = useLanLayout();
+  const [refPanelOpen, setRefPanelOpen] = useState(true);
   const c = useConfig();
   const [roles, setRoles] = useState<Role[] | null>(peekCharacters);
   const [reloadTick, setReloadTick] = useState(0);
@@ -767,14 +770,28 @@ export function SynthPage() {
       <PageHead
         title={t("synth.title")}
         actions={
-          <SegmentControl<Mode>
-            value={mode}
-            onChange={(m) => !busy && setMode(m)}
-            options={[
-              { id: "single", label: t("synth.modeSingle"), disabled: busy && mode !== "single" },
-              { id: "batch", label: t("synth.modeBatch"), disabled: busy && mode !== "batch" },
-            ]}
-          />
+          <>
+            {layout.isTablet ? (
+              <Btn
+                on={refPanelOpen}
+                ariaLabel={t(refPanelOpen ? "ui.panel.hide" : "ui.panel.show", { name: t("synth.refTitle") })}
+                onClick={() => setRefPanelOpen((o) => !o)}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="sidebar" size={14} />
+                  {t("synth.refTitle")}
+                </span>
+              </Btn>
+            ) : null}
+            <SegmentControl<Mode>
+              value={mode}
+              onChange={(m) => !busy && setMode(m)}
+              options={[
+                { id: "single", label: t("synth.modeSingle"), disabled: busy && mode !== "single" },
+                { id: "batch", label: t("synth.modeBatch"), disabled: busy && mode !== "batch" },
+              ]}
+            />
+          </>
         }
       />
 
@@ -803,9 +820,11 @@ export function SynthPage() {
               </div>
             </div>
             <Select
-              width={220}
+              full={layout.isPhone}
+              width={layout.isPhone ? undefined : 220}
               value={role.id}
               disabled={busy}
+              ariaLabel={t("nav.models")}
               options={(roles ?? []).map((r) => ({ id: r.id, label: r.name }))}
               onChange={(id) => {
                 const r = (roles ?? []).find((x) => x.id === id);
@@ -818,9 +837,21 @@ export function SynthPage() {
         <Btn onClick={() => goTo("models")}>{t("synth.roleManage")}</Btn>
       </div>
 
-      <div className="mt-[18px] flex-1 min-h-0 grid gap-[18px] grid-cols-1 min-[900px]:grid-cols-[minmax(220px,280px)_minmax(0,1fr)_minmax(240px,300px)] min-[900px]:pb-[22px]">
-        {/* 左栏：参考音频 */}
-        <div className={COL}>
+      <div
+        className={[
+          "mt-[18px] flex-1 min-h-0 grid gap-[18px]",
+          layout.isPhone
+            ? "grid-cols-1"
+            : layout.isTablet
+              ? refPanelOpen
+                ? "grid-cols-[minmax(220px,260px)_minmax(0,1fr)]"
+                : "grid-cols-[minmax(0,1fr)_minmax(240px,300px)]"
+              : "grid-cols-1 min-[900px]:grid-cols-[minmax(220px,280px)_minmax(0,1fr)_minmax(240px,300px)] min-[900px]:pb-[22px]",
+        ].join(" ")}
+      >
+        {/* 左栏：参考音频（平板 768-1023px 可折叠） */}
+        {!layout.isTablet || refPanelOpen ? (
+        <div className={`${layout.isCompact ? "min-h-0 flex flex-col" : COL} lan-collapsible-panel`}>
           <ColHead
             title={t("synth.refTitle")}
             note={refQuery ? `${shownRefs.length} / ${refs.length}` : t("synth.refCount", { v0: refs.length })}
@@ -875,7 +906,7 @@ export function SynthPage() {
                             playRef(row);
                           }}
                           className={[
-                            "shrink-0 w-[22px] h-[22px] rounded-full grid place-items-center border-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
+                            "lan-tap shrink-0 w-[22px] h-[22px] rounded-full grid place-items-center border-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
                             preview === row.abs || on
                               ? "bg-[var(--accent-fill)] text-[var(--accent-ink)]"
                               : "bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] text-[var(--ink-muted)]",
@@ -903,10 +934,12 @@ export function SynthPage() {
                               toggleAux(row);
                             }}
                             className={[
-                              "shrink-0 w-[22px] h-[22px] rounded-[var(--rs)] grid place-items-center border-0 cursor-pointer transition-opacity",
+                              "lan-tap shrink-0 w-[22px] h-[22px] rounded-[var(--rs)] grid place-items-center border-0 cursor-pointer transition-opacity duration-200",
                               isAux
                                 ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                                : "bg-transparent text-[var(--meta)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                                : layout.isCompact || !layout.hover
+                                  ? "bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] text-[var(--ink-muted)] opacity-100"
+                                  : "bg-transparent text-[var(--meta)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
                             ].join(" ")}
                           >
                             <Icon name={isAux ? "check" : "plus"} size={12} />
@@ -939,7 +972,7 @@ export function SynthPage() {
                       type="button"
                       aria-label={t("synth.auxRemove")}
                       onClick={() => toggleAux(r)}
-                      className="w-[18px] h-[18px] grid place-items-center rounded-full border-0 bg-transparent text-[var(--meta)] cursor-pointer hover:text-[var(--ink)]"
+                      className="lan-tap w-[18px] h-[18px] grid place-items-center rounded-full border-0 bg-transparent text-[var(--meta)] cursor-pointer hover:text-[var(--ink)]"
                     >
                       <Icon name="close" size={10} />
                     </button>
@@ -949,9 +982,10 @@ export function SynthPage() {
             )}
           </div> : null}
         </div>
+        ) : null}
 
         {/* 中栏：文本与参数 */}
-        <div className={COL}>
+        <div className={layout.isCompact ? "min-h-0 flex flex-col" : COL}>
           <CatalogTransition scope={mode} order={["single", "batch"]}>
           <ColHead
             title={mode === "single" ? t("synth.textTitle") : t("synth.batchTitle")}
@@ -980,23 +1014,31 @@ export function SynthPage() {
               ? textArea(text, setText, t("synth.textPlaceholder"))
               : textArea(batchText, setBatchText, t("synth.batchPlaceholder"))}
             <div className="flex items-center gap-2 mt-3 flex-wrap">
-              <span className="text-[12.5px] text-[var(--meta)]">{t("synth.textLang")}</span>
-              <Select
-                width={150}
-                value={langs.includes(adv.text_lang) ? adv.text_lang : "auto"}
-                options={langs.map((l) => ({ id: l, label: t(LANG_LABEL[l]) }))}
-                onChange={(v) => setAdvKey("text_lang", v)}
-              />
-              <span className="text-[12.5px] text-[var(--meta)] ml-2">{t("synth.split")}</span>
-              <Select
-                width={170}
-                value={adv.text_split_method}
-                options={[
-                  { id: "", label: t("synth.splitAuto") },
-                  ...SPLITS.map((s) => ({ id: s, label: t(SPLIT_LABEL[s]) })),
-                ]}
-                onChange={(v) => setAdvKey("text_split_method", v)}
-              />
+              <div className={`flex items-center gap-2 ${layout.isPhone ? "w-full" : ""}`}>
+                <span className="text-[12.5px] text-[var(--meta)] shrink-0">{t("synth.textLang")}</span>
+                <Select
+                  full={layout.isPhone}
+                  width={layout.isPhone ? undefined : 150}
+                  ariaLabel={t("synth.textLang")}
+                  value={langs.includes(adv.text_lang) ? adv.text_lang : "auto"}
+                  options={langs.map((l) => ({ id: l, label: t(LANG_LABEL[l]) }))}
+                  onChange={(v) => setAdvKey("text_lang", v)}
+                />
+              </div>
+              <div className={`flex items-center gap-2 ${layout.isPhone ? "w-full" : "ml-2"}`}>
+                <span className="text-[12.5px] text-[var(--meta)] shrink-0">{t("synth.split")}</span>
+                <Select
+                  full={layout.isPhone}
+                  width={layout.isPhone ? undefined : 170}
+                  ariaLabel={t("synth.split")}
+                  value={adv.text_split_method}
+                  options={[
+                    { id: "", label: t("synth.splitAuto") },
+                    ...SPLITS.map((s) => ({ id: s, label: t(SPLIT_LABEL[s]) })),
+                  ]}
+                  onChange={(v) => setAdvKey("text_split_method", v)}
+                />
+              </div>
             </div>
             {mode === "single"
               ? runBar(t("synth.charCount", { n: text.length }), () => void startSingle(), ready && !!text.trim())
@@ -1151,7 +1193,13 @@ export function SynthPage() {
         </div>
 
         {/* 右栏：合成记录 */}
-        <div className="min-h-[360px] min-[900px]:min-h-0 flex flex-col">
+        <div
+          className={[
+            "min-h-[360px] flex flex-col",
+            layout.isTablet && refPanelOpen ? "col-span-2" : "",
+            !layout.isCompact ? "min-[900px]:min-h-0" : "",
+          ].join(" ")}
+        >
           <SynthResults
             tick={resultTick}
             latest={latest}

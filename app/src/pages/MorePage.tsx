@@ -21,6 +21,7 @@ import { scrollPaneToId } from "../lib/scrollPane";
 import { Leave } from "../components/Presence";
 import { listText } from "../lib/text";
 import { runtimeRecommendReason, runtimeVariantLabel } from "../lib/runtimeVariant";
+import { useLanLayout } from "../lib/layout";
 
 /** 「申请专业优化」的开关。服务还没开放，先藏起来；后端命令仍然在。 */
 const SHOW_CONSULT = false;
@@ -46,6 +47,7 @@ export function MorePage({
   onOpenProvision,
   focusCommunityNonce = 0,
 }: Props = {}) {
+  const layout = useLanLayout();
   // Where the UI itself is served from. Surfaced so a UI patch that did not
   // take effect is diagnosable instead of invisible (OTA strategy A).
   // 有二维码的社媒条目（QQ 群）点开的是图片，不是外链。
@@ -296,6 +298,7 @@ export function MorePage({
 
   return (
     <PagePad width="read">
+      <div className={layout.isPhone ? "lan-stack-list" : undefined}>
       <PageHead title={t("s.1a26edf94a")} />
       <Block title={t("s.2a4080ad9f")}>
         <Group>
@@ -595,6 +598,7 @@ export function MorePage({
         onCancel={() => setDiagOpen(false)}
         onSubmit={(r) => void runDiagnostics(r)}
       />
+      </div>
     </PagePad>
   );
 }

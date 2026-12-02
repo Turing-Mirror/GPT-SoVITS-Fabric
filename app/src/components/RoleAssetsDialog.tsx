@@ -5,6 +5,7 @@ import { Btn } from "./ui";
 import { Select } from "./controls";
 import { Collapse } from "./Presence";
 import { useI18n } from "../i18n";
+import { useLanLayout } from "../lib/layout";
 import { openInAnnot, synthWithRole } from "../lib/intent";
 import { applyModelVersion, listModelVersions, type ModelVersions, type ModelWeightKind } from "../lib/modelVersions";
 import { associateRoleList, getRoleAssets, replaceRoleWeight, unlinkRoleList, type RoleAssets } from "../lib/roleAssets";
@@ -15,6 +16,7 @@ export function RoleAssetsDialog({ role, onClose, onChanged }: {
   onChanged: () => void;
 }) {
   const { t } = useI18n();
+  const layout = useLanLayout();
   const titleId = useId();
   const [details, setDetails] = useState<RoleAssets | null>(null);
   const [versionsData, setVersionsData] = useState<ModelVersions | null>(null);
@@ -122,7 +124,7 @@ export function RoleAssetsDialog({ role, onClose, onChanged }: {
                         : "__current_missing__";
 
                 return <div key={weight.kind} className="py-3">
-                  <div className="flex items-center gap-3">
+                  <div className={`flex items-center gap-3 ${layout.isPhone ? "flex-wrap" : ""}`}>
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-medium">{weight.kind === "gpt" ? "GPT" : "SoVITS"}{weight.kind === "sovits" ? <span className="text-[11.5px] text-[var(--meta)] ml-2">{details.version}</span> : null}</div>
                       <div className="text-[11.5px] text-[var(--help)] break-all selectable" title={weight.path}>{weight.path}</div>

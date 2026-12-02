@@ -20,10 +20,11 @@ import { useI18n } from "../i18n";
 import { ModelCard } from "../components/ModelCard";
 import { useAudioPreview } from "../hooks/useAudioPreview";
 import { registerLeaveGuard } from "../lib/navigationGuard";
-import { DockableModal, TextInput, TransferProgress, usePageActive, usePageLeave } from "trm-ui";
+import { DockableModal, TextArea, TextInput, TransferProgress, usePageActive, usePageLeave } from "trm-ui";
 import { useConfig } from "../hooks/useConfig";
 import { MODEL_GRID_CLASS, useModelGrid } from "../hooks/useModelGrid";
 import { hasBackend } from "../lib/host";
+import { useLanLayout } from "../lib/layout";
 
 /**
  * `.list` 标注管理。
@@ -117,6 +118,7 @@ function AnnotPageImpl() {
   // 订阅语言：这一页的静态文案都走 t()，不订阅的话切语言不会重渲染。
   const { locale } = useI18n();
   void locale;
+  const layout = useLanLayout();
 
   const [path, setPath] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -474,46 +476,59 @@ function AnnotPageImpl() {
           title={t("s.annot.title")}
           back={path ? () => void close() : undefined}
           actions={
-            <>
-              {isTauri() && !inToolWindow() ? (
-                <Btn onClick={() => openTool("annot")}>
-                  {t("s.annot.openWindow")}
-                </Btn>
-              ) : null}
-              {/* 页面空着时这两个按钮在下面的引导卡片里，标题栏不再重复一遍。 */}
-              {!path && roleLists.length ? (
+            layout.isPhone ? (
+              path ? (
                 <>
-                  <Btn onClick={() => void open()} disabled={busy}>{t("s.annot.open")}</Btn>
-                  <Btn primary disabled={busy} onClick={openCreate}>{t("s.annot.create")}</Btn>
-                </>
-              ) : null}
-              {path ? (
-                <>
-                  <div className="flex items-center gap-2" role="group" aria-label={t("s.annot.volume")}>
-                    <span className="text-[12.5px] text-[var(--ink-muted)] whitespace-nowrap">{t("s.annot.volume")}</span>
-                    <div className="w-[170px]">
-                      <Slider value={volume} min={0} max={100} step={1} defaultValue={100}
-                        ariaLabel={t("s.annot.volume")} format={value => `${value}%`}
-                        onChange={value => void config.set("annot_preview_volume", value)} />
-                    </div>
-                  </div>
                   <Btn onClick={() => void reload()} disabled={busy}>
                     {t("s.annot.reload")}
-                  </Btn>
-                  <Btn
-                    onClick={() => void invoke("annot_reveal", { path }).catch(() => {})}
-                  >
-                    {t("s.annot.reveal")}
-                  </Btn>
-                  <Btn onClick={useForTraining} disabled={dirty || busy}>
-                    {t("s.annot.toTrain")}
                   </Btn>
                   <Btn primary onClick={() => void save()} busy={busy} disabled={!dirty}>
                     {dirty ? t("s.annot.saveDirty") : t("s.annot.saved0")}
                   </Btn>
                 </>
-              ) : null}
-            </>
+              ) : undefined
+            ) : (
+              <>
+                {isTauri() && !inToolWindow() ? (
+                  <Btn onClick={() => openTool("annot")}>
+                    {t("s.annot.openWindow")}
+                  </Btn>
+                ) : null}
+                {/* 页面空着时这两个按钮在下面的引导卡片里，标题栏不再重复一遍。 */}
+                {!path && roleLists.length ? (
+                  <>
+                    <Btn onClick={() => void open()} disabled={busy}>{t("s.annot.open")}</Btn>
+                    <Btn primary disabled={busy} onClick={openCreate}>{t("s.annot.create")}</Btn>
+                  </>
+                ) : null}
+                {path ? (
+                  <>
+                    <div className="flex items-center gap-2" role="group" aria-label={t("s.annot.volume")}>
+                      <span className="text-[12.5px] text-[var(--ink-muted)] whitespace-nowrap">{t("s.annot.volume")}</span>
+                      <div className="w-[170px]">
+                        <Slider value={volume} min={0} max={100} step={1} defaultValue={100}
+                          ariaLabel={t("s.annot.volume")} format={value => `${value}%`}
+                          onChange={value => void config.set("annot_preview_volume", value)} />
+                      </div>
+                    </div>
+                    <Btn onClick={() => void reload()} disabled={busy}>
+                      {t("s.annot.reload")}
+                    </Btn>
+                    <Btn
+                      onClick={() => void invoke("annot_reveal", { path }).catch(() => {})}
+                    >
+                      {t("s.annot.reveal")}
+                    </Btn>
+                    <Btn onClick={useForTraining} disabled={dirty || busy}>
+                      {t("s.annot.toTrain")}
+                    </Btn>
+                    <Btn primary onClick={() => void save()} busy={busy} disabled={!dirty}>
+                      {dirty ? t("s.annot.saveDirty") : t("s.annot.saved0")}
+                    </Btn>
+                  </>
+                ) : null}
+              </>
+            )
           }
         />
 
@@ -635,10 +650,12 @@ function AnnotPageImpl() {
               <div className="text-[15px] font-semibold">{t("s.annot.emptyTitle")}</div>
               <p className="m-0 mt-1 text-[12.5px] text-[var(--help)]">{t("s.annot.emptyDesc")}</p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Btn onClick={() => void open()} disabled={busy}>{t("s.annot.open")}</Btn>
-              <Btn primary disabled={busy} onClick={openCreate}>{t("s.annot.create")}</Btn>
-            </div>
+            {!layout.isPhone ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <Btn onClick={() => void open()} disabled={busy}>{t("s.annot.open")}</Btn>
+                <Btn primary disabled={busy} onClick={openCreate}>{t("s.annot.create")}</Btn>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -663,31 +680,108 @@ function AnnotPageImpl() {
                     { id: "bad", label: t("s.annot.filterBad") },
                   ]}
                 />
-                <span className="ml-auto flex items-center gap-2 flex-wrap">
-                  <span className="text-[12.5px] text-[var(--meta)]">
-                    {t("s.annot.bulkOn", { v0: view.length })}
+                {!layout.isPhone ? (
+                  <span className="ml-auto flex items-center gap-2 flex-wrap">
+                    <span className="text-[12.5px] text-[var(--meta)]">
+                      {t("s.annot.bulkOn", { v0: view.length })}
+                    </span>
+                    <Btn onClick={() => void bulkSpeaker()} disabled={!view.length}>
+                      {t("s.annot.bulkSpeaker")}
+                    </Btn>
+                    <Select
+                      value=""
+                      options={[
+                        { id: "", label: t("s.annot.bulkLang") },
+                        ...LANGS.map((l) => ({ id: l, label: l })),
+                      ]}
+                      onChange={bulkLang}
+                    />
+                    <Btn onClick={() => void findAudio()} disabled={!missing || busy}>
+                      {t("s.annot.findAudio")}
+                    </Btn>
+                    <Btn onClick={() => void dropMissing()} disabled={!missing}>
+                      {t("s.annot.dropMissing", { v0: missing })}
+                    </Btn>
                   </span>
-                  <Btn onClick={() => void bulkSpeaker()} disabled={!view.length}>
-                    {t("s.annot.bulkSpeaker")}
-                  </Btn>
-                  <Select
-                    value=""
-                    options={[
-                      { id: "", label: t("s.annot.bulkLang") },
-                      ...LANGS.map((l) => ({ id: l, label: l })),
-                    ]}
-                    onChange={bulkLang}
-                  />
-                  <Btn onClick={() => void findAudio()} disabled={!missing || busy}>
-                    {t("s.annot.findAudio")}
-                  </Btn>
-                  <Btn onClick={() => void dropMissing()} disabled={!missing}>
-                    {t("s.annot.dropMissing", { v0: missing })}
-                  </Btn>
-                </span>
+                ) : null}
               </div>
 
               <CatalogTransition scope={`${path}|${only}|${query}`} page={paged.page} dir={filterDir || pageDir || 1}>
+              {layout.isPhone ? (
+                <div className="flex flex-col gap-3">
+                  {pageRows.map((r) => (
+                    <div key={r.line} className="rounded-[var(--r)] bg-[var(--group)] p-3 flex flex-col gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => play(r)}
+                          disabled={!r.exists}
+                          aria-label={t("s.annot.play")}
+                          title={t("s.annot.play")}
+                          className={[
+                            "lan-tap shrink-0 w-[44px] h-[44px] rounded-full border-0 cursor-pointer",
+                            "inline-flex items-center justify-center",
+                            r.exists
+                              ? "bg-transparent text-[var(--accent-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_42%,transparent)]"
+                              : "bg-transparent text-[var(--meta)] shadow-[inset_0_0_0_1px_var(--line)] cursor-default",
+                          ].join(" ")}
+                        >
+                          <svg
+                            viewBox="0 0 10 10"
+                            width="12"
+                            height="12"
+                            aria-hidden
+                            fill="currentColor"
+                          >
+                            {playing === r.abs ? (
+                              <rect x="1" y="1" width="8" height="8" rx="1" />
+                            ) : (
+                              <path d="M2 1l7 4-7 4z" />
+                            )}
+                          </svg>
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-mono text-[12.5px] truncate" title={r.wav}>{r.wav}</div>
+                          <div className="text-[11.5px] text-[var(--meta)] tabular-nums">#{r.line}</div>
+                        </div>
+                        <Btn
+                          text
+                          danger
+                          onClick={() => removeRow(r.line)}
+                          ariaLabel={t("s.annot.removeRow")}
+                          className="lan-tap !px-0 !py-0 w-[44px] h-[44px] inline-flex items-center justify-center"
+                        >
+                          ×
+                        </Btn>
+                      </div>
+                      {r.issues.length ? (
+                        <div className="flex gap-1 flex-wrap">
+                          {r.issues.map((i) => (
+                            <span
+                              key={i}
+                              className="text-[11.5px] px-1.5 py-px rounded-full text-[var(--danger-text)] bg-[var(--danger-soft)]"
+                            >
+                              {issueText(i)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      <TextArea
+                        value={r.text}
+                        rows={2}
+                        aria-label={t("s.annot.colText")}
+                        onChange={(v) => edit(r.line, { text: v })}
+                        className="leading-relaxed"
+                      />
+                    </div>
+                  ))}
+                  {!pageRows.length ? (
+                    <div className="rounded-[var(--r)] bg-[var(--group)] px-4 py-8 text-center text-[13px] text-[var(--meta)]">
+                      {t("s.annot.noRows")}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
               <div className="overflow-x-auto bg-[var(--group)] rounded-[var(--r)]">
                 <table className="w-full border-collapse text-[12.5px]">
                   <thead>
@@ -808,6 +902,7 @@ function AnnotPageImpl() {
                   </tbody>
                 </table>
               </div>
+              )}
               </CatalogTransition>
               <datalist id="annot-langs">
                 {LANGS.map((l) => (

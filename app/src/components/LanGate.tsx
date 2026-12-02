@@ -46,10 +46,10 @@ export function LanGate({ children }: { children: ReactNode }) {
   if (state === "loading") return null;
   if (state === "pair") return <PairScreen error={error} onPaired={() => { setError(""); setState("ready"); }} />;
   return (
-    <>
+    <div className="h-full flex flex-col min-h-0 overflow-hidden">
       <ControlBar />
-      {children}
-    </>
+      <div className="flex-1 min-h-0">{children}</div>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, type ReactNode } from "react";
 import { PAGE_IDS, navDirection, type PageId } from "../lib/nav";
+import { useLanLayout } from "../lib/layout";
 import { PageHost as SlideHost } from "../trm";
 import { PageLoading } from "./PageLoading";
 import { noteMount, noteUnmount } from "trm-ui/fabric";
@@ -15,7 +16,6 @@ const nav = { direction: navDirection };
  * 社区页照常运行。其余的页停掉监听和轮询，回来时重新读取。
  */
 const keep = (id: PageId) => (id === "plaza" ? true : "paused");
-const paneClassName = (id: PageId) => (id === "home" ? "overflow-hidden" : "overflow-y-auto");
 
 /**
  * 按导航顺序整页推移，动效由 TRM UI 的 PageHost 提供：
@@ -23,6 +23,11 @@ const paneClassName = (id: PageId) => (id === "home" ? "overflow-hidden" : "over
  * 其余的页在空闲时提前搭好，第一次进入没有搭建的停顿。
  */
 export function PageHost({ page, children }: Props) {
+  const layout = useLanLayout();
+  const paneClassName = useCallback(
+    (id: PageId) => (id === "home" && !layout.isPhone ? "overflow-hidden" : "overflow-y-auto"),
+    [layout.isPhone],
+  );
   return (
     <SlideHost nav={nav} page={page} keep={keep} warm={PAGE_IDS} paneClassName={paneClassName}>
       {(id) => (

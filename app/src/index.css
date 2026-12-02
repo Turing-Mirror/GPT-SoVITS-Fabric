@@ -114,3 +114,122 @@
   color: var(--danger-text);
   font-size: 13px;
 }
+
+/* ---- 网页端手机与平板布局（仅 isLan() 写入 data-lan-layout 时生效，桌面软件零改动） ---- */
+.lan-phone-bar {
+  height: 44px;
+  padding-inline: max(16px, var(--safe-left, 0px)) max(16px, var(--safe-right, 0px));
+}
+
+.lan-dial-nav {
+  background: var(--surface);
+  border-top: 1px solid var(--hairline);
+}
+
+/* 弹窗适配 BottomSheet 时去掉内层桌面卡片的阴影、圆角与窄宽限制，避免双层边框。 */
+.lan-sheet-content > * {
+  max-width: none !important;
+  max-height: none !important;
+  width: 100%;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* 触屏与手机/平板网页：输入框 16px，防止 iOS 聚焦时自动放大页面。 */
+:root[data-lan-layout="phone"] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  textarea,
+  select,
+  [contenteditable="true"]
+),
+:root[data-lan-layout="tablet"] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  textarea,
+  select,
+  [contenteditable="true"]
+) {
+  font-size: 16px;
+}
+
+@media (pointer: coarse) {
+  :root[data-lan-layout] :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+    textarea,
+    select,
+    [contenteditable="true"]
+  ) {
+    font-size: 16px;
+  }
+}
+
+/* 手机端交互点按区域不小于 44px。 */
+:root[data-lan-layout="phone"] .lan-btn,
+:root[data-lan-layout="phone"] .lan-bar button,
+:root[data-lan-layout="phone"] [data-popover] [role="menuitem"],
+:root[data-lan-layout="phone"] [data-popover] [role="menuitemcheckbox"],
+:root[data-lan-layout="phone"] [role="combobox"],
+:root[data-lan-layout="phone"] .trm-workbench-back {
+  min-height: 44px;
+}
+
+:root[data-lan-layout="phone"] .lan-tap {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* 手机端首页改为自然纵向滚动，快捷键单列、角色双列。 */
+:root[data-lan-layout="phone"] .home-page {
+  height: auto;
+  overflow: visible;
+}
+:root[data-lan-layout="phone"] .home-banner {
+  padding: 20px 16px 16px;
+}
+:root[data-lan-layout="phone"] .home-emblem {
+  display: none;
+}
+:root[data-lan-layout="phone"] .home-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 16px 24px;
+}
+:root[data-lan-layout="phone"] .home-shortcuts {
+  grid-template-columns: 1fr;
+}
+:root[data-lan-layout="phone"] .home-shortcut {
+  min-height: 44px;
+}
+:root[data-lan-layout="phone"] .home-role-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root[data-lan-layout="phone"] .home-recent-item {
+  min-height: 44px;
+  width: 100%;
+  justify-content: space-between;
+}
+
+/* 手机端 ListItem 允许换行，避免 375px 下文字与右侧按钮/路径溢出。 */
+:root[data-lan-layout="phone"] .lan-stack-list section > div > div,
+:root[data-lan-layout="phone"] .lan-stack-list section > div > button {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+:root[data-lan-layout="phone"] .lan-stack-list [class*="max-w-["] {
+  max-width: 100%;
+  text-align: left;
+}
+
+/* 平板与手机端可折叠侧栏切换过渡（只动 transform / opacity，<= 300ms）。 */
+.lan-collapsible-panel {
+  transition: transform 200ms var(--ease), opacity 200ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lan-collapsible-panel,
+  .lan-select-trigger,
+  .lan-option-item {
+    transition: none !important;
+  }
+}

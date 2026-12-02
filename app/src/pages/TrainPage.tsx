@@ -14,6 +14,7 @@ import { ErrorNote } from "../components/ErrorNote";
 import { t } from "../i18n/t";
 import { goTo, createAnnot, onHandoff, take } from "../lib/intent";
 import { hasBackend } from "../lib/host";
+import { useLanLayout } from "../lib/layout";
 
 /**
  * 训练台 —— 数据集准备与微调的统一入口。
@@ -114,6 +115,8 @@ function gb(bytes?: number | null): string {
 }
 
 export function TrainPage() {
+  const layout = useLanLayout();
+  const [stepSidebarOpen, setStepSidebarOpen] = useState(true);
   const [st, setSt] = useState<Status>({});
   const [version, setVersion] = useState("");
   const [exp, setExp] = useState("");
@@ -544,9 +547,111 @@ export function TrainPage() {
     </div>,
   ];
 
+  if (layout.isPhone) {
+    return (
+      <PagePad fill>
+        <PageHead title={t("train.title")} />
+
+        {st.interrupted ? (
+          <div className="flex-none mt-[18px] rounded-[var(--r)] bg-[var(--accent-soft)] text-[var(--accent-text)] px-4 py-3 text-[12.5px]">
+            {t("train.interrupted", {
+              v0: String(st.interrupted.exp ?? ""),
+              v1: String(st.interrupted.epoch ?? 0),
+              v2: String(st.interrupted.total ?? 0),
+            })}
+          </div>
+        ) : null}
+
+        <div className="mt-4 flex flex-col gap-4">
+          <div className="rounded-[var(--r)] bg-[var(--group)] p-4 flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-2">
+              {STAGES.map((s) => {
+                const isStageRunning = stage === s;
+                const isStageDone = doneStages.includes(s);
+                return (
+                  <div
+                    key={s}
+                    aria-current={isStageRunning ? "step" : undefined}
+                    className={[
+                      "rounded-[var(--rs)] px-3 py-2.5 text-center text-[12.5px] inline-flex items-center justify-center gap-1.5",
+                      isStageRunning
+                        ? "bg-[var(--accent-fill)] text-[var(--accent-ink)] font-semibold"
+                        : isStageDone
+                          ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                          : "bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] text-[var(--ink-muted)]",
+                    ].join(" ")}
+                  >
+                    {isStageRunning ? <Icon name="play" size={12} /> : isStageDone ? <Icon name="check" size={12} /> : null}
+                    {t(STAGE_KEYS[s])}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between text-[12.5px]">
+              <span className="text-[var(--accent-text)]">{stage ? t(STAGE_KEYS[stage]) : t("train.statusTitle")}</span>
+              <span className="tabular-nums">{progress}%</span>
+            </div>
+            <div className="h-[6px] rounded-full bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200 ease-[var(--ease)]"
+                style={{ width: `${Math.min(100, progress)}%` }}
+              />
+            </div>
+            <div className="flex flex-col gap-2 pt-1">
+              {statusRows.map((r) => (
+                <div key={r.label} className="flex items-center gap-2 text-[12.5px]">
+                  <Icon name={STATUS_ICON[r.tone].icon} size={13} className={`shrink-0 ${STATUS_ICON[r.tone].color}`} />
+                  <span className="text-[var(--help)]">{r.label}</span>
+                  <span className="ml-auto tabular-nums truncate">{r.value}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap pt-1">
+              <Btn primary busy={starting} disabled={!!blocked} onClick={() => void start()}>
+                {t("train.queueAdd")}
+              </Btn>
+              {running ? (
+                <Btn
+                  danger
+                  disabled={running.state === "cancelling"}
+                  onClick={() => void queue.action(running.id, "cancel")}
+                >
+                  {t("train.cancel")}
+                </Btn>
+              ) : null}
+              {finished ? <Btn onClick={() => goTo("models")}>{t("train.viewRole")}</Btn> : null}
+            </div>
+            <span className="text-[12.5px] text-[var(--meta)]">
+              {blocked || t("train.diskFree", { v0: gb(st.disk_free_bytes) })}
+            </span>
+            {err ? <ErrorNote feature="training" text={err} /> : null}
+          </div>
+
+          <TrainingQueue loaded={queue.loaded} jobs={queue.jobs} error={queue.error} onAction={queue.action} />
+        </div>
+      </PagePad>
+    );
+  }
+
   return (
     <PagePad fill>
-      <PageHead title={t("train.title")} />
+      <PageHead
+        title={t("train.title")}
+        actions={
+          layout.isTablet ? (
+            <Btn
+              on={stepSidebarOpen}
+              ariaLabel={t(stepSidebarOpen ? "ui.sidebar.collapse" : "ui.sidebar.expand")}
+              onClick={() => setStepSidebarOpen((o) => !o)}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="sidebar" size={14} />
+                {t(stepSidebarOpen ? "ui.sidebar.collapse" : "ui.sidebar.expand")}
+              </span>
+            </Btn>
+          ) : undefined
+        }
+      />
 
       {st.interrupted ? (
         <div className="flex-none mt-[18px] rounded-[var(--r)] bg-[var(--accent-soft)] text-[var(--accent-text)] px-4 py-3 text-[12.5px]">
@@ -558,9 +663,19 @@ export function TrainPage() {
         </div>
       ) : null}
 
-      <div className="mt-[22px] flex-1 min-h-0 grid gap-[18px] grid-cols-1 min-[900px]:grid-cols-[minmax(190px,220px)_minmax(0,1fr)_minmax(260px,320px)] min-[900px]:pb-[22px]">
-        {/* 左栏：步骤 */}
-        <nav className="min-h-0 flex flex-col gap-1.5 max-[899px]:grid max-[899px]:grid-cols-2">
+      <div
+        className={[
+          "mt-[22px] flex-1 min-h-0 grid gap-[18px]",
+          layout.isTablet
+            ? stepSidebarOpen
+              ? "grid-cols-[minmax(190px,220px)_minmax(0,1fr)]"
+              : "grid-cols-[minmax(0,1fr)_minmax(260px,320px)]"
+            : "grid-cols-1 min-[900px]:grid-cols-[minmax(190px,220px)_minmax(0,1fr)_minmax(260px,320px)] min-[900px]:pb-[22px]",
+        ].join(" ")}
+      >
+        {/* 左栏：步骤（平板 768-1023px 可折叠） */}
+        {!layout.isTablet || stepSidebarOpen ? (
+        <nav className="min-h-0 flex flex-col gap-1.5 max-[899px]:grid max-[899px]:grid-cols-2 lan-collapsible-panel">
           {steps.map((s, i) => {
             const on = step === i;
             return (
@@ -593,9 +708,10 @@ export function TrainPage() {
             );
           })}
         </nav>
+        ) : null}
 
         {/* 中栏：当前步骤 */}
-        <div className="min-h-0 flex flex-col min-[900px]:overflow-y-auto min-[900px]:overscroll-contain min-[900px]:pr-1">
+        <div className={layout.isTablet ? "min-h-0 flex flex-col" : "min-h-0 flex flex-col min-[900px]:overflow-y-auto min-[900px]:overscroll-contain min-[900px]:pr-1"}>
           <div className="flex-none flex items-center gap-2 mb-2.5 min-h-[30px]">
             <h3 className="text-[15px] font-semibold m-0">{steps[step].title}</h3>
             {step === 2 ? (
@@ -616,7 +732,13 @@ export function TrainPage() {
         </div>
 
         {/* 右栏：状态与训练队列 */}
-        <div className="min-h-[360px] min-[900px]:min-h-0 flex flex-col">
+        <div
+          className={[
+            "min-h-[360px] flex flex-col",
+            layout.isTablet && stepSidebarOpen ? "col-span-2" : "",
+            !layout.isTablet ? "min-[900px]:min-h-0" : "",
+          ].join(" ")}
+        >
           <div className="flex-none flex items-center gap-2 mb-2.5 min-h-[30px]">
             <h3 className="text-[15px] font-semibold m-0">{t("train.statusTitle")}</h3>
           </div>

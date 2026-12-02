@@ -31,6 +31,10 @@ type Props = {
   onPage: (id: PageId) => void;
   plazaUnread?: boolean;
   compactNav?: boolean;
+  /** 网页端手机布局：显示 44px 轻顶栏与当前页名。 */
+  phone?: boolean;
+  /** 拨动底部转盘时的预览页，优先显示其标题。 */
+  previewPage?: PageId | null;
 };
 
 export function TitleBar({
@@ -38,6 +42,8 @@ export function TitleBar({
   onPage,
   plazaUnread = true,
   compactNav = false,
+  phone = false,
+  previewPage = null,
 }: Props) {
   const { t, locale } = useI18n();
   const win = () => {
@@ -61,6 +67,7 @@ export function TitleBar({
   /** cut[i]：第 i 个页签名截到 cap 宽并渐隐。 */
   const [fade, setFade] = useState<{ cap: number; cut: boolean[] } | null>(null);
   useLayoutEffect(() => {
+    if (phone) return;
     const header = headerRef.current;
     const nav = navRef.current;
     if (!header || !nav) return;
@@ -96,7 +103,26 @@ export function TitleBar({
     const seg = nav.querySelector("[role=tablist]");
     if (seg) ro.observe(seg);
     return () => ro.disconnect();
-  }, [locale, pages.length]);
+  }, [locale, pages.length, phone]);
+
+  if (phone) {
+    const activeId = previewPage ?? page;
+    const title = pages.find((p) => p.id === activeId)?.label ?? "";
+    return (
+      <header className="lan-phone-bar flex-none flex items-center gap-2 border-b border-[var(--hairline)] bg-[var(--surface)]">
+        <img
+          src={logo}
+          alt=""
+          draggable={false}
+          className="w-6 h-6 select-none flex-none"
+        />
+        <h1 className="m-0 flex-1 min-w-0 text-center text-[15px] font-semibold text-[var(--ink)] truncate">
+          {title}
+        </h1>
+        <span aria-hidden className="w-6 flex-none" />
+      </header>
+    );
+  }
 
   const options = pages.map((p, i) => {
     const cut = fade?.cut[i] ? fade.cap : null;
