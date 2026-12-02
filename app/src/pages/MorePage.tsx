@@ -12,6 +12,7 @@ import { tip } from "../lib/glossary";
 import type { EngineStatus, ProvisionStatus } from "../lib/engine";
 import { StorageSection } from "../components/StorageSection";
 import { ApiSection } from "../components/ApiSection";
+import { LanSection } from "../components/LanSection";
 import { t } from "../i18n/t";
 import { askConfirm } from "trm-ui/fabric";
 import { DiagnosticsDialog, type DiagReport } from "../components/DiagnosticsDialog";
@@ -557,6 +558,8 @@ export function MorePage({
       <StorageSection />
 
       <ApiSection />
+
+      <LanSection />
 
       <Block id="more-community" title={t("s.2bd28fc9c2")}>
         <Group>

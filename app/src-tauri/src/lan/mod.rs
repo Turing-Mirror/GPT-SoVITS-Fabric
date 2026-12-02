@@ -315,10 +315,15 @@ impl Lan {
             return Err(Error::code("server_stopped"));
         }
         let invite = self.invites.create(None)?;
-        Ok(
-            json!({"url":format!("{}/#pair={}",origin(&s.address,s.port),invite.ticket),
-            "code":invite.code,"expiresAt":invite.expires_at}),
-        )
+        let url = format!("{}/#pair={}", origin(&s.address, s.port), invite.ticket);
+        let qr = qrcode::QrCode::new(url.as_bytes())
+            .map(|c| {
+                c.render::<qrcode::render::svg::Color>()
+                    .min_dimensions(256, 256)
+                    .build()
+            })
+            .unwrap_or_default();
+        Ok(json!({"url":url,"qr":qr,"code":invite.code,"expiresAt":invite.expires_at}))
     }
 
     pub async fn revoke(&self, id: &str) -> Result<()> {

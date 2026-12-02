@@ -1789,5 +1789,26 @@
     "stopping": "La aplicación del ordenador se ha cerrado.",
     "reconnect": "Reconectar",
     "deviceName": "Navegador"
+  },
+  "lanAccess": {
+    "title": "Acceso LAN",
+    "on": "Activado",
+    "off": "Desactivado",
+    "address": "Adaptador de red",
+    "add": "Añadir dispositivo",
+    "addDesc": "Escanee con el teléfono o abra la dirección en el navegador de un ordenador e introduzca el código.",
+    "refresh": "Regenerar",
+    "code": "Código",
+    "expires": "Caduca en {n} s",
+    "expired": "El código ha caducado. Genere uno nuevo.",
+    "control": "Control",
+    "takeBack": "Recuperar",
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "revoke": "Revocar",
+    "errAddress": "El adaptador seleccionado no está disponible. Elija otro.",
+    "errFrontend": "Faltan los archivos de la interfaz. Vuelva a compilar o instalar.",
+    "errStopped": "El acceso LAN está desactivado.",
+    "errStart": "No se pudo activar el acceso LAN. Es posible que el puerto esté en uso."
   }
 }

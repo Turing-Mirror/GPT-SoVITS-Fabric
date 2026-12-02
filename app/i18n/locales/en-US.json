@@ -1789,5 +1789,26 @@
     "stopping": "The app on the computer has closed.",
     "reconnect": "Reconnect",
     "deviceName": "Browser"
+  },
+  "lanAccess": {
+    "title": "LAN access",
+    "on": "On",
+    "off": "Off",
+    "address": "Network adapter",
+    "add": "Add device",
+    "addDesc": "Scan with a phone, or open the address in a computer browser and enter the code.",
+    "refresh": "Regenerate",
+    "code": "Code",
+    "expires": "Expires in {n} s",
+    "expired": "The code has expired. Generate a new one.",
+    "control": "Control",
+    "takeBack": "Take back",
+    "online": "Online",
+    "offline": "Offline",
+    "revoke": "Revoke",
+    "errAddress": "The selected adapter is unavailable. Choose another.",
+    "errFrontend": "Interface files are missing. Rebuild or reinstall.",
+    "errStopped": "LAN access is off.",
+    "errStart": "Could not turn on LAN access. The port may be in use."
   }
 }

@@ -1789,5 +1789,26 @@
     "stopping": "電腦上的軟體已關閉。",
     "reconnect": "重新連線",
     "deviceName": "瀏覽器"
+  },
+  "lanAccess": {
+    "title": "區域網路存取",
+    "on": "已開啟",
+    "off": "已關閉",
+    "address": "網路卡",
+    "add": "新增裝置",
+    "addDesc": "手機掃描，或在電腦瀏覽器開啟位址後輸入驗證碼。",
+    "refresh": "重新產生",
+    "code": "驗證碼",
+    "expires": "{n} 秒後失效",
+    "expired": "驗證碼已過期，請重新產生。",
+    "control": "控制權",
+    "takeBack": "收回",
+    "online": "線上",
+    "offline": "離線",
+    "revoke": "撤銷",
+    "errAddress": "所選網路卡無法使用，請更換。",
+    "errFrontend": "介面檔案缺失，請重新建置或安裝。",
+    "errStopped": "區域網路存取未開啟。",
+    "errStart": "無法開啟區域網路存取，連接埠可能已被佔用。"
   }
 }

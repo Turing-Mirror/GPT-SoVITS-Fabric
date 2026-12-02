@@ -1789,5 +1789,26 @@
     "stopping": "L’application de l’ordinateur a été fermée.",
     "reconnect": "Se reconnecter",
     "deviceName": "Navigateur"
+  },
+  "lanAccess": {
+    "title": "Accès LAN",
+    "on": "Activé",
+    "off": "Désactivé",
+    "address": "Carte réseau",
+    "add": "Ajouter un appareil",
+    "addDesc": "Scannez avec un téléphone, ou ouvrez l’adresse dans le navigateur d’un ordinateur et saisissez le code.",
+    "refresh": "Régénérer",
+    "code": "Code",
+    "expires": "Expire dans {n} s",
+    "expired": "Le code a expiré. Générez-en un nouveau.",
+    "control": "Contrôle",
+    "takeBack": "Reprendre",
+    "online": "En ligne",
+    "offline": "Hors ligne",
+    "revoke": "Révoquer",
+    "errAddress": "La carte sélectionnée est indisponible. Choisissez-en une autre.",
+    "errFrontend": "Les fichiers de l’interface sont manquants. Recompilez ou réinstallez.",
+    "errStopped": "L’accès LAN est désactivé.",
+    "errStart": "Impossible d’activer l’accès LAN. Le port est peut-être utilisé."
   }
 }

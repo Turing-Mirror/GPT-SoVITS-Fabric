@@ -1789,5 +1789,26 @@
     "stopping": "컴퓨터의 앱이 종료되었습니다.",
     "reconnect": "다시 연결",
     "deviceName": "브라우저"
+  },
+  "lanAccess": {
+    "title": "LAN 액세스",
+    "on": "켜짐",
+    "off": "꺼짐",
+    "address": "네트워크 어댑터",
+    "add": "장치 추가",
+    "addDesc": "휴대폰으로 스캔하거나, 컴퓨터 브라우저에서 주소를 열고 코드를 입력합니다.",
+    "refresh": "다시 생성",
+    "code": "코드",
+    "expires": "{n}초 후 만료",
+    "expired": "코드가 만료되었습니다. 다시 생성하세요.",
+    "control": "제어권",
+    "takeBack": "회수",
+    "online": "온라인",
+    "offline": "오프라인",
+    "revoke": "취소",
+    "errAddress": "선택한 어댑터를 사용할 수 없습니다. 다른 어댑터를 선택하세요.",
+    "errFrontend": "화면 파일이 없습니다. 다시 빌드하거나 설치하세요.",
+    "errStopped": "LAN 액세스가 꺼져 있습니다.",
+    "errStart": "LAN 액세스를 켤 수 없습니다. 포트가 사용 중일 수 있습니다."
   }
 }

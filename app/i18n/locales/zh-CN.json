@@ -1789,5 +1789,26 @@
     "stopping": "电脑上的软件已关闭。",
     "reconnect": "重新连接",
     "deviceName": "浏览器"
+  },
+  "lanAccess": {
+    "title": "局域网访问",
+    "on": "已开启",
+    "off": "已关闭",
+    "address": "网卡",
+    "add": "添加设备",
+    "addDesc": "手机扫码，或在电脑浏览器打开地址后输入验证码。",
+    "refresh": "重新生成",
+    "code": "验证码",
+    "expires": "{n} 秒后失效",
+    "expired": "验证码已过期，请重新生成。",
+    "control": "控制权",
+    "takeBack": "收回",
+    "online": "在线",
+    "offline": "离线",
+    "revoke": "撤销",
+    "errAddress": "所选网卡不可用，请换一个。",
+    "errFrontend": "界面文件缺失，请重新构建或安装。",
+    "errStopped": "局域网访问未开启。",
+    "errStart": "无法开启局域网访问，端口可能被占用。"
   }
 }
