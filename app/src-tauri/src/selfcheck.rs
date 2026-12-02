@@ -187,11 +187,12 @@ fn pretrained(root: &Path) -> Vec<Finding> {
     if missing.is_empty() {
         return Vec::new();
     }
+    let missing = missing.join(&crate::i18n::t("s.listSep"));
     vec![Finding {
         code: "assets.pretrained_partial",
         level: INFO,
-        title: crate::i18n::te("s.chkPretrainedPartial", &missing.join("、")),
-        evidence: vec![Evidence::new("GPT_SoVITS/pretrained_models/", missing.join("、"))],
+        title: crate::i18n::te("s.chkPretrainedPartial", &missing),
+        evidence: vec![Evidence::new("GPT_SoVITS/pretrained_models/", missing)],
     }]
 }
 

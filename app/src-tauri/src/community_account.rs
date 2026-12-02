@@ -1,4 +1,5 @@
 //! Native external-browser OIDC. Credentials never cross the webview IPC boundary.
+use crate::i18n;
 use openidconnect::{
     core::{
         CoreAuthenticationFlow, CoreClient, CoreProviderMetadata, CoreTokenResponse,
@@ -58,7 +59,7 @@ fn issuer() -> ApiResult<String> {
     {
         return Err(ApiError::new(
             "account_url_invalid",
-            "账号地址必须使用 HTTPS。",
+            i18n::t("s.accountHttpsRequired"),
         ));
     }
     if !url.username().is_empty()
@@ -67,7 +68,7 @@ fn issuer() -> ApiResult<String> {
         || url.fragment().is_some()
         || !matches!(url.path(), "" | "/")
     {
-        return Err(ApiError::new("account_url_invalid", "账号地址无效。"));
+        return Err(ApiError::new("account_url_invalid", i18n::t("s.accountUrlInvalid")));
     }
     Ok(format!("{}/api/auth", base.trim_end_matches('/')))
 }
@@ -79,31 +80,31 @@ fn entry(issuer: &str) -> ApiResult<keyring::Entry> {
         "TuringMirror.GPTSoVITSFabric.Account",
         &format!("{}|{}", issuer, client_id()),
     )
-    .map_err(|_| ApiError::new("credential_store_unavailable", "无法访问系统凭据存储。"))
+    .map_err(|_| ApiError::new("credential_store_unavailable", i18n::t("s.accountCredentialStoreUnavailable")))
 }
 fn load(issuer: &str) -> ApiResult<Option<Saved>> {
     match entry(issuer)?.get_password() {
         Ok(value) => serde_json::from_str(&value)
             .map(Some)
-            .map_err(|_| ApiError::new("session_invalid", "登录记录已失效。")),
+            .map_err(|_| ApiError::new("session_invalid", i18n::t("s.accountSessionInvalid"))),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(_) => Err(ApiError::new(
             "credential_store_unavailable",
-            "无法读取登录记录。",
+            i18n::t("s.accountSessionReadFailed"),
         )),
     }
 }
 fn save(saved: &Saved) -> ApiResult<()> {
     entry(&saved.issuer)?
         .set_password(&serde_json::to_string(saved).map_err(ApiError::invalid)?)
-        .map_err(|_| ApiError::new("credential_store_unavailable", "无法保存登录记录。"))
+        .map_err(|_| ApiError::new("credential_store_unavailable", i18n::t("s.accountSessionSaveFailed")))
 }
 fn http() -> ApiResult<reqwest::Client> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(30))
         .build()
-        .map_err(|_| ApiError::new("account_unavailable", "无法连接账号服务。"))
+        .map_err(|_| ApiError::new("account_unavailable", i18n::t("s.accountUnavailable")))
 }
 fn cache() -> &'static tokio::sync::Mutex<Option<Session>> {
     CACHE.get_or_init(|| tokio::sync::Mutex::new(None))
@@ -125,9 +126,23 @@ async fn cancelable_request<T, E>(
         result = request => result.map_err(|_| ApiError::new(code, message)),
     }
 }
+fn login_complete_html() -> String {
+    let text = |key: &str| {
+        i18n::t(key)
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    format!(
+        "<!doctype html><meta charset=utf-8><title>{}</title><p>{}</p>",
+        text("s.accountLoginTitle"),
+        text("s.accountLoginComplete"),
+    )
+}
+
 async fn sign_in(app: tauri::AppHandle) -> ApiResult {
     if BUSY.swap(true, Ordering::AcqRel) {
-        return Err(ApiError::new("login_pending", "请完成已打开的登录页面。"));
+        return Err(ApiError::new("login_pending", i18n::t("s.accountLoginPending")));
     }
     struct Reset;
     impl Drop for Reset {
@@ -146,7 +161,7 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         ),
         &CANCEL,
         "account_unavailable",
-        "无法连接账号服务。",
+        &i18n::t("s.accountUnavailable"),
     )
     .await?;
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
@@ -170,14 +185,14 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         .url();
     app.opener()
         .open_url(authorize.as_str(), None::<&str>)
-        .map_err(|_| ApiError::new("browser_failed", "无法打开浏览器。"))?;
+        .map_err(|_| ApiError::new("browser_failed", i18n::t("s.accountBrowserFailed")))?;
     let started = std::time::Instant::now();
     let (code, mut connection) = loop {
         if CANCEL.load(Ordering::Acquire) {
             return Err(ApiError::canceled());
         }
         if started.elapsed() > std::time::Duration::from_secs(300) {
-            return Err(ApiError::new("login_timeout", "登录已超时，请重试。"));
+            return Err(ApiError::new("login_timeout", i18n::t("s.accountLoginTimeout")));
         }
         let incoming =
             tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept()).await;
@@ -229,13 +244,13 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
             .get("iss")
             .is_some_and(|value| value.as_ref() != issuer)
         {
-            return Err(ApiError::new("issuer_mismatch", "登录来源不匹配。"));
+            return Err(ApiError::new("issuer_mismatch", i18n::t("s.accountIssuerMismatch")));
         }
         if params.contains_key("error") {
             let _ = connection
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
                 .await;
-            return Err(ApiError::new("login_declined", "登录已取消。"));
+            return Err(ApiError::new("login_declined", i18n::t("s.accountLoginDeclined")));
         }
         let Some(code) = params.get("code").map(|s| s.to_string()) else {
             continue;
@@ -244,22 +259,22 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
     };
     let token_request = client
         .exchange_code(AuthorizationCode::new(code))
-        .map_err(|_| ApiError::new("login_failed", "无法完成登录。"))?
+        .map_err(|_| ApiError::new("login_failed", i18n::t("s.accountLoginFailed")))?
         .set_pkce_verifier(verifier);
     let token = cancelable_request(
         token_request.request_async(&http),
         &CANCEL,
         "login_failed",
-        "无法完成登录。",
+        &i18n::t("s.accountLoginFailed"),
     )
     .await?;
     let id_token = token
         .id_token()
-        .ok_or_else(|| ApiError::new("identity_missing", "账号服务未返回身份信息。"))?;
+        .ok_or_else(|| ApiError::new("identity_missing", i18n::t("s.accountIdentityMissing")))?;
     let verifier = client.id_token_verifier();
     let claims = id_token
         .claims(&verifier, &nonce)
-        .map_err(|_| ApiError::new("identity_invalid", "身份验证失败。"))?;
+        .map_err(|_| ApiError::new("identity_invalid", i18n::t("s.accountIdentityInvalid")))?;
     if let Some(expected) = claims.access_token_hash() {
         let actual = AccessTokenHash::from_token(
             token.access_token(),
@@ -268,23 +283,23 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         )
         .map_err(ApiError::invalid)?;
         if &actual != expected {
-            return Err(ApiError::new("identity_invalid", "身份验证失败。"));
+            return Err(ApiError::new("identity_invalid", i18n::t("s.accountIdentityInvalid")));
         }
     }
     let info_request = client
         .user_info(token.access_token().clone(), Some(claims.subject().clone()))
-        .map_err(|_| ApiError::new("account_unavailable", "无法读取账号信息。"))?;
+        .map_err(|_| ApiError::new("account_unavailable", i18n::t("s.accountInfoFailed")))?;
     let info: CoreUserInfoClaims = cancelable_request(
         info_request.request_async(&http),
         &CANCEL,
         "account_unavailable",
-        "无法读取账号信息。",
+        &i18n::t("s.accountInfoFailed"),
     )
     .await?;
-    let profile = json!({"id":info.subject().as_str(),"email":info.email().map(|s|s.as_str()),"emailVerified":info.email_verified(),"name":info.name().and_then(|n|n.get(None)).map(|s|s.as_str()).unwrap_or("图灵镜用户")});
+    let profile = json!({"id":info.subject().as_str(),"email":info.email().map(|s|s.as_str()),"emailVerified":info.email_verified(),"name":info.name().and_then(|n|n.get(None)).map(|s|s.as_str()).unwrap_or(&i18n::t("s.accountDefaultName"))});
     let refresh = token
         .refresh_token()
-        .ok_or_else(|| ApiError::new("refresh_missing", "账号服务未返回登录凭据。"))?
+        .ok_or_else(|| ApiError::new("refresh_missing", i18n::t("s.accountRefreshMissing")))?
         .secret()
         .clone();
     {
@@ -299,7 +314,7 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         })?;
         *cached = Some(Session::new(profile.clone(), &token));
     }
-    let html="<!doctype html><meta charset=utf-8><title>图灵镜账号</title><p>登录完成，可以返回应用。</p>";
+    let html = login_complete_html();
     let response=format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{html}",html.len());
     let _ = connection.write_all(response.as_bytes()).await;
     Ok(json!({"profile":profile,"offline":false}))
@@ -315,7 +330,7 @@ fn profile_after_user_info<E: std::error::Error + 'static>(
             "id": info.subject().as_str(),
             "email": info.email().map(|value| value.as_str()),
             "emailVerified": info.email_verified(),
-            "name": info.name().and_then(|value| value.get(None)).map(|value| value.as_str()).unwrap_or("图灵镜用户")
+            "name": info.name().and_then(|value| value.get(None)).map(|value| value.as_str()).unwrap_or(&i18n::t("s.accountDefaultName"))
         }, "offline": false})),
         Err(openidconnect::UserInfoError::Request(_)) => {
             Ok(json!({"profile": saved_profile, "offline": true}))
@@ -325,7 +340,7 @@ fn profile_after_user_info<E: std::error::Error + 'static>(
         {
             Ok(json!({"profile": saved_profile, "offline": true}))
         }
-        Err(_) => Err(ApiError::new("account_unavailable", "无法读取账号信息。")),
+        Err(_) => Err(ApiError::new("account_unavailable", i18n::t("s.accountInfoFailed"))),
     }
 }
 async fn current() -> ApiResult {
@@ -378,7 +393,7 @@ async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiRes
     let client = CoreClient::from_provider_metadata(metadata, ClientId::new(client_id()), None);
     let token = match client
         .exchange_refresh_token(&RefreshToken::new(saved.refresh.clone()))
-        .map_err(|_| ApiError::new("account_unavailable", "无法更新登录状态。"))?
+        .map_err(|_| ApiError::new("account_unavailable", i18n::t("s.accountRefreshFailed")))?
         .request_async(&http)
         .await
     {
@@ -403,7 +418,7 @@ async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiRes
                 .as_str()
                 .map(|s| SubjectIdentifier::new(s.into())),
         )
-        .map_err(|_| ApiError::new("account_unavailable", "无法读取账号信息。"))?
+        .map_err(|_| ApiError::new("account_unavailable", i18n::t("s.accountInfoFailed")))?
         .request_async(&http)
         .await;
     let current = profile_after_user_info(&saved.profile, info)?;
@@ -493,7 +508,7 @@ pub async fn community_account_sign_out() -> Result<serde_json::Value, crate::di
         Err(_) => {
             return Err(ApiError::new(
                 "credential_store_unavailable",
-                "无法移除登录记录。",
+                i18n::t("s.accountSessionRemoveFailed"),
             ))
         }
     }

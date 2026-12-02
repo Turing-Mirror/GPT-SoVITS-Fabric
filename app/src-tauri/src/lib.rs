@@ -1929,6 +1929,9 @@ pub fn run() {
             }
         }
     }
+    // Manifest exports also use the saved language before a webview is started.
+    let root = paths::product_root();
+    i18n::init_from_config(&root);
     if std::env::args().any(|arg| arg == "--print-api-manifest") {
         println!(
             "{}",
@@ -1957,11 +1960,9 @@ pub fn run() {
     );
     context.config_mut().identifier =
         format!("{}.{}", context.config().identifier, identity.install_id);
-    let root = paths::product_root();
     // Before anything else: a release build has no console, so without this the
     // rest of these lines would go nowhere.
     logging::init(&root);
-    i18n::init_from_config(&root);
     // pid 在横幅里，是因为 shell.log 是跨启动追加的：报告「进程还在但看不见
     // 窗口」时，得先能确认手上这段日志和任务管理器里那个进程是同一次运行。
     logging::shell_log!(

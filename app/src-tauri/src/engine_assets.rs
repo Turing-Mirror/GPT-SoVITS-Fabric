@@ -473,7 +473,10 @@ fn ensure_engine_core_inner(
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(crate::i18n::te("s.f36aff2870", &(missing.join("、"))))
+        Err(crate::i18n::te(
+            "s.f36aff2870",
+            &missing.join(&crate::i18n::t("s.listSep")),
+        ))
     }
 }
 

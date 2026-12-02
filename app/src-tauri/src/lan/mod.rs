@@ -389,8 +389,14 @@ impl Lan {
                 tokio::net::TcpListener::bind(SocketAddr::new(ip, next.port))
                     .await
                     .map_err(|e| {
-                        *self.error.lock().unwrap() =
-                            Some(format!("无法监听 {}:{}：{e}", next.address, next.port));
+                        *self.error.lock().unwrap() = Some(crate::i18n::t_vars(
+                            "s.lanListenFailed",
+                            &HashMap::from([
+                                ("address".into(), next.address.clone()),
+                                ("port".into(), next.port.to_string()),
+                                ("error".into(), e.to_string()),
+                            ]),
+                        ));
                         Error::command("lan_set", e.to_string())
                     })?,
             );
@@ -503,7 +509,10 @@ async fn firewall_hint(port: u16) -> Option<String> {
                 .creation_flags(0x08000000).output();
             match out {
                 Ok(out) if out.status.success() && String::from_utf8_lossy(&out.stdout).contains("allowed") => None,
-                _ => Some(format!("未确认 Windows 防火墙允许 TCP {port} 入站。请在防火墙中允许本程序通过专用网络。")),
+                _ => Some(crate::i18n::t_vars(
+                    "s.lanFirewallHint",
+                    &HashMap::from([("port".into(), port.to_string())]),
+                )),
             }
         }).await.ok().flatten()
     }

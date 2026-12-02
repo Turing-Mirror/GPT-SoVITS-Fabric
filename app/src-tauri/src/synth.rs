@@ -36,7 +36,7 @@ impl Backend {
         match opts.get("backend").map(Value::as_str) {
             None | Some(Some("cuda")) => Ok(Self::Cuda),
             Some(Some("vulkan")) => Ok(Self::Vulkan),
-            _ => Err(gsv_cpp::message("backend_invalid", "无效的推理引擎。")),
+            _ => Err(gsv_cpp::message("backend_invalid")),
         }
     }
 
@@ -664,12 +664,12 @@ fn synthesize_inner(
 
     let backend = Backend::from_options(opts)?;
     if backend == Backend::Vulkan {
-        if let Some((code, fallback)) = gsv_cpp::request_error(
+        if let Some(code) = gsv_cpp::request_error(
             root, version, text, ref_text, ref_lang, params, streaming, opts,
         ) {
-            let message = gsv_cpp::message(code, fallback);
+            let message = gsv_cpp::message(code);
             evidence.source_code = Some(format!("synth.{code}"));
-            evidence.text = fallback.into();
+            evidence.text = message.clone();
             return Err(message);
         }
     }

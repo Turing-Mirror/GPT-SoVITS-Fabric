@@ -128,8 +128,8 @@ pub(crate) fn status(root: &Path) -> Value {
     })
 }
 
-pub(crate) fn message(code: &str, fallback: &str) -> String {
-    i18n::t_worker_msg(&json!({"message_code": format!("synth.{code}"), "message": fallback}))
+pub(crate) fn message(code: &str) -> String {
+    i18n::t(&format!("msg.synth.{code}"))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -142,7 +142,7 @@ pub(crate) fn request_error(
     params: &Value,
     streaming: bool,
     opts: &Value,
-) -> Option<(&'static str, &'static str)> {
+) -> Option<&'static str> {
     let supported_lang = |lang: &str| {
         matches!(
             lang.to_ascii_lowercase().as_str(),
@@ -150,7 +150,7 @@ pub(crate) fn request_error(
         )
     };
     if !cfg!(windows) {
-        return Some(("vulkan_unavailable", "此设备无法使用 Vulkan 推理。"));
+        return Some("vulkan_unavailable");
     }
     if version != "v5turbo"
         || streaming
@@ -170,13 +170,10 @@ pub(crate) fn request_error(
             .as_i64()
             .is_some_and(|seed| !(-1..=i32::MAX as i64).contains(&seed))
     {
-        return Some((
-            "vulkan_unsupported",
-            "Vulkan 需要 V5 Turbo 角色、单条参考音频和完整 WAV 输出。",
-        ));
+        return Some("vulkan_unsupported");
     }
     if !missing(root).is_empty() {
-        return Some(("vulkan_resources_missing", "请先下载 Vulkan 推理资源。"));
+        return Some("vulkan_resources_missing");
     }
     None
 }
@@ -255,10 +252,7 @@ fn install_pack(
     let result = (|| {
         extract::extract_zip(&archive, &stage)?;
         if !missing_part(&stage, part).is_empty() {
-            return Err(message(
-                "vulkan_resources_missing",
-                "Vulkan 推理资源不完整。",
-            ));
+            return Err(message("vulkan_resources_missing"));
         }
         if cancel.load(Ordering::Acquire) {
             return Ok(());
@@ -291,12 +285,12 @@ fn install_base(
     progress: download::ProgressFn,
 ) -> Result<(), String> {
     let spec = extra_assets::parse_spec("gsv-v5", &data["extras"]["gsv-v5"])
-        .ok_or_else(|| message("vulkan_resources_missing", "未找到 Vulkan 推理资源。"))?;
+        .ok_or_else(|| message("vulkan_resources_missing"))?;
     let file = spec
         .files
         .into_iter()
         .find(|f| f.name == BASE_FILE && f.size_bytes == BASE_BYTES)
-        .ok_or_else(|| message("vulkan_resources_missing", "未找到 V5 Turbo 底模。"))?;
+        .ok_or_else(|| message("vulkan_resources_missing"))?;
     let destination = base_path(root);
     fs::create_dir_all(destination.parent().expect("base model parent"))
         .map_err(|e| e.to_string())?;
@@ -333,10 +327,7 @@ fn install_base(
 
 pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Value, String> {
     if !cfg!(windows) {
-        return Err(message(
-            "vulkan_unavailable",
-            "此设备无法使用 Vulkan 推理。",
-        ));
+        return Err(message("vulkan_unavailable"));
     }
     let job = download::asset_jobs().begin("vulkan")?;
     job.reserve(install_paths(root))?;
@@ -366,7 +357,7 @@ pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Valu
                 continue;
             }
             let pack = pack(&data, part)
-                .ok_or_else(|| message("vulkan_resources_missing", "未找到 Vulkan 推理资源。"))?;
+                .ok_or_else(|| message("vulkan_resources_missing"))?;
             install_pack(
                 root,
                 part,
@@ -391,10 +382,7 @@ pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Valu
     }
     result?;
     if !missing(root).is_empty() {
-        return Err(message(
-            "vulkan_resources_missing",
-            "Vulkan 推理资源不完整。",
-        ));
+        return Err(message("vulkan_resources_missing"));
     }
     Ok(json!({"ok": true}))
 }

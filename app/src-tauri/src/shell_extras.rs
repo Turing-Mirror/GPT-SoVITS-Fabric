@@ -345,7 +345,7 @@ pub(crate) fn home_redaction() -> Option<(String, String)> {
     if home.len() < 4 {
         return None; // "/" 之类的，替换掉只会把整份文本搅烂
     }
-    Some((home, "<用户目录>".to_string()))
+    Some((home, crate::i18n::t("s.diagnosticsUserDirectory")))
 }
 
 /// 把文本里的用户名抹掉。
@@ -765,7 +765,11 @@ pub fn summary_text(root: &Path) -> String {
         format!(
             "{}: {}",
             crate::i18n::t("s.sumGpu"),
-            if gpus.is_empty() { dash.clone() } else { gpus.join("、") }
+            if gpus.is_empty() {
+                dash.clone()
+            } else {
+                gpus.join(&crate::i18n::t("s.listSep"))
+            }
         ),
         format!("{}: {}", crate::i18n::t("s.sumMainGpu"), main_gpu),
         format!(

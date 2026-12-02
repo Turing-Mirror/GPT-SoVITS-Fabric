@@ -1,5 +1,5 @@
 //! Independent local synthesis capabilities.
-use crate::{paths, synth};
+use crate::{i18n, paths, synth};
 use serde_json::{json, Value};
 use std::{
     path::PathBuf,
@@ -86,8 +86,8 @@ pub fn manifest() -> Manifest {
         "sample_steps":{"type":"integer","minimum":1,"maximum":128,"default":32}
     }});
     let mut caps = json!([
-        {"id":"gsv.characters","description":"List installed character models and their reference recordings","kind":"query","contractVersion":1,"inputSchema":{"type":"object","title":"本机角色","description":"查看已安装的角色和参考音频。","properties":{},"additionalProperties":false},"resultSchema":{"type":"object","required":["roles"],"properties":{"roles":{"type":"array"}}}},
-        {"id":"gsv.synthesize","description":"Synthesize speech using an installed character and a local reference recording. Uses the requested CUDA or Vulkan engine. Returns a job ID.","kind":"job","contractVersion":1,"cancelable":true,"effects":["write_output","gpu_inference"],"inputSchema":{"type":"object","additionalProperties":false,"description":"使用所选角色与参考音频合成语音。","required":["roleId","text","referenceAudio","referenceText","referenceLanguage"],"properties":{
+        {"id":"gsv.characters","description":"List installed character models and their reference recordings","kind":"query","contractVersion":1,"inputSchema":{"type":"object","title":i18n::t("s.apiCharactersTitle"),"description":i18n::t("s.apiCharactersDescription"),"properties":{},"additionalProperties":false},"resultSchema":{"type":"object","required":["roles"],"properties":{"roles":{"type":"array"}}}},
+        {"id":"gsv.synthesize","description":"Synthesize speech using an installed character and a local reference recording. Uses the requested CUDA or Vulkan engine. Returns a job ID.","kind":"job","contractVersion":1,"cancelable":true,"effects":["write_output","gpu_inference"],"inputSchema":{"type":"object","additionalProperties":false,"description":i18n::t("s.apiSynthesizeDescription"),"required":["roleId","text","referenceAudio","referenceText","referenceLanguage"],"properties":{
             "roleId":{"type":"string","minLength":1,"x-trm-kind":"resource","x-trm-resource":"gsv.character"},
             "text":{"type":"string","minLength":1},"referenceAudio":{"type":"string","minLength":1,"x-trm-kind":"file","x-trm-media":"audio"},
             "referenceText":{"type":"string"},"referenceLanguage":{"type":"string","enum":["zh","en","ja","ko","yue","all_zh","all_ja","all_ko","all_yue","auto"]},
@@ -97,9 +97,9 @@ pub fn manifest() -> Manifest {
     ]);
     for cap in caps.as_array_mut().expect("capabilities") {
         cap["inputSchema"]["title"] = json!(if cap["id"] == "gsv.synthesize" {
-            "合成语音"
+            i18n::t("s.apiSynthesizeTitle")
         } else {
-            "本机角色"
+            i18n::t("s.apiCharactersTitle")
         });
         label_schema(&mut cap["inputSchema"]);
     }
@@ -255,14 +255,14 @@ impl Application for AudioApp {
         });
         let params = Value::Object(params);
         if backend == "vulkan" {
-            if let Some((code, fallback)) = crate::gsv_cpp::request_error(
+            if let Some(code) = crate::gsv_cpp::request_error(
                 &self.root, role["version"].as_str().unwrap_or("v2ProPlus"),
                 args["text"].as_str().unwrap_or_default(),
                 args["referenceText"].as_str().unwrap_or_default(),
                 args["referenceLanguage"].as_str().unwrap_or("zh"),
                 &params, false, &opts,
             ) {
-                return Err(ApiError::new(code, crate::gsv_cpp::message(code, fallback)));
+                return Err(ApiError::new(code, crate::gsv_cpp::message(code)));
             }
         }
         let mut listeners = Vec::new();
@@ -376,45 +376,45 @@ fn label_schema(schema: &mut Value) {
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
         for (key, child) in properties {
             let title = [
-                ("input", "输入音频"),
-                ("modelPath", "音色模型"),
-                ("indexPath", "索引文件"),
-                ("pitch", "音高"),
-                ("f0method", "音高提取方法"),
-                ("indexRate", "索引比例"),
-                ("protect", "清辅音保护"),
-                ("rmsMixRate", "响度包络比例"),
-                ("format", "输出格式"),
-                ("outputDirectory", "输出目录"),
-                ("model", "分离模型"),
-                ("aggression", "分离强度"),
-                ("tracks", "音轨"),
-                ("path", "音频文件"),
-                ("gainDb", "增益（dB）"),
-                ("offsetMs", "偏移（毫秒）"),
-                ("sampleRate", "采样率"),
-                ("channels", "声道"),
-                ("limiter", "限制峰值"),
-                ("roleId", "角色"),
-                ("text", "合成文本"),
-                ("referenceAudio", "参考音频"),
-                ("referenceText", "参考文本"),
-                ("referenceLanguage", "参考语言"),
-                ("parameters", "合成参数"),
-                ("text_lang", "文本语言"),
-                ("speed", "语速"),
-                ("top_k", "候选数量"),
-                ("top_p", "采样范围"),
-                ("temperature", "采样温度"),
-                ("repetition_penalty", "重复惩罚"),
-                ("text_split_method", "切句方式"),
-                ("fragment_interval", "句间间隔"),
-                ("seed", "随机种子"),
-                ("sample_steps", "采样步数"),
+                ("input", "s.apiInputAudio"),
+                ("modelPath", "s.apiVoiceModel"),
+                ("indexPath", "s.apiIndexFile"),
+                ("pitch", "s.apiPitch"),
+                ("f0method", "s.apiPitchMethod"),
+                ("indexRate", "s.apiIndexRate"),
+                ("protect", "s.apiProtect"),
+                ("rmsMixRate", "s.apiRmsMixRate"),
+                ("format", "s.apiOutputFormat"),
+                ("outputDirectory", "sep.output"),
+                ("model", "storage.separation"),
+                ("aggression", "sep.agg"),
+                ("tracks", "s.apiTracks"),
+                ("path", "s.apiAudioFile"),
+                ("gainDb", "s.apiGainDb"),
+                ("offsetMs", "s.apiOffsetMs"),
+                ("sampleRate", "s.apiSampleRate"),
+                ("channels", "s.apiChannels"),
+                ("limiter", "s.apiLimiter"),
+                ("roleId", "synth.resultRole"),
+                ("text", "s.apiSynthesisText"),
+                ("referenceAudio", "synth.refTitle"),
+                ("referenceText", "library.iwText"),
+                ("referenceLanguage", "s.apiReferenceLanguage"),
+                ("parameters", "synth.paramsTitle"),
+                ("text_lang", "synth.textLang"),
+                ("speed", "synth.pSpeed"),
+                ("top_k", "s.apiTopK"),
+                ("top_p", "s.apiTopP"),
+                ("temperature", "s.apiTemperature"),
+                ("repetition_penalty", "s.apiRepetitionPenalty"),
+                ("text_split_method", "s.apiTextSplitMethod"),
+                ("fragment_interval", "s.apiFragmentInterval"),
+                ("seed", "synth.pSeed"),
+                ("sample_steps", "synth.pSteps"),
             ]
             .into_iter()
             .find(|(name, _)| *name == key.as_str())
-            .map(|(_, label)| label);
+            .map(|(_, key)| i18n::t(key));
             if let Some(title) = title {
                 child["title"] = json!(title);
             }

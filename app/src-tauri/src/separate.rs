@@ -370,7 +370,13 @@ fn run_inner(
             "error" => {
                 if !detail.is_empty() {
                     trace.note(&format!("error {msg} detail={detail}"));
-                    fail = Some(format!("{msg}（{detail}）"));
+                    fail = Some(crate::i18n::t_vars(
+                        "s.labelWithDetail",
+                        &std::collections::HashMap::from([
+                            ("v0".into(), msg.to_string()),
+                            ("v1".into(), detail.to_string()),
+                        ]),
+                    ));
                 } else {
                     trace.note(&format!("error {msg}"));
                     fail = Some(msg.to_string());
