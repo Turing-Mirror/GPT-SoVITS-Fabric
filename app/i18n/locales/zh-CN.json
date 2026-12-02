@@ -247,15 +247,15 @@
   },
   "s": {
     "lanListenFailed": "无法监听 {address}:{port}：{error}",
-    "lanFirewallHint": "未确认 Windows 防火墙允许 TCP {port} 入站。请在防火墙中允许本程序通过专用网络。",
+    "lanFirewallHint": "未能确认 Windows 防火墙允许 TCP {port} 入站。请在防火墙中允许本程序访问专用网络。",
     "accountHttpsRequired": "账号地址必须使用 HTTPS。",
     "accountUrlInvalid": "账号地址无效。",
     "accountCredentialStoreUnavailable": "无法访问系统凭据存储。",
-    "accountSessionInvalid": "登录记录已失效。",
+    "accountSessionInvalid": "登录记录已失效，请重新登录。",
     "accountSessionReadFailed": "无法读取登录记录。",
     "accountSessionSaveFailed": "无法保存登录记录。",
     "accountUnavailable": "无法连接账号服务。",
-    "accountLoginPending": "请完成已打开的登录页面。",
+    "accountLoginPending": "请在已打开的页面中完成登录。",
     "accountBrowserFailed": "无法打开浏览器。",
     "accountLoginTimeout": "登录已超时，请重试。",
     "accountIssuerMismatch": "登录来源不匹配。",
@@ -939,7 +939,10 @@
     "roleImportPickReference": "选择参考音频或 .list 标注",
     "roleImportReference": "参考音频或 .list 标注",
     "annot.orbLabel": "查看标注生成进度",
-    "storageEmptyHint": "点击「统计」查看存储占用。"
+    "storageEmptyHint": "点击「统计」查看存储占用。",
+    "accountSignInRequired": "请先登录图灵镜账号。",
+    "accountLinkInvalid": "请输入公开的 HTTPS 链接。",
+    "accountRetryLater": "请稍后再试。"
   },
   "extras": {
     "engineTitle": "引擎资源",

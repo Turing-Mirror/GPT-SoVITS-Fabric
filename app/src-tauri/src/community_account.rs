@@ -365,14 +365,14 @@ pub(crate) async fn access_token() -> ApiResult<String> {
     if status["offline"] == true {
         return Err(ApiError::new(
             "unavailable",
-            "Could not connect to TRM Account.",
+            crate::i18n::t("s.accountUnavailable"),
         ));
     }
     cached
         .as_ref()
         .filter(|session| session.expires > std::time::Instant::now())
         .map(|session| session.access.clone())
-        .ok_or_else(|| ApiError::new("auth_required", "Sign in to TRM Account."))
+        .ok_or_else(|| ApiError::new("auth_required", crate::i18n::t("s.accountSignInRequired")))
 }
 
 async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiResult {
@@ -465,16 +465,16 @@ pub async fn community_account_author_profile(update: Option<AuthorProfileUpdate
             .body(serde_json::to_string(&link).map_err(ApiError::invalid)?),
         None => http.get(endpoint),
     };
-    let unavailable = || ApiError::new("unavailable", "Could not connect to TRM Account.");
+    let unavailable = || ApiError::new("unavailable", crate::i18n::t("s.accountUnavailable"));
     let response = request.bearer_auth(token).send().await.map_err(|_| unavailable())?;
     match response.status().as_u16() {
         200 => {
             let body = response.text().await.map_err(|_| unavailable())?;
             serde_json::from_str(&body).map_err(|_| unavailable())
         }
-        400 => Err(ApiError::new("invalid_author_link", "Enter a public HTTPS link.")),
-        401 => Err(ApiError::new("unauthorized", "Sign in to TRM Account.")),
-        429 => Err(ApiError::new("rate_limited", "Please try again later.")),
+        400 => Err(ApiError::new("invalid_author_link", crate::i18n::t("s.accountLinkInvalid"))),
+        401 => Err(ApiError::new("unauthorized", crate::i18n::t("s.accountSignInRequired"))),
+        429 => Err(ApiError::new("rate_limited", crate::i18n::t("s.accountRetryLater"))),
         _ => Err(unavailable()),
     }
     }.await;
