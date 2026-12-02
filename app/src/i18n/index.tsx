@@ -9,7 +9,7 @@
  * 用法不变：
  *   const { t, tMsg, locale, setLocale } = useI18n();
  */
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { invoke } from "../lib/invoke";
 import {
   I18nProvider as TrmI18nProvider,
@@ -56,9 +56,24 @@ const tauriStore: LocaleStore = {
 /** 浏览器预览没有壳，invoke 必失败；交给 TRM 默认的 localStorage。 */
 const inHost = isDesktop();
 
+/**
+ * 后台（托盘、运行环境说明、引擎消息）跟着界面当前语言走。
+ * 没选过语言时界面按系统语言显示，不会经过 save，所以要在这里单独同步。
+ */
+function ShellLocaleSync() {
+  const { locale, ready } = useTrmI18n();
+  useEffect(() => {
+    if (ready) void invoke("i18n_set_locale", { locale }).catch(() => {});
+  }, [locale, ready]);
+  return null;
+}
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   return inHost ? (
-    <TrmI18nProvider store={tauriStore}>{children}</TrmI18nProvider>
+    <TrmI18nProvider store={tauriStore}>
+      <ShellLocaleSync />
+      {children}
+    </TrmI18nProvider>
   ) : (
     <TrmI18nProvider>{children}</TrmI18nProvider>
   );

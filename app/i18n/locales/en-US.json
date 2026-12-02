@@ -346,6 +346,7 @@
     "4aa2306395": "Generate",
     "4bbcf94739": "Download complete",
     "4c65a5e25e": "NVIDIA (CUDA)",
+    "runtimeVariantCpu": "CPU",
     "4d0b4688c7": "Cancel",
     "4df93f64ef": "Main thread recovered",
     "4f592d4fc2": "Failed to start the synthesis engine: {e}.",

@@ -2,6 +2,7 @@ import { DockableModal, TransferProgress } from "trm-ui";
 import { invoke } from "../lib/invoke";
 import { diagnosticContent, errorWithTitle, isCancelled, readDiagnostic } from "../lib/diagnostics";
 import { listen } from "../lib/events";
+import { runtimeVariantLabel } from "../lib/runtimeVariant";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelProvision,
@@ -117,10 +118,10 @@ export function ProvisionGate({
   }, [open, coreOnly]);
 
   const rows: NonNullable<ProvisionStatus["variants"]> = initial?.variants?.length ? initial.variants : [
-    { id: "nvidia", label: t("s.4c65a5e25e") },
-    { id: "cpu", label: "CPU" },
+    { id: "nvidia", label: "" },
+    { id: "cpu", label: "" },
   ];
-  const variants = rows.map(row => ({ ...row, label: row.id === "nvidia" ? t("s.4c65a5e25e") : row.label }));
+  const variants = rows.map(row => ({ ...row, label: runtimeVariantLabel(row.id) }));
   const selected = variants.find(row => row.id === variant);
   const action = selected?.installed ? "s.runtimeUseInstalled" : "s.92f35590d5";
 

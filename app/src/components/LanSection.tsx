@@ -91,7 +91,7 @@ export function LanSection() {
     });
 
   const enabled = !!status?.enabled;
-  const addressOptions = (status?.addresses ?? []).map((a) => ({ id: a.address, label: `${a.address}（${a.name}）` }));
+  const addressOptions = (status?.addresses ?? []).map((a) => ({ id: a.address, label: t("s.labelWithDetail", { v0: a.address, v1: a.name }) }));
   const holder = control?.holder && !control.holder.local ? control.holder : null;
 
   return (

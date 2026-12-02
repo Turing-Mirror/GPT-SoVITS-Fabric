@@ -346,6 +346,7 @@
     "4aa2306395": "Generar",
     "4bbcf94739": "Descarga completada",
     "4c65a5e25e": "NVIDIA (CUDA)",
+    "runtimeVariantCpu": "CPU",
     "4d0b4688c7": "Cancelar",
     "4df93f64ef": "El hilo principal se ha recuperado",
     "4f592d4fc2": "Error al iniciar el motor de síntesis: {e}.",

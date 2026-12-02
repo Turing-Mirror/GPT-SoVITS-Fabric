@@ -20,6 +20,7 @@ import { FindingList, type Finding } from "../components/FindingList";
 import { scrollPaneToId } from "../lib/scrollPane";
 import { Leave } from "../components/Presence";
 import { listText } from "../lib/text";
+import { runtimeRecommendReason, runtimeVariantLabel } from "../lib/runtimeVariant";
 
 /** 「申请专业优化」的开关。服务还没开放，先藏起来；后端命令仍然在。 */
 const SHOW_CONSULT = false;
@@ -289,7 +290,7 @@ export function MorePage({
     : t("s.90b74980e4");
   const runtimeLine = provision?.runtime_ready
     ? provision.installed_variant
-      ? t("s.7dd9064298", { v0: provision.installed_variant })
+      ? t("s.7dd9064298", { v0: runtimeVariantLabel(provision.installed_variant) })
       : t("s.f2afde8960")
     : t("s.5abed96e7d");
 
@@ -319,7 +320,7 @@ export function MorePage({
             title={t("s.cef8154370")}
             titleTip={tip(t("s.cef8154370"))}
             desc={
-              provision?.recommend_reason ||
+              (provision ? runtimeRecommendReason(provision.recommended_variant, provision.gpus) : undefined) ||
               (status?.product_root ? String(status.product_root) : undefined)
             }
             right={
@@ -379,7 +380,7 @@ export function MorePage({
             right={
               <span className="flex items-center gap-2">
                 <span className="text-[13px] text-[var(--ink-muted)]">
-                  {provision?.installed_variant || provision?.recommended_variant || t("s.notDetected")}
+                  {runtimeVariantLabel(provision?.installed_variant || provision?.recommended_variant) || t("s.notDetected")}
                 </span>
                 {onOpenProvision ? (
                   <span id="more-runtime"><Btn onClick={onOpenProvision}>

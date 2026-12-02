@@ -127,7 +127,7 @@ export function StorageSection() {
     if (!selected.length || busy) return;
     setBusy(true);
     setFailure("");
-    const names = selected.map(row => row.exp + "（" + listText(row.kinds.map(kind => t(KINDS.find(item => item.id === kind)!.labelKey))) + "）");
+    const names = selected.map(row => t("s.labelWithDetail", { v0: row.exp, v1: listText(row.kinds.map(kind => t(KINDS.find(item => item.id === kind)!.labelKey))) }));
     try {
       if (!(await askConfirm(t("s.cleanConfirm", { list: listText(names) })))) return;
       let freed = 0;

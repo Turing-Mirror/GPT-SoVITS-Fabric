@@ -346,6 +346,7 @@
     "4aa2306395": "Générer",
     "4bbcf94739": "Téléchargement terminé",
     "4c65a5e25e": "NVIDIA (CUDA)",
+    "runtimeVariantCpu": "CPU",
     "4d0b4688c7": "Annuler",
     "4df93f64ef": "Thread principal rétabli",
     "4f592d4fc2": "Échec du démarrage du moteur de synthèse : {e}.",
