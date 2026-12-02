@@ -1581,9 +1581,9 @@
     "license": "라이선스"
   },
   "publication": {
-    "overview": "总览",
-    "todo": "待办",
-    "todoEmpty": "没有需要处理的发布。",
+    "overview": "개요",
+    "todo": "할 일",
+    "todoEmpty": "처리가 필요한 게시물이 없습니다.",
     "editListing": "게시 정보 편집",
     "proposeCategory": "카테고리 “{v0}” 제안",
     "searchCategory": "분류 이름을 입력하세요.",

@@ -1581,9 +1581,9 @@
     "license": "License"
   },
   "publication": {
-    "overview": "总览",
-    "todo": "待办",
-    "todoEmpty": "没有需要处理的发布。",
+    "overview": "Overview",
+    "todo": "To do",
+    "todoEmpty": "No submissions need your attention.",
     "editListing": "Edit listing",
     "proposeCategory": "Suggest category “{v0}”",
     "searchCategory": "Enter a category name.",
