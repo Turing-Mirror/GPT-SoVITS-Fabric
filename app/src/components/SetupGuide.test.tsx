@@ -52,7 +52,7 @@ async function openGuide() {
   return minimize;
 }
 
-it("keeps the first feedback notice open for five seconds before confirmation", async () => {
+it("lets the first feedback notice be confirmed right away", async () => {
   const minimize = await openGuide();
   const notice = document.querySelector('[role="dialog"]');
   expect(notice?.textContent).toContain(t("guide.notice.title"));
@@ -60,20 +60,12 @@ it("keeps the first feedback notice open for five seconds before confirmation", 
 
   const buttons = Array.from(notice?.querySelectorAll("button") ?? []);
   const confirm = buttons[buttons.length - 1];
-  expect(confirm?.disabled).toBe(true);
+  expect(confirm?.disabled).toBe(false);
   act(() => {
     notice?.parentElement?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     notice?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
   expect(minimize).not.toHaveBeenCalled();
-
-  for (let second = 0; second < 4; second++) {
-    act(() => { vi.advanceTimersByTime(1000); });
-  }
-  act(() => { vi.advanceTimersByTime(999); });
-  expect(confirm?.disabled).toBe(true);
-  act(() => { vi.advanceTimersByTime(1); });
-  expect(confirm?.disabled).toBe(false);
 
   await act(async () => confirm?.click());
   expect(invoke).toHaveBeenCalledWith("config_set", { patch: { feedback_notice_done: true } });
