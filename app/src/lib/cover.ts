@@ -62,3 +62,33 @@ export function resolveCover(url: string | undefined, map: Record<string, string
   const p = map[url];
   return p ? coverSrc(p) : coverSrc(url);
 }
+
+/** 角色卡片画封面要用到的三样：包内文件名（或远程地址）、它是否存在、包目录。 */
+export type RoleCover = { cover?: string; cover_exists?: boolean; dir?: string };
+
+/**
+ * 角色卡片的封面地址 —— 本地文件走 asset 协议，远程地址走封面缓存。
+ *
+ * 只认 `cover_exists` 是不够的：社区/第三方角色包的封面只存在清单里（上传时
+ * 走的是 `coverUploadId`，包里没有 `cover.jpg`），`store::install_voice_pack_zip`
+ * 把清单的 `cover_url` 原样写进 `config.json` 的 `cover`。于是这类角色的
+ * `cover_exists` 恒为 false（`synth::list_characters` 判的是包内文件），
+ * 卡片就永远只剩 `artOf()` 画出来的底色。
+ */
+export function roleCoverSrc(
+  role: RoleCover | null | undefined,
+  opts: { cache?: Record<string, string>; bust?: number | string } = {},
+): string {
+  const cover = (role?.cover ?? "").trim();
+  if (!cover) return "";
+  if (/^https?:\/\//i.test(cover)) return resolveCover(cover, opts.cache ?? {});
+  if (!role?.cover_exists || !role?.dir) return "";
+  const src = coverSrc(`${role.dir.replace(/[\\/]+$/, "")}/${cover}`);
+  return src && opts.bust !== undefined ? `${src}?v=${opts.bust}` : src;
+}
+
+/** 列表里需要本地化缓存的远程封面（交给 `useCoverCache`）。 */
+export function remoteCovers(roles: (RoleCover | null | undefined)[]): string[] {
+  const urls = roles.map((role) => (role?.cover ?? "").trim()).filter((cover) => /^https?:\/\//i.test(cover));
+  return [...new Set(urls)];
+}
