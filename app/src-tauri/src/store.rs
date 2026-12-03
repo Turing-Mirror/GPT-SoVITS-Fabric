@@ -503,9 +503,23 @@ pub fn resolve_covers(root: &Path, urls: &[String]) -> Map<String, Value> {
 }
 
 fn resolve_cover_url(root: &Path, url: &str) -> Result<String, String> {
-    if !url.starts_with("http://") && !url.starts_with("https://") {
+    let mut client = None;
+    resolve_cover_with(root, url, |candidate| {
+        if client.is_none() { client = Some(cover_client()?); }
+        fetch_cover_bytes(client.as_ref().expect("initialized cover client"), candidate)
+    })
+}
+
+fn resolve_cover_with(
+    root: &Path,
+    url: &str,
+    mut fetch: impl FnMut(&str) -> Result<Vec<u8>, String>,
+) -> Result<String, String> {
+    let scheme = url.split(':').next().unwrap_or_default();
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return Ok(url.to_string()); // 非 http（如 asset://）原样返回
     }
+    crate::config::remote_cover_url(url).ok_or("Remote cover URL is not allowed")?;
     // 本机有图就先用：远程 404 / 国内访问 CNB 挂掉时，优香这类条目不再空白。
     if let Some(local) = local_banner_for_hint(root, url) {
         return Ok(local);
@@ -514,19 +528,17 @@ fn resolve_cover_url(root: &Path, url: &str) -> Result<String, String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = hex::encode(sha2::Sha256::digest(url.as_bytes()));
     let dest = dir.join(format!("{}.jpg", &key[..24]));
-    if dest.is_file() && dest.metadata().map(|m| m.len()).unwrap_or(0) > 100 {
+    if cached_cover_is_image(&dest) {
         return Ok(dest.to_string_lossy().into_owned());
     }
-    let client = reqwest::blocking::Client::builder()
-        // 封面只有几十 KB，但国内连到社区服务要先等几秒握手；连接最多 10 秒，整体 30 秒，
-        // 挂了仍交给前端重试。
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| e.to_string())?;
     let mut last_err = String::new();
     for cand in cover_download_candidates(url) {
-        match fetch_cover_bytes(&client, &cand) {
+        crate::config::remote_cover_url(&cand).ok_or("Remote cover URL is not allowed")?;
+        match fetch(&cand).and_then(|bytes| {
+            if bytes.len() as u64 > crate::config::cover_max_bytes() || !cover_image_magic(&bytes) {
+                Err("Invalid cover image".into())
+            } else { Ok(bytes) }
+        }) {
             Ok(bytes) => {
                 let tmp = dir.join(format!("{}.tmp", &key[..24]));
                 fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
@@ -543,16 +555,47 @@ fn fetch_cover_bytes(
     client: &reqwest::blocking::Client,
     url: &str,
 ) -> Result<Vec<u8>, String> {
+    crate::config::remote_cover_url(url).ok_or("Remote cover URL is not allowed")?;
     let resp = client.get(url).send().map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("HTTP {}", resp.status()));
     }
-    let bytes = resp.bytes().map_err(|e| e.to_string())?;
-    // 封面是几十 KB 的 jpg；小于 100B 不像图，大于 8MB 不像封面。
-    if bytes.len() < 100 || bytes.len() > 8 * 1024 * 1024 {
-        return Err(format!("unexpected size {}", bytes.len()));
-    }
-    Ok(bytes.to_vec())
+    read_cover_bytes(resp, crate::config::cover_max_bytes())
+}
+
+fn cover_client() -> Result<reqwest::blocking::Client, String> {
+    let redirects = reqwest::redirect::Policy::limited(crate::config::cover_max_redirects());
+    reqwest::blocking::Client::builder()
+        .connect_timeout(crate::config::cover_connect_timeout())
+        .timeout(crate::config::cover_request_timeout())
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            if crate::config::remote_cover_url(attempt.url().as_str()).is_none() {
+                attempt.error("Remote cover redirect is not allowed")
+            } else { redirects.redirect(attempt) }
+        }))
+        .build().map_err(|e| e.to_string())
+}
+
+fn read_cover_bytes(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    reader.take(limit.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit { return Err("Cover exceeds configured byte limit".into()); }
+    Ok(bytes)
+}
+
+fn cover_image_magic(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\xff\xd8\xff") || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")
+        || bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+}
+
+fn cached_cover_is_image(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(file) = fs::File::open(path) else { return false; };
+    if !file.metadata().is_ok_and(|m| m.len() <= crate::config::cover_max_bytes()) { return false; }
+    let mut header = Vec::new();
+    file.take(12).read_to_end(&mut header).is_ok() && cover_image_magic(&header)
 }
 
 /// 发布附件 404 时再试 git-raw（ch-banner 进仓、covers 标签可能漏传）。
@@ -1446,5 +1489,103 @@ mod tests {
         let c = cover_download_candidates(url);
         assert_eq!(c[0], url);
         assert!(c.iter().any(|u| u.ends_with("/ch-banner/tp-yuuka.jpg")), "{c:?}");
+    }
+
+    #[test]
+    fn remote_covers_only_load_shared_catalog_https_hosts() {
+        let policy: Value = serde_json::from_str(include_str!("../../config/cover-policy.json")).unwrap();
+        let root = crate::testutil::scratch("allowed-role-covers");
+        fs::create_dir_all(&root).unwrap();
+        for host in policy["allowedHosts"].as_array().unwrap() {
+            let url = format!("https://{}/image.gif", host.as_str().unwrap());
+            let mut calls = 0;
+            let path = resolve_cover_with(&root, &url, |_| { calls += 1; Ok(b"GIF89a fixture".to_vec()) }).unwrap();
+            assert_eq!(calls, 1);
+            assert_eq!(fs::read(&path).unwrap(), b"GIF89a fixture");
+            assert_eq!(resolve_cover_with(&root, &url, |_| panic!("must use cached image")).unwrap(), path);
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn remote_cover_guards_reject_before_fetch_or_cache_lookup() {
+        let root = crate::testutil::scratch("rejected-role-covers");
+        fs::create_dir_all(&root).unwrap();
+        for url in [
+            "https://tracker.example/x", "https://api.turingmirror.com.evil.test/x",
+            "http://api.turingmirror.com/x", "https://localhost/x", "https://localhost.localdomain/x",
+            "https://127.0.0.1/x", "https://127.2.3.4/x", "https://2130706433/x", "https://0x7f000001/x",
+            "https://10.0.0.1/x", "https://172.16.0.1/x", "https://192.168.0.1/x", "https://169.254.1.1/x",
+            "https://100.64.0.1/x", "https://[::1]/x", "https://[fc00::1]/x", "https://[fe80::1]/x", "https://8.8.8.8/x",
+            "https://user:pass@api.turingmirror.com/x", "https://@api.turingmirror.com/x",
+            "https://api.turingmirror.com@127.0.0.1/x", "https://api.turingmirror.com\\@tracker.example/x",
+            "https://api.turingmirror.com\n.evil.test/x",
+        ] {
+            assert!(crate::config::remote_cover_url(url).is_none(), "{url}");
+            assert!(resolve_cover_with(&root, url, |_| panic!("rejected URL reached fetch")).is_err(), "{url}");
+        }
+        assert!(crate::config::remote_cover_url("ftp://cnb.cool/x").is_none());
+        assert!(crate::config::remote_cover_url("not a URL").is_none());
+        assert!(!paths::user_data(&root).join("cover_cache").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn oversized_cover_stream_stops_after_the_configured_limit_plus_one() {
+        use std::{cell::Cell, io::Read};
+        struct Stream<'a>(&'a Cell<usize>);
+        impl Read for Stream<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                buffer.fill(b'x');
+                self.0.set(self.0.get() + buffer.len());
+                Ok(buffer.len())
+            }
+        }
+        let consumed = Cell::new(0);
+        let limit = 64;
+        assert!(read_cover_bytes(Stream(&consumed), limit).is_err());
+        assert_eq!(consumed.get() as u64, limit + 1);
+        assert_eq!(read_cover_bytes(std::io::Cursor::new(b"GIF89a"), 6).unwrap(), b"GIF89a");
+    }
+
+    #[test]
+    fn cover_redirects_cannot_escape_to_untrusted_hosts_http_or_credentials() {
+        use std::{io::{Read, Write}, net::TcpListener};
+        for target in ["http://127.0.0.1:9/private", "https://tracker.example/cover.png", "https://user:pass@api.turingmirror.com/cover"] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0; 4096];
+                stream.read(&mut request).unwrap();
+                write!(stream, "HTTP/1.1 302 Found\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            });
+            // Exercise the client's redirect policy via a local fixture; production
+            // fetch_cover_bytes separately rejects an HTTP initial URL before send.
+            let error = cover_client().unwrap().get(format!("http://{address}/start")).send().unwrap_err();
+            assert!(error.is_redirect(), "{error}");
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn cover_cache_rejects_non_images_and_replaces_old_invalid_entries() {
+        let root = crate::testutil::scratch("cover-magic");
+        fs::create_dir_all(&root).unwrap();
+        let url = "https://api.turingmirror.com/v1/community/assets/test/cover";
+        for body in [b"<html>not an image</html>".as_slice(), b"{\"image\":false}", b"<svg></svg>", b"RIFF1234WAVE"] {
+            assert!(resolve_cover_with(&root, url, |_| Ok(body.to_vec())).is_err());
+            assert_eq!(fs::read_dir(paths::user_data(&root).join("cover_cache")).unwrap().count(), 0);
+        }
+        let key = hex::encode(sha2::Sha256::digest(url.as_bytes()));
+        let dest = paths::user_data(&root).join("cover_cache").join(format!("{}.jpg", &key[..24]));
+        fs::write(&dest, vec![b'x'; 120]).unwrap();
+        let path = resolve_cover_with(&root, url, |_| Ok(b"\x89PNG\r\n\x1a\nfixture".to_vec())).unwrap();
+        assert_eq!(Path::new(&path), dest);
+        assert!(cached_cover_is_image(&dest));
+        for signature in [b"\xff\xd8\xff".as_slice(), b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"RIFF1234WEBP"] {
+            assert!(cover_image_magic(signature));
+        }
+        let _ = fs::remove_dir_all(root);
     }
 }

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExportCharacterPackages } from "../components/ExportCharacterPackages";
 import { PagePad, PageHead, Block, Btn } from "../components/ui";
 import { Field, Select } from "../components/controls";
-import { fileSrc } from "../lib/host";
+import { remoteCovers, roleCoverSrc, useCoverCache } from "../lib/cover";
 import { invoke } from "../lib/invoke";
 import { CropCoverDialog } from "../components/CropCoverDialog";
 import { AdBanner } from "../components/AdBanner";
@@ -113,6 +113,9 @@ export function ModelsPage({
     const list = q ? roles.filter((r) => `${r.name} ${r.author ?? ""} ${r.id}`.toLowerCase().includes(q)) : roles;
     return [...list].sort((a, b) => (sort === "refs" ? refCount(b) - refCount(a) : (a.name || a.id).localeCompare(b.name || b.id)));
   }, [roles, query, sort]);
+  // 社区角色的封面是清单里的远程地址（包内没有文件），先本地化到 cover_cache，
+  // 未缓存成功时保留生成图，由已有重试补上封面。
+  const coverCache = useCoverCache(useMemo(() => remoteCovers(roles), [roles]));
   const grid = useModelGrid();
   const paged = usePaged(shown, grid.pageSize, `${query}|${sort}`);
   const pageDir = useDir(paged.page);
@@ -249,7 +252,7 @@ export function ModelsPage({
                 <FlowList layout="grid" items={paged.slice} keyOf={(r) => r.id}
                   className={MODEL_GRID_CLASS}
                   render={(r) => {
-                    const cover = r.cover_exists && r.cover && isTauri() ? `${fileSrc(`${r.dir}/${r.cover}`)}?v=${coverVer}` : "";
+                    const cover = isTauri() ? roleCoverSrc(r, { cache: coverCache, bust: coverVer }) : "";
                     return (
                       <ModelCard id={r.id} name={r.name || r.id} cover={cover}>
                         <div className="text-[11.5px] text-[var(--meta)] mt-1 truncate">

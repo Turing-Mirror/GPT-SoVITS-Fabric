@@ -23,6 +23,56 @@ fn lock_files() -> std::sync::MutexGuard<'static, ()> {
     FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CoverPolicy {
+    allowed_hosts: Vec<String>,
+    max_bytes: u64,
+    connect_timeout_seconds: u64,
+    request_timeout_seconds: u64,
+    max_redirects: u64,
+}
+
+fn cover_policy() -> &'static CoverPolicy {
+    static POLICY: std::sync::OnceLock<CoverPolicy> = std::sync::OnceLock::new();
+    POLICY.get_or_init(|| serde_json::from_str(include_str!("../../config/cover-policy.json"))
+        .expect("valid shared cover policy"))
+}
+
+/// Shared with roleCoverSrc/remoteCovers; literal IPs never qualify as catalog hosts.
+pub(crate) fn remote_cover_url(value: &str) -> Option<url::Url> {
+    let value = value.trim();
+    if value.chars().any(|c| c.is_ascii_control() || c == '\\') { return None; }
+    let url = url::Url::parse(value).ok()?;
+    let authority = value.split_once("://")?.1.split(['/', '?', '#']).next()?;
+    if url.scheme() != "https" || authority.contains('@') || !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let url::Host::Domain(host) = url.host()? else { return None; };
+    cover_policy().allowed_hosts.iter().any(|allowed| host == allowed).then_some(url)
+}
+
+fn cover_limit(variable: &str, default: u64) -> u64 {
+    std::env::var(variable).ok().and_then(|v| v.parse().ok())
+        .filter(|v: &u64| *v > 0 && *v < u64::MAX).unwrap_or(default)
+}
+
+pub(crate) fn cover_max_bytes() -> u64 {
+    cover_limit("GSV_COVER_MAX_BYTES", cover_policy().max_bytes)
+}
+
+pub(crate) fn cover_connect_timeout() -> std::time::Duration {
+    std::time::Duration::from_secs(cover_limit("GSV_COVER_CONNECT_TIMEOUT_SECONDS", cover_policy().connect_timeout_seconds))
+}
+
+pub(crate) fn cover_request_timeout() -> std::time::Duration {
+    std::time::Duration::from_secs(cover_limit("GSV_COVER_REQUEST_TIMEOUT_SECONDS", cover_policy().request_timeout_seconds))
+}
+
+pub(crate) fn cover_max_redirects() -> usize {
+    cover_limit("GSV_COVER_MAX_REDIRECTS", cover_policy().max_redirects).min(usize::MAX as u64) as usize
+}
+
 /// Product defaults.
 pub fn defaults() -> Map<String, Value> {
     let mut m = Map::new();

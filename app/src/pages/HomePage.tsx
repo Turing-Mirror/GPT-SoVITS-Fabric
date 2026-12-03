@@ -1,6 +1,6 @@
 import { peekCharacters, readCharacters } from "../lib/characters";
 import { useCallback, useEffect, useState } from "react";
-import { fileSrc } from "../lib/host";
+import { remoteCovers, roleCoverSrc, useCoverCache } from "../lib/cover";
 import { invoke } from "../lib/invoke";
 import { Btn } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -83,6 +83,8 @@ export function HomePage({ onNavigate, active = true }: Props) {
   const [roles, setRoles] = useState<Role[] | null>(() => isTauri() ? peekCharacters() ?? homeSnapshot.roles : DEMO_ROLES);
   const [recent, setRecent] = useState<Recent[] | null>(() => isTauri() ? homeSnapshot.recent : []);
   const banner = useBannerConfig();
+  // 社区角色的封面只在清单里（远程地址），先本地化再显示。
+  const coverCache = useCoverCache(remoteCovers(roles ?? []));
 
   useEffect(() => {
     if (!isTauri() || !active) return;
@@ -141,26 +143,32 @@ export function HomePage({ onNavigate, active = true }: Props) {
           </div>
           {roles === null ? null : roles.length === 0 ? <div className="home-empty">{t("home.rolesEmpty")}</div> : layout.isPhone ? (
             <div className="home-role-grid">
-              {roles.map((r) => (
+              {roles.map((r) => {
+                const cover = isTauri() ? roleCoverSrc(r, { cache: coverCache }) : "";
+                return (
                 <button key={r.id} type="button" onClick={() => pickRole(r)} className="home-role" title={r.name || r.id}>
-                  {r.cover_exists && r.cover && r.dir && isTauri() ? (
-                    <ThumbImage src={fileSrc(`${r.dir}/${r.cover}`)} alt="" draggable={false} />
+                  {cover ? (
+                    <ThumbImage src={cover} alt="" draggable={false} />
                   ) : <div className="home-role-art" style={{ background: artOf(r.id) }} />}
                   <span className="block truncate text-[13px] font-medium">{r.name || r.id}</span>
                   <span className="block truncate text-[11.5px] text-[var(--meta)] mt-0.5">{r.version || ""}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           ) : (
-            <FittedItems className="home-role-grid" items={roles.map((r) => (
+            <FittedItems className="home-role-grid" items={roles.map((r) => {
+              const cover = isTauri() ? roleCoverSrc(r, { cache: coverCache }) : "";
+              return (
               <button key={r.id} type="button" onClick={() => pickRole(r)} className="home-role" title={r.name || r.id}>
-                {r.cover_exists && r.cover && r.dir && isTauri() ? (
-                  <ThumbImage src={fileSrc(`${r.dir}/${r.cover}`)} alt="" draggable={false} />
+                {cover ? (
+                  <ThumbImage src={cover} alt="" draggable={false} />
                 ) : <div className="home-role-art" style={{ background: artOf(r.id) }} />}
                 <span className="block truncate text-[13px] font-medium">{r.name || r.id}</span>
                 <span className="block truncate text-[11.5px] text-[var(--meta)] mt-0.5">{r.version || ""}</span>
               </button>
-            ))} />
+              );
+            })} />
           )}
         </section>
         <section className="home-section home-recent">

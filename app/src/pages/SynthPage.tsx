@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { fileSrc } from "../lib/host";
 import { invoke } from "../lib/invoke";
 import { errorWithTitle } from "../lib/diagnostics";
+import { remoteCovers, roleCoverSrc, useCoverCache } from "../lib/cover";
 import { listen } from "../lib/events";
 import { PagePad, PageHead, Btn } from "../components/ui";
 import { Field, Select, Slider, Toggle } from "../components/controls";
@@ -326,6 +327,7 @@ export function SynthPage() {
     () => roles?.find((r) => r.id === selectedRoleId) ?? roles?.[0] ?? null,
     [roles, selectedRoleId],
   );
+  const coverCache = useCoverCache(remoteCovers([role]));
   const selection = useMemo(() => roleReferences(c.cfg, role?.id ?? ""), [c.cfg, role?.id]);
   const refKey = selection.primary;
   const auxKeys = selection.auxiliary;
@@ -675,6 +677,8 @@ export function SynthPage() {
   );
 
   const empty = roles != null && roles.length === 0;
+  // 社区角色的封面只在清单里（远程地址），cover_exists 对它恒为 false。
+  const roleCover = isTauri() && role ? roleCoverSrc(role, { cache: coverCache }) : "";
   const failed = items.map((it, i) => (it.state === "fail" ? i : -1)).filter((i) => i >= 0);
   const doneCount = items.filter((it) => it.state === "done").length;
 
@@ -806,8 +810,8 @@ export function SynthPage() {
             <div
               className="w-[72px] aspect-[5/3] shrink-0 rounded-[calc(var(--r)-4px)] bg-center bg-cover"
               style={
-                role.cover_exists && isTauri()
-                  ? { backgroundImage: `url("${fileSrc(`${role.dir}/${role.cover}`)}")` }
+                roleCover
+                  ? { backgroundImage: `url("${roleCover}")` }
                   : { background: artOf(role.id) }
               }
             />
