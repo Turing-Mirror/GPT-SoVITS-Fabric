@@ -246,6 +246,16 @@
     }
   },
   "s": {
+    "openaiBodyTooLarge": "请求体超过已配置的大小限制或无法读取。",
+    "openaiInputTooLong": "输入文本超过已配置的长度限制。",
+    "archiveLimitExceeded": "归档超过已配置的解压限制，请检查归档或调整本机限制。",
+    "archiveEntryInvalid": "归档包含不支持的条目或重复路径。",
+    "legacyAccessRequired": "此页面需要本次启动的访问凭据，请从应用中重新打开。",
+    "openaiHostRejected": "仅允许本机地址访问此接口。",
+    "openaiAuthRequired": "请提供设置中显示的 API 密钥。",
+    "openaiJsonRequired": "请求类型必须为 application/json。",
+    "openaiApiKey": "API 密钥",
+    "openaiCopyKey": "复制密钥",
     "checkpointUnsafe": "此模型无法安全加载。请使用仅包含权重和配置数据的模型文件。",
     "updateSignatureInvalid": "更新包或发布清单的签名无效，无法安装。",
     "updateDowngrade": "此更新版本不高于已安装版本，无法安装。",

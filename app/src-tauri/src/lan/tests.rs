@@ -2,6 +2,14 @@ use super::*;
 use futures_util::StreamExt;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
+#[test]
+fn local_api_keys_and_legacy_launchers_are_not_lan_capabilities() {
+    // Regression assertion only: these commands must stay OUT of the allowlist.
+    for command in ["openai_api_status", "openai_api_set", "legacy_open_panel", "legacy_open_webui"] {
+        assert_eq!(rpc::access(command).unwrap_err().code, "command_not_allowed");
+    }
+}
+
 async fn json_response(response: reqwest::Response) -> Value {
     serde_json::from_str(&response.text().await.unwrap()).unwrap()
 }

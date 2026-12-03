@@ -34,6 +34,7 @@ axum = { version = "0.8.9", features = ["ws"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 tower = { version = "0.5", features = ["util"] }
 hmac = "0.12"
+subtle = "2.6"
 getrandom = "0.4"
 if-addrs = "0.15"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }

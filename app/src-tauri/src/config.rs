@@ -9,6 +9,12 @@ use serde_json::{json, Map, Value};
 
 use crate::paths;
 
+/// Positive environment override for resource budgets; invalid values use the default.
+pub(crate) fn positive_limit(name: &str, default: u64) -> u64 {
+    std::env::var(name).ok().and_then(|v| v.parse().ok())
+        .filter(|v: &u64| *v > 0 && *v < u64::MAX).unwrap_or(default)
+}
+
 /// app_config 读改写必须排队。两路 setHot（比如选音色和开启变声）同时
 /// 读改写会互相覆盖，后写的把先写的键盖回旧值，启动就报「请选择pth文件」。
 static FILE_LOCK: Mutex<()> = Mutex::new(());

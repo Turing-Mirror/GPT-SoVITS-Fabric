@@ -15,6 +15,7 @@ type OpenAiStatus = {
   port: number;
   running: boolean;
   url: string;
+  api_key: string | null;
   error: "port_in_use" | "port_invalid" | "start_failed" | null;
 };
 
@@ -32,7 +33,7 @@ const validPort =(text: string) => {
 /** 「其他」页的 API 与 MCP：让 AI 助手和其他软件调用本机已安装的音色。 */
 export function ApiSection() {
   const [path, setPath] = useState<string | null>(null);
-  const [copied, setCopied] = useState<"mcp" | "url" | null>(null);
+  const [copied, setCopied] = useState<"mcp" | "url" | "key" | null>(null);
   const [openai, setOpenai] = useState<OpenAiStatus | null>(null);
   const [portText, setPortText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ export function ApiSection() {
       .catch(() => setOpenai(null));
   }, []);
 
-  const copy = async (kind: "mcp" | "url", text: string) => {
+  const copy = async (kind: "mcp" | "url" | "key", text: string) => {
     await navigator.clipboard.writeText(text);
     setCopied(kind);
   };
@@ -110,6 +111,13 @@ export function ApiSection() {
             </>
           }
         />
+        {openai?.enabled && openai.api_key && (
+          <ListItem
+            title={t("s.openaiApiKey")}
+            desc={copied === "key" ? t("s.sumCopied") : openai.api_key}
+            right={<Btn onClick={() => void copy("key", openai.api_key!)}>{t("s.openaiCopyKey")}</Btn>}
+          />
+        )}
         <ListItem
           title={t("api.openaiPort")}
           right={

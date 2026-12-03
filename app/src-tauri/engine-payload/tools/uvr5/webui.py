@@ -217,10 +217,5 @@ with gr.Blocks(title="UVR5 WebUI", analytics_enabled=False, head=COPY_HEAD) as a
                     [vc_output4],
                     api_name="uvr_convert",
                 )
-app.queue().launch(  # concurrency_count=511, max_size=1022
-    server_name="0.0.0.0",
-    inbrowser=True,
-    share=is_share,
-    server_port=webui_port_uvr5,
-    # quiet=True,
-)
+from tools.local_web_security import launch_local
+launch_local(app.queue(), server_name="127.0.0.1", server_port=webui_port_uvr5, inbrowser=True)

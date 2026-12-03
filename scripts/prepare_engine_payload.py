@@ -47,6 +47,7 @@ import sys
 from pathlib import Path
 
 from checkpoint_security import apply as secure_checkpoints, check as check_checkpoints
+from legacy_web_security import apply as secure_legacy_web, check as check_legacy_web
 
 REPO = Path(__file__).resolve().parent.parent
 PAYLOAD = REPO / "app" / "src-tauri" / "engine-payload"
@@ -173,6 +174,7 @@ OURS_IN_TOOLS = {
     "synth_worker.py",
     "weight_inspect.py",
     "checkpoint_safety.py",
+    "local_web_security.py",
     "portable_runtime.py",
     "train_worker.py",
     "separate_worker.py",
@@ -394,7 +396,7 @@ def main() -> int:
         return 0
 
     if args.check:
-        problems = check_resources() + check_checkpoints(PAYLOAD)
+        problems = check_resources() + check_checkpoints(PAYLOAD) + check_legacy_web(PAYLOAD)
         for p in problems:
             print(f"[payload] {p}", file=sys.stderr)
         if problems:
@@ -419,6 +421,7 @@ def main() -> int:
     vendor(up)
     patch_training_exports()
     secure_checkpoints(PAYLOAD)
+    secure_legacy_web(PAYLOAD)
     n = scrub()
     if n:
         print(f"[payload] 清掉 {n} 个缓存/字节码条目")

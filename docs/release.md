@@ -2,6 +2,10 @@
 
 整体流程和两款 Fabric 共用的地址见官网仓库 `docs/fabric-release-v1.md`。本文写 GPT-SoVITS Fabric 的具体操作。
 
+使用 `scripts/publish_asset.py` 上传 CNB 附件前，维护者在当前终端设置 `CNB_TOKEN` 环境变量，或由 CI 的秘密变量注入。脚本只从环境读取令牌，不从本机文件或 Git 配置提取。不要将令牌值写入仓库或命令记录。
+
+安全修复 v1b 同时修改了原生程序和 Python 负载，首次交付须使用完整安装包。构建前运行 `python scripts/prepare_engine_payload.py --check`；重新获取上游负载时，准备脚本会重新应用受限模型加载和本机 Gradio 认证入口。发布后，已使用 OpenAI 接口的客户端需要从应用设置复制新密钥。
+
 ## 安全更新格式 v1
 
 安装包和界面补丁现在均需发布者签名。使用现有 Tauri 更新公钥和 release 环境的 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；不创建第二套正式密钥。

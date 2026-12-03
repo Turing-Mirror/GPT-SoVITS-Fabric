@@ -416,10 +416,5 @@ if __name__ == "__main__":
             outputs=[*g_text_list, *g_audio_list, *g_checkbox_list],
         )
 
-    demo.launch(
-        server_name="0.0.0.0",
-        inbrowser=True,
-        # quiet=True,
-        share=eval(args.is_share),
-        server_port=int(args.webui_port_subfix),
-    )
+    from tools.local_web_security import launch_local
+    launch_local(demo, server_name="127.0.0.1", server_port=int(args.webui_port_subfix), inbrowser=True)

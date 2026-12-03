@@ -344,9 +344,14 @@ pub fn snapshot_dataset(
 /// Streaming archive rewrite confines paths and normalizes foreign .list references
 /// before the shared role installer examines any model or reference recording.
 pub fn safe_pack(lan: &super::Lan, session: &super::Session, path: &FsPath) -> Result<PathBuf> {
-    use std::io::{Read, Write};
+    rewrite_pack(path, &lan.resources.upload_dir(&session.holder.device_id), crate::extract::ArchiveLimits::default())
+}
+
+fn rewrite_pack(path: &FsPath, parent: &FsPath, limits: crate::extract::ArchiveLimits) -> Result<PathBuf> {
+    use std::io::Write;
     let file = std::fs::File::open(path).map_err(Error::io)?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| Error::code("invalid_pack"))?;
+    if archive.len() > limits.entries { return Err(Error::code("upload_too_large")); }
     let mut names = Vec::new();
     let mut total = 0u64;
     for i in 0..archive.len() {
@@ -358,28 +363,27 @@ pub fn safe_pack(lan: &super::Lan, session: &super::Session, path: &FsPath) -> R
             return Err(Error::code("invalid_path"));
         }
         total = total.saturating_add(entry.size());
-        if total > PACK_LIMIT {
+        if entry.size() > limits.entry_bytes || total > limits.total_bytes {
             return Err(Error::code("upload_too_large"));
         }
         names.push(entry.name().to_owned());
     }
-    let dest = lan
-        .resources
-        .upload_dir(&session.holder.device_id)
-        .join(super::random_id()?);
-    std::fs::create_dir_all(&dest).map_err(Error::io)?;
-    let dest = dest.join(
+    let stage = crate::extract::StagingDir::new(parent).map_err(|_| Error::code("storage_failed"))?;
+    let dest = stage.0.join(
         path.file_name()
             .ok_or_else(|| Error::code("invalid_path"))?,
     );
     let mut writer = zip::ZipWriter::new(std::fs::File::create(&dest).map_err(Error::io)?);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
+    let mut budget = crate::extract::ArchiveBudget::new(limits);
+    let metadata_limit = crate::extract::metadata_limit();
     for i in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(i)
             .map_err(|_| Error::code("invalid_pack"))?;
         let name = entry.name().to_owned();
+        budget.entry(entry.size()).map_err(|_| Error::code("upload_too_large"))?;
         if entry.is_dir() {
             writer
                 .add_directory(name, options)
@@ -390,11 +394,8 @@ pub fn safe_pack(lan: &super::Lan, session: &super::Session, path: &FsPath) -> R
             .start_file(&name, options)
             .map_err(|_| Error::code("invalid_pack"))?;
         if name.ends_with(".list") || name.ends_with("config.json") {
-            if entry.size() > 4 * 1024 * 1024 {
-                return Err(Error::code("invalid_pack"));
-            }
-            let mut data = String::new();
-            entry.read_to_string(&mut data).map_err(Error::io)?;
+            let bytes = budget.bytes(entry, metadata_limit).map_err(|_| Error::code("invalid_pack"))?;
+            let mut data = String::from_utf8(bytes).map_err(|_| Error::code("invalid_pack"))?;
             if name.ends_with("config.json") {
                 let mut cfg: serde_json::Value =
                     serde_json::from_str(&data).map_err(|_| Error::code("invalid_pack"))?;
@@ -434,16 +435,20 @@ pub fn safe_pack(lan: &super::Lan, session: &super::Session, path: &FsPath) -> R
                         .map_err(|_| Error::code("invalid_dataset"))?
                         .to_string_lossy()
                         .replace('\\', "/");
+                    if (body.len() as u64).saturating_add(selected.len() as u64).saturating_add(rest.len() as u64).saturating_add(2) > metadata_limit {
+                        return Err(Error::code("invalid_pack"));
+                    }
                     body.push_str(&format!("{selected}|{rest}\n"));
                 }
                 data = body;
             }
             writer.write_all(data.as_bytes()).map_err(Error::io)?;
         } else {
-            std::io::copy(&mut entry, &mut writer).map_err(Error::io)?;
+            budget.copy(entry, &mut writer, limits.entry_bytes).map_err(|_| Error::code("upload_too_large"))?;
         }
     }
     writer.finish().map_err(|_| Error::code("invalid_pack"))?;
+    stage.keep();
     Ok(dest)
 }
 fn reject_config_paths(value: &mut serde_json::Value) -> Result<()> {
@@ -532,6 +537,37 @@ pub fn import_dataset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repack_streams_with_budgets_and_removes_partial_output() {
+        use std::io::{Read, Write};
+        let root = crate::testutil::scratch("lan-repack-budget");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("voice.zip");
+        let output = root.join("uploads");
+        let make = |entries: &[(&str, &[u8])]| {
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            for (name, bytes) in entries { writer.start_file(*name, opts).unwrap(); writer.write_all(bytes).unwrap(); }
+            writer.finish().unwrap();
+        };
+        let limits = crate::extract::ArchiveLimits { total_bytes: 128, entry_bytes: 100, entries: 3 };
+        make(&[("models/gpt.ckpt", b"weight"), ("config.json", b"invalid-json")]);
+        assert!(rewrite_pack(&path, &output, limits).is_err());
+        assert_eq!(std::fs::read_dir(&output).unwrap().count(), 0);
+        make(&[("bomb", &[0; 4096])]);
+        assert_eq!(rewrite_pack(&path, &output, limits).unwrap_err().code, "upload_too_large");
+        make(&[("a", b"1"), ("b", b"2"), ("c", b"3"), ("d", b"4")]);
+        assert_eq!(rewrite_pack(&path, &output, limits).unwrap_err().code, "upload_too_large");
+        make(&[("models/gpt.ckpt", b"weight"), ("config.json", b"{\"name\":\"Test\"}")]);
+        let result = rewrite_pack(&path, &output, limits).unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(result).unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        archive.by_name("models/gpt.ckpt").unwrap().take(101).read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"weight");
+        drop(archive);
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn pack_config_references_stay_inside_the_archive() {

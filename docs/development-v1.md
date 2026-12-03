@@ -1,5 +1,30 @@
 # Windows 开发 v1
 
+## 本机接口与归档预算
+
+原版 Gradio 推理和训练界面只监听 `127.0.0.1`。每次进程启动生成随机凭据；应用在服务就绪后打开含凭据片段的地址，页面兑换 HttpOnly、SameSite=Strict 会话 Cookie 后移除片段。访问入口、文件和队列均验证 Host 与会话，带 Origin 的请求还须匹配本端口。关闭进程后旧凭据失效。同一应用进程重复点击会复用仍在运行的界面。
+
+以下环境变量控制本机预算。无效、零值使用默认值。归档限制按实际流式读取计数，最多读取剩余预算加一字节；头部大小仅用于提前拒绝。通用 ZIP 和角色导入不将整个包载入内存，失败时清理暂存目录。角色包保留随包资产，避免丢失自定义封面和参考资料。
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `TM_ARCHIVE_MAX_TOTAL_BYTES` | 8589934592（8 GiB） | ZIP/角色包累计展开字节 |
+| `TM_ARCHIVE_MAX_ENTRY_BYTES` | 4294967296（4 GiB） | 单条目展开字节 |
+| `TM_ARCHIVE_MAX_ENTRIES` | 10000 | ZIP/角色包条目数，包含目录 |
+| `TM_ARCHIVE_MAX_METADATA_BYTES` | 4194304（4 MiB） | 配置和标注文本读取/重写预算 |
+| `TM_RUNTIME_ARCHIVE_MAX_TOTAL_BYTES` | 同通用总量，默认 8 GiB | Runtime TAR 总量，包括跳过的内容 |
+| `TM_RUNTIME_ARCHIVE_MAX_ENTRY_BYTES` | 同通用单条目，默认 4 GiB | Runtime TAR 单条目 |
+| `TM_RUNTIME_ARCHIVE_MAX_ENTRIES` | 100000 | Runtime 独立条目数；NVIDIA 环境超过六万文件 |
+| `GSV_ACCOUNT_REVOKE_TIMEOUT_SECS` | 10 | 退出登录的服务端撤销请求超时 |
+| `GSV_OPENAI_MAX_BODY_BYTES` | 1048576（1 MiB） | OpenAI 请求体 |
+| `GSV_OPENAI_MAX_INPUT_CHARS` | 4096 | OpenAI 朗读文本字符数 |
+| `GSV_OPENAI_BUSY_TIMEOUT_SECS` | 120 | OpenAI 合成排队期限 |
+| `GSV_LEGACY_AUTH_BODY_BYTES` | 4096 | Gradio 凭据兑换请求体 |
+| `GSV_LEGACY_BROWSER_WAIT_SECONDS` | 120 | 等待 Gradio 就绪后打开浏览器 |
+| `GSV_LEGACY_BROWSER_POLL_SECONDS` | 0.1 | 就绪轮询间隔 |
+
+退出登录先尝试撤销云端 refresh token，再清理本机凭据和内存会话。网络失败仍退出本机账号，只记录不含凭据的失败原因；离线退出无法保证服务端撤销完成。
+
 ## 环境
 
 安装 Node.js 20 或更新版本、Rust MSVC 工具链、Visual Studio 的 C++ 桌面开发组件及 WebView2。

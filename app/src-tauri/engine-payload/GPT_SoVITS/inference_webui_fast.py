@@ -550,10 +550,5 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
         gr.Markdown(value=i18n("后续将支持转音素、手工修改音素、语音合成分步执行。"))
 
 if __name__ == "__main__":
-    app.queue().launch(  # concurrency_count=511, max_size=1022
-        server_name="0.0.0.0",
-        inbrowser=True,
-        share=is_share,
-        server_port=infer_ttswebui,
-        # quiet=True,
-    )
+    from tools.local_web_security import launch_local
+    launch_local(app.queue(), server_name="127.0.0.1", server_port=infer_ttswebui, inbrowser=True)

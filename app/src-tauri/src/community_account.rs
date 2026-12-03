@@ -106,6 +106,36 @@ fn http() -> ApiResult<reqwest::Client> {
         .build()
         .map_err(|_| ApiError::new("account_unavailable", i18n::t("s.accountUnavailable")))
 }
+
+const DEFAULT_REVOKE_TIMEOUT_SECS: u64 = 10;
+
+async fn revoke_refresh(issuer: &str, refresh: &str) -> Result<(), &'static str> {
+    let timeout = crate::config::positive_limit("GSV_ACCOUNT_REVOKE_TIMEOUT_SECS", DEFAULT_REVOKE_TIMEOUT_SECS);
+    let response = http().map_err(|_| "client_unavailable")?
+        .post(format!("{issuer}/oauth2/revoke"))
+        .timeout(std::time::Duration::from_secs(timeout))
+        .form(&[
+            ("token", refresh),
+            ("token_type_hint", "refresh_token"),
+            ("client_id", client_id().as_str()),
+        ])
+        .send().await.map_err(|_| "network_error")?;
+    if response.status().is_success() { Ok(()) } else { Err("http_error") }
+}
+
+async fn revoke_before_clear(
+    issuer: &str,
+    saved: Option<&Saved>,
+    clear: impl FnOnce() -> ApiResult<()>,
+) -> ApiResult<()> {
+    if let Some(saved) = saved {
+        if let Err(reason) = revoke_refresh(issuer, &saved.refresh).await {
+            // Do not log the request, URL, provider response or credentials.
+            crate::logging::shell_log!("Account token revocation failed: {reason}");
+        }
+    }
+    clear()
+}
 fn cache() -> &'static tokio::sync::Mutex<Option<Session>> {
     CACHE.get_or_init(|| tokio::sync::Mutex::new(None))
 }
@@ -503,6 +533,11 @@ pub async fn community_account_sign_out() -> Result<serde_json::Value, crate::di
     CANCEL.store(true, Ordering::Release);
     let issuer = issuer()?;
     let mut cached = cache().lock().await;
+    let saved = load(&issuer).unwrap_or_else(|_| {
+        crate::logging::shell_log!("Account credential could not be read before sign-out");
+        None
+    });
+    let result = revoke_before_clear(&issuer, saved.as_ref(), || {
     match entry(&issuer)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => {}
         Err(_) => {
@@ -512,7 +547,10 @@ pub async fn community_account_sign_out() -> Result<serde_json::Value, crate::di
             ))
         }
     }
+    Ok(())
+    }).await;
     *cached = None;
+    result?;
     Ok(public_status(json!({"profile": null})))
     }.await;
     result.map_err(|error| crate::diagnostics::CommandError::api("community_account_sign_out", error))
@@ -547,6 +585,68 @@ mod cancellation_tests {
         let result =
             cancelable_request(async { Err::<(), ()>(()) }, &cancel, "offline", "Offline").await;
         assert_eq!(result.unwrap_err().code, "canceled");
+    }
+}
+
+#[cfg(test)]
+mod revocation_tests {
+    use super::*;
+    use std::sync::{Arc, atomic::AtomicBool};
+
+    #[tokio::test]
+    async fn revoke_posts_refresh_form_before_clearing_even_on_provider_failure() {
+        for status in ["200 OK", "503 Service Unavailable"] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/api/auth", listener.local_addr().unwrap());
+            let received = Arc::new(AtomicBool::new(false));
+            let seen = received.clone();
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                loop {
+                    let mut buf = [0u8; 1024];
+                    let n = socket.read(&mut buf).await.unwrap();
+                    assert!(n > 0);
+                    bytes.extend_from_slice(&buf[..n]);
+                    if let Some(end) = bytes.windows(4).position(|v| v == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
+                        let len: usize = head.lines().find_map(|l| l.strip_prefix("content-length: ")).unwrap().parse().unwrap();
+                        if bytes.len() < end + 4 + len { continue; }
+                        assert!(head.starts_with("post /api/auth/oauth2/revoke http/1.1"));
+                        assert!(head.contains("content-type: application/x-www-form-urlencoded"));
+                        let form: std::collections::HashMap<_, _> = url::form_urlencoded::parse(&bytes[end + 4..]).into_owned().collect();
+                        assert_eq!(form["token"], "test-refresh+secret");
+                        assert_eq!(form["token_type_hint"], "refresh_token");
+                        assert_eq!(form["client_id"], client_id());
+                        seen.store(true, Ordering::SeqCst);
+                        socket.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+                        break;
+                    }
+                }
+            });
+            let saved = Saved { issuer: url.clone(), refresh: "test-refresh+secret".into(), profile: json!({}) };
+            let mut cleared = false;
+            revoke_before_clear(&url, Some(&saved), || {
+                assert!(received.load(Ordering::SeqCst));
+                cleared = true;
+                Ok(())
+            }).await.unwrap();
+            assert!(cleared);
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn disconnected_revoke_and_missing_session_still_clear_locally() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let issuer = format!("http://{}/api/auth", listener.local_addr().unwrap());
+        drop(listener);
+        let saved = Saved { issuer: issuer.clone(), refresh: "test-only".into(), profile: json!({}) };
+        for session in [Some(&saved), None] {
+            let mut cleared = false;
+            revoke_before_clear(&issuer, session, || { cleared = true; Ok(()) }).await.unwrap();
+            assert!(cleared);
+        }
     }
 }
 

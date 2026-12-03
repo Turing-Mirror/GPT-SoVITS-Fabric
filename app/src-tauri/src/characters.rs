@@ -24,17 +24,13 @@
 //!   一个跑不了的角色，比导入失败难查得多：用户要点到合成才会发现。
 
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
 use crate::paths;
-
-/// 单个条目的解压上限。sovits.pth 大约 100 MB 量级，音频逐条也远小于此。
-const MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024;
-/// 整包上限。带完整数据集的角色包上到 1–2 GB 是正常的。
-const MAX_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+use crate::extract::{ArchiveBudget, ArchiveLimits, StagingDir, metadata_limit};
 
 /// zip 条目路径只收「正常组件」构成的相对路径。
 fn check_entry_path(rel: &str) -> Result<(), String> {
@@ -104,41 +100,36 @@ fn content_root(names: &[String]) -> String {
 }
 
 struct Zip {
-    files: BTreeMap<String, Vec<u8>>,
+    files: BTreeMap<String, PathBuf>,
+    _stage: StagingDir,
 }
 
-fn read_zip(path: &Path) -> Result<Zip, String> {
+fn read_zip(path: &Path, parent: &Path, limits: ArchiveLimits) -> Result<Zip, String> {
     let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut archive = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
-    let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    if archive.len() > limits.entries { return Err(crate::extract::limit_error()); }
+    let stage = StagingDir::new(parent)?;
+    let mut files = BTreeMap::new();
     let mut names: Vec<String> = Vec::new();
-    let mut total: u64 = 0;
+    let mut budget = ArchiveBudget::new(limits);
     for i in 0..archive.len() {
         let entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        budget.entry(entry.size())?;
+        if entry.unix_mode().is_some_and(|mode| mode & 0o170000 == 0o120000) {
+            return Err(crate::i18n::t("s.archiveEntryInvalid"));
+        }
         if entry.is_dir() {
             continue;
         }
         let name = entry.name().replace('\\', "/");
         check_entry_path(&name)?;
-        if entry.size() > MAX_ENTRY_BYTES {
-            return Err(format!("entry too large: {name}"));
-        }
-        // take 之后多出来的字节读不到，于是「读满了上限」就等价于
-        // 「这个条目比它自报的还大」。
-        let mut buf = Vec::new();
-        entry
-            .take(MAX_ENTRY_BYTES + 1)
-            .read_to_end(&mut buf)
-            .map_err(|e| e.to_string())?;
-        if buf.len() as u64 > MAX_ENTRY_BYTES {
-            return Err(format!("entry too large: {name}"));
-        }
-        total += buf.len() as u64;
-        if total > MAX_TOTAL_BYTES {
-            return Err("pack too large".into());
-        }
+        let out = stage.0.join(&name);
+        if let Some(parent) = out.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+        let mut dest = std::fs::OpenOptions::new().write(true).create_new(true).open(&out).map_err(|e| e.to_string())?;
+        let cap = if name.ends_with("config.json") || is_annotation(&name) { metadata_limit() } else { limits.entry_bytes };
+        budget.copy(entry, &mut dest, cap)?;
         names.push(name.clone());
-        files.insert(name, buf);
+        files.insert(name, out);
     }
     let root = content_root(&names);
     let files = files
@@ -151,7 +142,7 @@ fn read_zip(path: &Path) -> Result<Zip, String> {
             }
         })
         .collect();
-    Ok(Zip { files })
+    Ok(Zip { files, _stage: stage })
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -164,14 +155,14 @@ pub fn install_zip(root: &Path, zip_path: &Path) -> Result<Value, String> {
 }
 
 pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>) -> Result<Value, String> {
-    let z = read_zip(zip_path)?;
+    let z = read_zip(zip_path, &paths::user_data(root), ArchiveLimits::default())?;
 
     let cfg_bytes = z
         .files
         .get("config.json")
         .ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
     let mut cfg: Value =
-        serde_json::from_slice(cfg_bytes).map_err(|e| crate::i18n::te("s.roleErrBadConfig", &e))?;
+        serde_json::from_slice(&std::fs::read(cfg_bytes).map_err(|e| e.to_string())?).map_err(|e| crate::i18n::te("s.roleErrBadConfig", &e))?;
 
     let name = str_field(&cfg, "name");
     if name.trim().is_empty() {
@@ -209,12 +200,12 @@ pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>
     let parent = paths::user_data(root).join("characters");
     let dest = parent.join(&id);
     let nonce = crate::role_assets::unique();
-    let stage = paths::user_data(root).join(format!(".install-{nonce}"));
+    let stage_guard = StagingDir::new(&paths::user_data(root))?;
+    let stage = stage_guard.0.clone();
     let backup = paths::user_data(root).join(format!(".previous-{nonce}"));
-    std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
     let result = (|| -> Result<(), String> {
-        for (rel, bytes) in &z.files {
+        for (rel, source) in &z.files {
             // 落盘前再查一遍：剥包装目录是字符串操作，别让它把校验绕过去。
             check_entry_path(rel)?;
             let out = stage.join(rel);
@@ -229,7 +220,7 @@ pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>
                 std::fs::create_dir_all(parent)
                     .map_err(|e| format!("{}: {e}", parent.display()))?;
             }
-            std::fs::write(&out, bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+            std::fs::rename(source, &out).map_err(|e| format!("{}: {e}", out.display()))?;
         }
 
         if crate::paths::runtime_python(root).is_some()
@@ -429,23 +420,24 @@ fn is_annotation(path: &str) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("list"))
 }
 
-fn bundled_references(files: &BTreeMap<String, Vec<u8>>) -> Vec<Value> {
+fn bundled_references(files: &BTreeMap<String, PathBuf>) -> Vec<Value> {
     files
         .iter()
-        .filter_map(|(path, bytes)| {
+        .filter_map(|(path, source)| {
             if !path.starts_with("dataset/") || !is_annotation(path) {
                 return None;
             }
             let path = portable_path(path)?;
             let (parent, _) = path.rsplit_once('/')?;
-            let rows = crate::annot::parse_rows(std::str::from_utf8(bytes).ok()?);
+            let bytes = std::fs::read(source).ok()?;
+            let rows = crate::annot::parse_rows(std::str::from_utf8(&bytes).ok()?);
             let complete = !rows.is_empty()
                 && rows.iter().all(|row| {
                     row.is_complete()
                         && portable_path(&row.wav).is_some_and(|audio| {
                             files
                                 .get(&format!("{parent}/{audio}"))
-                                .is_some_and(|data| !data.is_empty())
+                                .is_some_and(|data| std::fs::metadata(data).is_ok_and(|m| m.len() > 0))
                         })
                 });
             complete.then(|| json!({ "file": path }))
@@ -561,7 +553,8 @@ pub fn export_zip(root: &Path, id: &str, dest: &Path) -> Result<Value, String> {
     {
         let size = size.map_err(|e| e.to_string())?;
         total = total.saturating_add(size);
-        if size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES {
+        let limits = ArchiveLimits::default();
+        if size > limits.entry_bytes || total > limits.total_bytes || files.len() + annotations.len() > limits.entries {
             return Err(crate::i18n::t("publication.packTooLarge"));
         }
     }
@@ -600,6 +593,8 @@ pub fn export_zip(root: &Path, id: &str, dest: &Path) -> Result<Value, String> {
 pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let limits = ArchiveLimits::default();
+    if zip.len() > limits.entries { return Err(crate::extract::limit_error()); }
     let mut names = Vec::new();
     let mut indexed = BTreeMap::new();
     let mut total = 0u64;
@@ -610,12 +605,12 @@ pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
         }
         let name = entry.name().replace('\\', "/");
         check_entry_path(&name)?;
-        if entry.size() > MAX_ENTRY_BYTES {
-            return Err(format!("entry too large: {name}"));
+        if entry.size() > limits.entry_bytes {
+            return Err(crate::extract::limit_error());
         }
         total = total.saturating_add(entry.size());
-        if total > MAX_TOTAL_BYTES {
-            return Err("pack too large".into());
+        if total > limits.total_bytes {
+            return Err(crate::extract::limit_error());
         }
         if indexed.insert(name.clone(), index).is_some() {
             return Err("Duplicate package path.".into());
@@ -634,15 +629,8 @@ pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
     let [sovits, gpt] = weights;
     let weights = [sovits?, gpt?];
     let index = path_index("config.json").ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
-    let mut bytes = Vec::new();
-    zip.by_index(index)
-        .map_err(|e| e.to_string())?
-        .take(1024 * 1024 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > 1024 * 1024 {
-        return Err("Package metadata is too large.".into());
-    }
+    let mut budget = ArchiveBudget::new(limits);
+    let bytes = budget.bytes(zip.by_index(index).map_err(|e| e.to_string())?, metadata_limit())?;
     let mut config: Value = serde_json::from_slice(&bytes).map_err(|e| crate::i18n::te("s.roleErrBadConfig", &e))?;
     if str_field(&config, "name").trim().is_empty() {
         return Err(crate::i18n::t("s.roleErrNoName"));
@@ -655,7 +643,7 @@ pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
         if let Ok(local) = read_cfg(&dir) {
             if weights.iter().all(|(name, index)| {
                 let Ok(entry) = zip.by_index(*index) else { return false; };
-                same_weight(entry, &dir.join(name))
+                same_weight(entry, &dir.join(name), &mut budget)
             }) {
                 for key in ["name", "author", "author_url", "description", "version", "series", "group", "club", "language", "lang", "license", "lists"] {
                     if config[key].is_null() || config[key].as_str().is_some_and(|value| value.trim().is_empty()) {
@@ -671,15 +659,15 @@ pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
     Ok(config)
 }
 
-fn same_weight(entry: zip::read::ZipFile<'_>, installed: &Path) -> bool {
+fn same_weight(entry: zip::read::ZipFile<'_>, installed: &Path, budget: &mut ArchiveBudget) -> bool {
     use sha2::{Digest, Sha256};
     let size = entry.size();
-    if size == 0 || size > MAX_ENTRY_BYTES || !std::fs::metadata(installed).is_ok_and(|file| file.is_file() && file.len() == size) {
+    if size == 0 || size > budget.limits.entry_bytes || !std::fs::metadata(installed).is_ok_and(|file| file.is_file() && file.len() == size) {
         return false;
     }
     let Ok(local_hash) = crate::download::file_sha256(installed) else { return false; };
     let mut hasher = Sha256::new();
-    std::io::copy(&mut entry.take(size + 1), &mut hasher).is_ok_and(|bytes| bytes == size)
+    budget.copy(entry, &mut hasher, size).is_ok_and(|bytes| bytes == size)
         && hex::encode(hasher.finalize()) == local_hash
 }
 
@@ -852,17 +840,15 @@ mod tests {
             let f = std::fs::File::create(&zip).unwrap();
             let mut w = zip::ZipWriter::new(f);
             w.start_file("models/sovits.pth", opts()).unwrap();
-            let chunk = vec![0u8; 1024 * 1024];
-            for _ in 0..(MAX_ENTRY_BYTES / (1024 * 1024)) + 2 {
-                w.write_all(&chunk).unwrap();
-            }
+            w.write_all(&vec![0u8; 16 * 1024]).unwrap();
             w.finish().unwrap();
         }
-        let err = match read_zip(&zip) {
+        let err = match read_zip(&zip, &root, ArchiveLimits { total_bytes: 8192, entry_bytes: 4096, entries: 10 }) {
             Err(e) => e,
             Ok(_) => panic!("炸弹包应当被拒收"),
         };
-        assert!(err.contains("too large"), "got {err}");
+        assert_eq!(err, crate::extract::limit_error());
+        assert!(!std::fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".extract-")));
         let _ = std::fs::remove_dir_all(&root);
     }
     #[test]
@@ -895,8 +881,9 @@ mod tests {
         export_zip(&root, "yuzu", &output).unwrap();
         assert_eq!(read_cfg(&dir).unwrap(), config);
         assert_eq!(std::fs::read_to_string(primary).unwrap(), external_style);
-        let entries = read_zip(&output).unwrap().files;
-        let exported: Value = serde_json::from_slice(&entries["config.json"]).unwrap();
+        let pack = read_zip(&output, &root, ArchiveLimits::default()).unwrap();
+        let entries = &pack.files;
+        let exported: Value = serde_json::from_slice(&std::fs::read(&entries["config.json"]).unwrap()).unwrap();
         assert!(exported.get("training").is_none());
         assert!(!entries.contains_key("dataset/audios/unlinked.wav"));
         assert_eq!(entries.keys().filter(|name| name.starts_with("dataset/audios/")).count(), 2);

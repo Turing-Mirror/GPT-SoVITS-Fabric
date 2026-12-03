@@ -117,16 +117,13 @@ export function MorePage({
   const openLegacy = async (which: "panel" | "webui") => {
     setLegacyMsg((m) => ({ ...m, [which]: t("s.4fe38132a0") }));
     try {
-      const r = await invoke<{ message?: string; url?: string }>(
+      const r = await invoke<{ message?: string; url?: string; reused?: boolean }>(
         which === "panel" ? "legacy_open_panel" : "legacy_open_webui",
       );
       setLegacyMsg((m) => ({ ...m, [which]: r?.message || t("s.0eeffdd75b") }));
-      if (which === "webui" && r?.url) {
-        // Gradio needs a few seconds to bind the port; opening immediately
-        // lands on a connection-refused page.
-        setTimeout(() => {
-          void invoke("open_external", { url: r.url }).catch(() => {});
-        }, 4000);
+      if (r?.reused && r.url) {
+        // A newly launched server opens its token URL after it is ready.
+        void invoke("open_external", { url: r.url }).catch(() => {});
       }
     } catch (e) {
       setLegacyMsg((m) => ({

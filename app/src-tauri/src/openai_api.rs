@@ -24,6 +24,7 @@ use hyper::{
 };
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Map, Value};
+use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::oneshot, task::JoinSet};
 
 use crate::{config, diagnostics, paths, synth};
@@ -31,10 +32,14 @@ use crate::{config, diagnostics, paths, synth};
 const DEFAULT_PORT: u16 = 9881;
 const MAX_BODY: usize = 1024 * 1024;
 const MAX_INPUT: usize = 4096;
-const BUSY_TIMEOUT: Duration = Duration::from_secs(120);
+const DEFAULT_BUSY_TIMEOUT_SECS: u64 = 120;
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 static SYNTHESIS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CONTROL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn max_body() -> usize { config::positive_limit("GSV_OPENAI_MAX_BODY_BYTES", MAX_BODY as u64).min(usize::MAX as u64) as usize }
+fn max_input() -> usize { config::positive_limit("GSV_OPENAI_MAX_INPUT_CHARS", MAX_INPUT as u64).min(usize::MAX as u64) as usize }
+fn busy_timeout() -> Duration { Duration::from_secs(config::positive_limit("GSV_OPENAI_BUSY_TIMEOUT_SECS", DEFAULT_BUSY_TIMEOUT_SECS)) }
 static API: OnceLock<Arc<Api>> = OnceLock::new();
 static STATE: Mutex<ServiceState> = Mutex::new(ServiceState {
     enabled: false,
@@ -96,10 +101,11 @@ impl ApiError {
     }
 
     fn response(self) -> HttpResponse {
+        let message = if self.message.starts_with("s.") { crate::i18n::t(self.message) } else { self.message.to_owned() };
         json_response(
             self.status,
             json!({"error": {
-                "message": self.message,
+                "message": message,
                 "type": if self.status.is_server_error() { "server_error" } else { "invalid_request_error" },
                 "code": self.code,
             }}),
@@ -189,10 +195,10 @@ impl SpeechRequest {
             .ok_or_else(|| {
                 ApiError::invalid("invalid_input", "The input must be a nonempty string.")
             })?;
-        if input.chars().count() > MAX_INPUT {
+        if input.chars().count() > max_input() {
             return Err(ApiError::invalid(
                 "input_too_long",
-                "The input must contain at most 4096 characters.",
+                "s.openaiInputTooLong",
             ));
         }
         let voice = value["voice"]
@@ -209,7 +215,7 @@ impl SpeechRequest {
                 })
             })
             .transpose()?;
-        // Deliberately ignore model, including non-string values, and Authorization.
+        // The route checks Authorization before parsing. Model is compatibility metadata.
         Ok(Self {
             input: input.into(),
             voice: voice.into(),
@@ -625,11 +631,59 @@ fn convert_audio(
 struct Api {
     root: PathBuf,
     render: Arc<Render>,
+    token: OnceLock<String>,
+}
+
+fn credential_token(
+    read: impl FnOnce() -> Result<String, keyring::Error>,
+    write: impl FnOnce(&str) -> Result<(), keyring::Error>,
+) -> Result<String, &'static str> {
+    match read() {
+        Ok(token) if !token.is_empty() => Ok(token),
+        Err(keyring::Error::NoEntry) => {
+            let token = crate::lan::random_id().map_err(|_| "start_failed")?;
+            write(&token).map_err(|_| "start_failed")?;
+            Ok(token)
+        }
+        _ => Err("start_failed"),
+    }
+}
+
+impl Api {
+    fn ensure_token(&self) -> Result<(), &'static str> {
+        use sha2::{Digest, Sha256};
+        if self.token.get().is_some() { return Ok(()); }
+        let root = self.root.canonicalize().map_err(|_| "start_failed")?;
+        let account = hex::encode(Sha256::digest(root.to_string_lossy().to_lowercase().as_bytes()));
+        let entry = keyring::Entry::new("TuringMirror.GPTSoVITSFabric.OpenAI", &account).map_err(|_| "start_failed")?;
+        let token = credential_token(|| entry.get_password(), |token| entry.set_password(token))?;
+        let _ = self.token.set(token);
+        Ok(())
+    }
+}
+
+fn loopback_host(headers: &hyper::HeaderMap) -> bool {
+    let mut values = headers.get_all(header::HOST).iter();
+    let Some(value) = values.next().and_then(|v| v.to_str().ok()) else { return false; };
+    if values.next().is_some() || value.contains('@') { return false; }
+    let Ok(authority) = value.parse::<hyper::http::uri::Authority>() else { return false; };
+    let host = authority.host();
+    host.eq_ignore_ascii_case("localhost")
+        || host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+fn authorized(headers: &hyper::HeaderMap, expected: Option<&String>) -> bool {
+    let Some(expected) = expected else { return false; };
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let Some(value) = values.next().and_then(|v| v.to_str().ok()) else { return false; };
+    if values.next().is_some() { return false; }
+    let Some((scheme, token)) = value.split_once(' ') else { return false; };
+    scheme.eq_ignore_ascii_case("Bearer") && bool::from(token.as_bytes().ct_eq(expected.as_bytes()))
 }
 
 impl Api {
     async fn speech(self: &Arc<Self>, request: SpeechRequest) -> ApiResult<HttpResponse> {
-        let deadline = Instant::now() + BUSY_TIMEOUT;
+        let deadline = Instant::now().checked_add(busy_timeout()).ok_or_else(ApiError::busy)?;
         let job = prepare(&self.root, request)?;
         let format = job.request.format;
         let cancel = Arc::new(Cancellation::new());
@@ -697,12 +751,9 @@ impl Api {
 
     async fn route(self: &Arc<Self>, request: Request<Incoming>) -> ApiResult<HttpResponse> {
         let (parts, body) = request.into_parts();
-        let body = Limited::new(body, MAX_BODY).collect().await.map_err(|_| {
-            ApiError::invalid(
-                "invalid_body",
-                "The request body must be readable and no larger than 1 MiB.",
-            )
-        })?;
+        if !loopback_host(&parts.headers) {
+            return Err(ApiError { status: StatusCode::FORBIDDEN, code: "host_rejected", message: "s.openaiHostRejected" });
+        }
         let path = parts.uri.path();
         let known = matches!(path, "/v1/models" | "/v1/audio/voices" | "/v1/audio/speech");
         if parts.method == Method::OPTIONS && known {
@@ -711,6 +762,19 @@ impl Api {
                 .body(Full::new(Bytes::new()))
                 .expect("static response"));
         }
+        if !authorized(&parts.headers, self.token.get()) {
+            return Err(ApiError { status: StatusCode::UNAUTHORIZED, code: "unauthorized", message: "s.openaiAuthRequired" });
+        }
+        if parts.method == Method::POST && path == "/v1/audio/speech" {
+            let mut types = parts.headers.get_all(header::CONTENT_TYPE).iter();
+            let json = types.next().and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"));
+            if !json || types.next().is_some() {
+                return Err(ApiError { status: StatusCode::UNSUPPORTED_MEDIA_TYPE, code: "content_type_rejected", message: "s.openaiJsonRequired" });
+            }
+        }
+        let body = Limited::new(body, max_body()).collect().await.map_err(|_| {
+            ApiError::invalid("invalid_body", "s.openaiBodyTooLarge")
+        })?;
         match (&parts.method, path) {
             (&Method::GET, "/v1/models") => Ok(json_response(StatusCode::OK, models())),
             (&Method::GET, "/v1/audio/voices") => {
@@ -855,7 +919,8 @@ pub(crate) fn status() -> Value {
     } else {
         None
     });
-    json!({"enabled": state.enabled, "port": state.port, "running": running,
+    let api_key = if state.enabled { API.get().and_then(|api| api.token.get()) } else { None };
+    json!({"enabled": state.enabled, "port": state.port, "running": running, "api_key": api_key,
         "url": format!("http://127.0.0.1:{}/v1", state.port), "error": error})
 }
 
@@ -869,7 +934,7 @@ async fn replace_server(api: Arc<Api>, enabled: bool, port: u16) -> Value {
         server.stop().await;
     }
     let server = if enabled {
-        Some(Server::bind(port, api).await)
+        Some(match api.ensure_token() { Ok(()) => Server::bind(port, api).await, Err(error) => Err(error) })
     } else {
         None
     };
@@ -922,6 +987,7 @@ pub(crate) fn start(app: &tauri::AppHandle, root: PathBuf) {
     let render_root = root.clone();
     let api = Arc::new(Api {
         root,
+        token: OnceLock::new(),
         render: Arc::new(move |job, output, cancel| {
             synthesize(&app, &render_root, job, output, cancel)
         }),
@@ -967,6 +1033,92 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
     use tokio::io::AsyncWriteExt;
+
+    #[test]
+    fn credential_creation_persists_random_secrets_and_fails_closed() {
+        let mut saved = String::new();
+        let first = credential_token(|| Err(keyring::Error::NoEntry), |token| { saved = token.into(); Ok(()) }).unwrap();
+        assert_eq!(first, saved);
+        assert_eq!(first.len(), 64);
+        assert_eq!(credential_token(|| Ok(saved), |_| panic!("existing token must not be replaced")).unwrap(), first);
+        let second = credential_token(|| Err(keyring::Error::NoEntry), |_| Ok(())).unwrap();
+        assert_ne!(first, second);
+        assert!(credential_token(|| Ok(String::new()), |_| panic!("invalid stored credentials must fail closed")).is_err());
+        assert!(credential_token(|| Err(keyring::Error::NoEntry), |_| Err(keyring::Error::NoEntry)).is_err());
+    }
+
+    #[test]
+    fn only_single_loopback_hosts_and_exact_bearer_secrets_are_accepted() {
+        for host in ["localhost", "LOCALHOST:9881", "127.0.0.1:9881", "127.2.3.4", "[::1]:9881"] {
+            let mut headers = hyper::HeaderMap::new();
+            headers.insert(header::HOST, host.parse().unwrap());
+            assert!(loopback_host(&headers), "{host}");
+        }
+        for host in ["evil.invalid", "localhost.evil.invalid", "192.168.1.2:9881", "0.0.0.0", "127.0.0.1@evil.invalid", "localhost/path", "localhost,evil.invalid"] {
+            let mut headers = hyper::HeaderMap::new();
+            headers.insert(header::HOST, host.parse().unwrap());
+            assert!(!loopback_host(&headers), "{host}");
+        }
+        let mut headers = hyper::HeaderMap::new();
+        assert!(!loopback_host(&headers));
+        headers.append(header::HOST, HeaderValue::from_static("localhost"));
+        headers.append(header::HOST, HeaderValue::from_static("evil.invalid"));
+        assert!(!loopback_host(&headers));
+        let key = "secret".to_owned();
+        for value in ["Bearer secret", "bearer secret"] {
+            headers.insert(header::AUTHORIZATION, value.parse().unwrap());
+            assert!(authorized(&headers, Some(&key)));
+        }
+        for value in ["Bearer wrong", "Basic secret", "Bearer  secret", "Bearer secret extra"] {
+            headers.insert(header::AUTHORIZATION, value.parse().unwrap());
+            assert!(!authorized(&headers, Some(&key)));
+        }
+        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer secret"));
+        headers.append(header::AUTHORIZATION, HeaderValue::from_static("Bearer secret"));
+        assert!(!authorized(&headers, Some(&key)));
+        assert!(!authorized(&headers, None));
+    }
+
+    #[tokio::test]
+    async fn http_security_guards_run_before_body_or_render_and_preflight_is_non_privileged() {
+        let fixture = Fixture::new();
+        fixture.runtime();
+        let server = Server::bind(0, fixture.api(fake_audio)).await.unwrap();
+        let client = reqwest::Client::new();
+        let base = format!("http://{}", server.address);
+        for path in ["/v1/models", "/v1/audio/voices", "/v1/audio/speech"] {
+            let response = client.get(format!("{base}{path}")).send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(json_body(response).await["error"]["code"], "unauthorized");
+        }
+        let response = client.get(format!("{base}/v1/models")).bearer_auth("wrong").send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let response = client.get(format!("{base}/v1/models")).header("Host", "rebound.invalid").bearer_auth("test-api-key").send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let body = json!({"input":"Hello","voice":"test-role","response_format":"wav"}).to_string();
+        for content_type in [None, Some("text/plain"), Some("application/x-www-form-urlencoded")] {
+            let mut request = client.post(format!("{base}/v1/audio/speech")).bearer_auth("test-api-key").body(body.clone());
+            if let Some(value) = content_type { request = request.header("Content-Type", value); }
+            let response = request.send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        }
+        assert_eq!(fixture.output_count(), 0);
+        let response = client.post(format!("{base}/v1/audio/speech")).bearer_auth("test-api-key")
+            .header("Content-Type", "application/json; charset=utf-8").body(body).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let response = client.request(Method::OPTIONS, format!("{base}/v1/audio/speech"))
+            .header("Origin", "http://localhost:3000").send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS], "Authorization, Content-Type");
+        // An untrusted Host is rejected without waiting for the claimed body.
+        use tokio::io::AsyncReadExt;
+        let mut stream = tokio::net::TcpStream::connect(server.address).await.unwrap();
+        stream.write_all(b"POST /v1/audio/speech HTTP/1.1\r\nHost: rebound.invalid\r\nContent-Length: 1000\r\n\r\n").await.unwrap();
+        let mut response = [0; 1024];
+        let n = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut response)).await.unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&response[..n]).starts_with("HTTP/1.1 403"));
+        server.stop().await;
+    }
 
     fn parse(value: Value) -> ApiResult<SpeechRequest> {
         SpeechRequest::parse(value.to_string().as_bytes())
@@ -1251,6 +1403,7 @@ mod tests {
         ) -> Arc<Api> {
             Arc::new(Api {
                 root: self.0.clone(),
+                token: OnceLock::from("test-api-key".to_owned()),
                 render: Arc::new(render),
             })
         }
@@ -1337,7 +1490,7 @@ mod tests {
         let api = fixture.api(fake_audio);
         let server = Server::bind(0, api.clone()).await.unwrap();
         assert_eq!(server.address.ip(), Ipv4Addr::LOCALHOST);
-        let response = reqwest::get(format!("http://{}/v1/models", server.address))
+        let response = reqwest::Client::new().get(format!("http://{}/v1/models", server.address)).bearer_auth("test-api-key").send()
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -1359,7 +1512,9 @@ mod tests {
     async fn http_voices_preflight_errors_and_body_limit() {
         let fixture = Fixture::new();
         let server = Server::bind(0, fixture.api(fake_audio)).await.unwrap();
-        let client = reqwest::Client::new();
+        let mut headers = hyper::HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer test-api-key"));
+        let client = reqwest::Client::builder().default_headers(headers).build().unwrap();
         let url = format!("http://{}", server.address);
         let response = client
             .get(format!("{url}/v1/audio/voices"))
@@ -1406,7 +1561,7 @@ mod tests {
             let response = client
                 .post(format!("{url}/v1/audio/speech"))
                 .header("Origin", "http://example.com")
-                .header("Authorization", "Bearer ignored")
+                .header("Content-Type", "application/json")
                 .body(body)
                 .send()
                 .await
@@ -1500,7 +1655,7 @@ mod tests {
             .unwrap();
         let body =
             json!({"input":"Hello", "voice":"test-role", "response_format":"wav"}).to_string();
-        stream.write_all(format!("POST /v1/audio/speech HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+        stream.write_all(format!("POST /v1/audio/speech HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer test-api-key\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), started.notified())
             .await
             .unwrap();
