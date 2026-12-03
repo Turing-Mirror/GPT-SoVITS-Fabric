@@ -2185,6 +2185,7 @@ pub fn run() {
             if !local_api::headless() {window_watch::report_and_rescue(&main_window, &crate::i18n::t("s.ad667e5e16"));}
             local_api::start(app.handle(),root.clone()).map_err(std::io::Error::other)?;
             openai_api::start(app.handle(), root.clone());
+            store::start_role_cover_migration(app.handle(), root.clone());
 
             // A blank window is the one failure the user cannot describe and we
             // cannot see. If the UI never reports back, say so in the log with

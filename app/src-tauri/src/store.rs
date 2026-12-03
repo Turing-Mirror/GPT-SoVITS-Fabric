@@ -16,6 +16,10 @@ use crate::paths;
 
 const CNB_RAW_MAIN: &str = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main";
 
+#[cfg(test)]
+#[path = "store_cover_tests.rs"]
+mod role_cover_tests;
+
 fn progress_message(phase: &str) -> String {
     download::parse_retry_attempt(phase)
         .map(|n| crate::i18n::te("s.dlReconnect", &n))
@@ -524,10 +528,10 @@ fn resolve_cover_with(
     if let Some(local) = local_banner_for_hint(root, url) {
         return Ok(local);
     }
-    let dir = paths::user_data(root).join("cover_cache");
+    let dest = cover_cache_path(root, url);
+    let dir = dest.parent().expect("cover cache directory");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = hex::encode(sha2::Sha256::digest(url.as_bytes()));
-    let dest = dir.join(format!("{}.jpg", &key[..24]));
     if cached_cover_is_image(&dest) {
         return Ok(dest.to_string_lossy().into_owned());
     }
@@ -585,9 +589,89 @@ fn read_cover_bytes(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, S
 }
 
 fn cover_image_magic(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\xff\xd8\xff") || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
-        || bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")
-        || bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+    cover_image_extension(bytes).is_some()
+}
+
+fn cover_image_extension(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\xff\xd8\xff") { Some("jpg") }
+    else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { Some("png") }
+    else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") { Some("gif") }
+    else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") { Some("webp") }
+    else { None }
+}
+
+fn cover_cache_path(root: &Path, url: &str) -> PathBuf {
+    let key = hex::encode(sha2::Sha256::digest(url.as_bytes()));
+    paths::user_data(root).join("cover_cache").join(format!("{}.jpg", &key[..24]))
+}
+
+fn is_remote_cover(value: &str) -> bool {
+    value.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+    })
+}
+
+/// Install and startup share the cache, URL policy, bounded reader and image types.
+/// On failure the caller keeps the URL, so cache retries and the next start still work.
+pub(crate) fn localize_role_cover(root: &Path, dir: &Path, cfg: &mut Value) -> Result<bool, String> {
+    localize_role_cover_with(root, dir, cfg, |url| resolve_cover_url(root, url))
+}
+
+fn localize_role_cover_with(
+    root: &Path, dir: &Path, cfg: &mut Value,
+    mut resolve: impl FnMut(&str) -> Result<String, String>,
+) -> Result<bool, String> {
+    let cover = cfg["cover"].as_str().unwrap_or_default().to_string();
+    if !is_remote_cover(cover.trim()) { return Ok(false); }
+    if crate::config::remote_cover_url(&cover).is_none() {
+        cfg["cover"] = json!("");
+        return Ok(true);
+    }
+    // A package's own file wins over a remote catalog value.
+    if let Some(name) = crate::characters::bundled_cover(dir, cfg) {
+        cfg["cover"] = json!(name);
+        return Ok(true);
+    }
+    // Migration must prefer the exact URL key, before filename-based banner hints.
+    let cached = cover_cache_path(root, &cover);
+    let source = if cached_cover_is_image(&cached) { cached }
+        else { PathBuf::from(resolve(&cover)?) };
+    let bytes = read_cover_bytes(fs::File::open(source).map_err(|e| e.to_string())?, crate::config::cover_max_bytes())?;
+    let ext = cover_image_extension(&bytes).ok_or("Invalid cover image")?;
+    let name = format!("cover.{ext}");
+    let temp = dir.join(format!(".cover-{}.tmp", crate::role_assets::unique()));
+    let saved = fs::write(&temp, &bytes).and_then(|_| fs::rename(&temp, dir.join(&name)));
+    if saved.is_err() { let _ = fs::remove_file(&temp); }
+    saved.map_err(|e| e.to_string())?;
+    cfg["cover"] = json!(name);
+    Ok(true)
+}
+
+fn migrate_role_covers_with(
+    root: &Path, mut resolve: impl FnMut(&str) -> Result<String, String>,
+) -> usize {
+    let mut changed = 0;
+    for entry in fs::read_dir(crate::synth::characters_dir(root)).into_iter().flatten().flatten() {
+        let dir = entry.path();
+        let Ok(mut cfg) = crate::characters::read_cfg(&dir) else { continue; };
+        let original = cfg["cover"].clone();
+        if !matches!(localize_role_cover_with(root, &dir, &mut cfg, &mut resolve), Ok(true)) { continue; }
+        // A download may take time. Preserve edits made while it was in flight.
+        let Ok(mut latest) = crate::characters::read_cfg(&dir) else { continue; };
+        if latest["cover"] != original { continue; }
+        latest["cover"] = cfg["cover"].clone();
+        if crate::characters::write_cfg(&dir, &latest).is_ok() { changed += 1; }
+    }
+    changed
+}
+
+pub(crate) fn start_role_cover_migration(app: &AppHandle, root: PathBuf) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let changed = migrate_role_covers_with(&root, |url| resolve_cover_url(&root, url));
+        crate::logging::shell_log!("role cover migration: {changed} updated");
+        if changed > 0 { let _ = app.emit("roles-changed", ()); }
+    });
 }
 
 fn cached_cover_is_image(path: &Path) -> bool {
@@ -671,9 +755,8 @@ pub(crate) fn format_size(n: u64) -> String {
 ///
 /// `pick_str` 除了 `x_i18n` 这种表，还认 `name_en` / `name_zh_Hant` 这类扁平写法
 /// （第三方源手写 YAML 常用），所以这里两种都搬。
-/// 清单封面（`cover_url` / `cover`）—— 第三方包自己不带封面文件，封面
-/// URL 只在清单里。装进 sidecar 的 `cover` 字段后，`voices` 列表的
-/// `resolve_cover` 对 http(s) 直通，模型页/首页直接 `<img src>` 拉远程。
+/// 清单封面（`cover_url` / `cover`）：包内没有图片时用于本地化下载，
+/// 下载失败才保留 URL，供缓存重试和下次启动迁移。
 fn entry_cover(entry: &Value) -> Option<Value> {
     let v = entry.get("cover_url").or_else(|| entry.get("cover"))?;
     let s = v.as_str().unwrap_or("").trim();
@@ -733,85 +816,72 @@ pub fn install_voice_pack_zip(
     official: bool,
     entry: Option<&Value>,
 ) -> Result<Value, String> {
+    install_voice_pack_zip_with(root, zip_path, voice_id, display_name, official, entry,
+        |dir, cfg| { let _ = localize_role_cover(root, dir, cfg); })
+}
+
+fn install_voice_pack_zip_with(
+    root: &Path, zip_path: &Path, voice_id: &str, display_name: &str,
+    official: bool, entry: Option<&Value>, localize: impl FnOnce(&Path, &mut Value),
+) -> Result<Value, String> {
     if !zip_path.is_file() {
         return Err(crate::i18n::te("s.760364197e", &(zip_path.display())));
     }
     let role_id = entry.and_then(crate::community_catalog::version_role_id);
-    let mut info = match role_id {
-        Some(ref role_id) => crate::characters::install_zip_as(root, zip_path, Some(role_id))?,
-        None => crate::characters::install_zip(root, zip_path)?,
-    };
+    crate::characters::install_zip_prepared(root, zip_path, role_id.as_deref(), |dir, id, config| {
+        let bundled = crate::characters::bundled_cover(dir, config);
+        let cfg = config.as_object_mut().expect("validated role config");
+        if let Some(ref name) = bundled { cfg.insert("cover".into(), json!(name)); }
 
-    // 广场条目里的 id / 名字优先于包内声明：清单是我们自己维护的，包是别人打的。
-    let id = info
-        .get("id")
-        .and_then(|v| v.as_str())
-        .unwrap_or_default()
-        .to_string();
-    let dir = PathBuf::from(
-        info.get("dir")
-            .and_then(|v| v.as_str())
-            .unwrap_or_default(),
-    );
+        if !display_name.is_empty() {
+            cfg.insert("name".into(), json!(display_name));
+        }
+        if !voice_id.is_empty() {
+            cfg.insert("catalog_id".into(), json!(voice_id));
+        }
+        if let Some(version) = entry.and_then(|e| e.get("community_version_id")) {
+            cfg.insert("community_version_id".into(), version.clone());
+        }
+        cfg.insert("id".into(), json!(id));
+        cfg.insert(
+            "source".into(),
+            json!(if official { "online_pack" } else { "thirdparty_pack" }),
+        );
+        cfg.insert("fabric_official".into(), json!(official));
 
-    let cfg_path = dir.join("config.json");
-    let mut cfg: Map<String, Value> = fs::read_to_string(&cfg_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
-
-    if !display_name.is_empty() {
-        cfg.insert("name".into(), json!(display_name));
-        info["name"] = json!(display_name);
-    }
-    if !voice_id.is_empty() {
-        cfg.insert("catalog_id".into(), json!(voice_id));
-    }
-    if let Some(version) = entry.and_then(|e| e.get("community_version_id")) {
-        cfg.insert("community_version_id".into(), version.clone());
-    }
-    cfg.insert("id".into(), json!(id));
-    cfg.insert(
-        "source".into(),
-        json!(if official { "online_pack" } else { "thirdparty_pack" }),
-    );
-    cfg.insert("fabric_official".into(), json!(official));
-
-    if let Some(e) = entry {
-        for k in [
-            "author",
-            "author_url",
-            "source_url",
-            "released",
-            "date",
-            "series",
-            "group",
-            "name_en",
-            "name_ja",
-            "name_zh_hant",
-            "series_en",
-            "series_ja",
-            "series_zh_hant",
-        ] {
-            // 包里已经写了的不覆盖：作者自己填的比清单里我们转录的更可信。
-            if cfg.get(k).and_then(|v| v.as_str()).unwrap_or("").is_empty() {
-                if let Some(v) = e.get(k).filter(|v| !v.as_str().unwrap_or("").is_empty()) {
-                    cfg.insert(k.to_string(), v.clone());
+        if let Some(e) = entry {
+            for k in [
+                "author",
+                "author_url",
+                "source_url",
+                "released",
+                "date",
+                "series",
+                "group",
+                "name_en",
+                "name_ja",
+                "name_zh_hant",
+                "series_en",
+                "series_ja",
+                "series_zh_hant",
+            ] {
+                // 包里已经写了的不覆盖：作者自己填的比清单里我们转录的更可信。
+                if cfg.get(k).and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+                    if let Some(v) = e.get(k).filter(|v| !v.as_str().unwrap_or("").is_empty()) {
+                        cfg.insert(k.to_string(), v.clone());
+                    }
+                }
+            }
+            let cover = cfg.get("cover").and_then(Value::as_str).unwrap_or_default();
+            if bundled.is_none() && !is_remote_cover(cover.trim()) {
+                if let Some(v) = entry_cover(e) {
+                    cfg.insert("cover".into(), v);
                 }
             }
         }
-        if cfg.get("cover").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
-            if let Some(v) = entry_cover(e) {
-                cfg.insert("cover".into(), v);
-            }
-        }
-    }
 
-    if let Ok(text) = serde_json::to_string_pretty(&Value::Object(cfg)) {
-        let _ = fs::write(&cfg_path, text);
-    }
-    Ok(info)
+        localize(dir, config);
+    })
 }
 
 /// Download + install one catalog voice entry.
