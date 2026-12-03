@@ -1,6 +1,6 @@
 import { peekCharacters, readCharacters } from "../lib/characters";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
-import { roleCoverSrc } from "../lib/cover";
+import { remoteCovers, roleCoverSrc, useCoverCache } from "../lib/cover";
 import { invoke } from "../lib/invoke";
 import { diagnosticContent, errorWithTitle, isCancelled, withFeature } from "../lib/diagnostics";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -74,10 +74,10 @@ const LANGS = ["zh", "ja", "en", "ko", "yue", "all_zh", "all_ja", "all_ko", "aut
 const PAGE_SIZE = 10;
 
 /** 角色包里的一份标注。 */
-function listsOf(roles: NonNullable<ReturnType<typeof peekCharacters>>): RoleList[] {
+function listsOf(roles: NonNullable<ReturnType<typeof peekCharacters>>, cache: Record<string, string>): RoleList[] {
   return roles.flatMap(role => (role.lists ?? []).map(l => ({
     key: `${role.id}/${l.file}`, roleId: role.id, role: role.name || role.id,
-    cover: roleCoverSrc(role) || undefined,
+    cover: roleCoverSrc(role, { cache }) || undefined,
     file: l.file, path: `${role.dir}/${l.file}`, rows: l.rows?.length ?? 0,
   })));
 }
@@ -295,10 +295,12 @@ function AnnotPageImpl() {
   }, [openPath, openCreate]);
 
   // 各角色自带的标注文件，未打开文件时列出来，点一下即可打开。
-  const [roleLists, setRoleLists] = useState<RoleList[]>(() => listsOf(peekCharacters() ?? []));
+  const [listRoles, setListRoles] = useState(() => peekCharacters() ?? []);
+  const coverCache = useCoverCache(remoteCovers(listRoles));
+  const roleLists = useMemo(() => listsOf(listRoles, coverCache), [listRoles, coverCache]);
   const loadRoleLists = useCallback(() => {
     if (!isTauri()) return;
-    void readCharacters().then(roles => setRoleLists(listsOf(roles))).catch(e => setErr(JSON.stringify(withFeature(e, "annotation"))));
+    void readCharacters().then(setListRoles).catch(e => setErr(JSON.stringify(withFeature(e, "annotation"))));
   }, []);
   useEffect(loadRoleLists, [loadRoleLists]);
   const roleGrid = useModelGrid();

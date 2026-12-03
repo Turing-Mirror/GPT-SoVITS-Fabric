@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "./invoke";
 import { coverSrc } from "./voices";
+import coverPolicy from "../../config/cover-policy.json";
+
+/** Only catalog HTTPS hosts may be fetched for an installed role. */
+export function isAllowedRemoteCover(value: string): boolean {
+  const cover = value.trim();
+  if (/[\u0000-\u001f\u007f\\]/.test(cover)) return false;
+  try {
+    const url = new URL(cover);
+    const authority = cover.match(/^https:\/\/([^/?#]*)/i)?.[1];
+    return url.protocol === "https:" && authority !== undefined && !authority.includes("@")
+      && !url.username && !url.password && coverPolicy.allowedHosts.includes(url.hostname);
+  } catch { return false; }
+}
 
 /**
  * 封面本地化：把远程封面 URL 交给 Rust 下载到 `User_Data/cover_cache/`
@@ -81,7 +94,12 @@ export function roleCoverSrc(
 ): string {
   const cover = (role?.cover ?? "").trim();
   if (!cover) return "";
-  if (/^https?:\/\//i.test(cover)) return resolveCover(cover, opts.cache ?? {});
+  if (/^https?:/i.test(cover)) {
+    if (!isAllowedRemoteCover(cover)) return "";
+    const cached = opts.cache?.[cover];
+    // Failed/missing cache entries keep generated art; never load a role URL directly.
+    return cached && !/^https?:/i.test(cached) ? coverSrc(cached) : "";
+  }
   if (!role?.cover_exists || !role?.dir) return "";
   const src = coverSrc(`${role.dir.replace(/[\\/]+$/, "")}/${cover}`);
   return src && opts.bust !== undefined ? `${src}?v=${opts.bust}` : src;
@@ -89,6 +107,6 @@ export function roleCoverSrc(
 
 /** 列表里需要本地化缓存的远程封面（交给 `useCoverCache`）。 */
 export function remoteCovers(roles: (RoleCover | null | undefined)[]): string[] {
-  const urls = roles.map((role) => (role?.cover ?? "").trim()).filter((cover) => /^https?:\/\//i.test(cover));
+  const urls = roles.map((role) => (role?.cover ?? "").trim()).filter(isAllowedRemoteCover);
   return [...new Set(urls)];
 }

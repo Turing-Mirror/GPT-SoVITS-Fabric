@@ -113,7 +113,7 @@ export function ModelsPage({
     return [...list].sort((a, b) => (sort === "refs" ? refCount(b) - refCount(a) : (a.name || a.id).localeCompare(b.name || b.id)));
   }, [roles, query, sort]);
   // 社区角色的封面是清单里的远程地址（包内没有文件），先本地化到 cover_cache，
-  // 拉不到再直连 —— 和商店/广场卡片同一套，国内访问间歇失败时不会整页空白。
+  // 未缓存成功时保留生成图，由已有重试补上封面。
   const coverCache = useCoverCache(useMemo(() => remoteCovers(roles), [roles]));
   const grid = useModelGrid();
   const paged = usePaged(shown, grid.pageSize, `${query}|${sort}`);
