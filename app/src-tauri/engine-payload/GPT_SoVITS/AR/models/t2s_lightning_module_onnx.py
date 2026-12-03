@@ -15,6 +15,7 @@ from AR.modules.lr_schedulers import WarmupCosineLRSchedule
 from AR.modules.optim import ScaledAdam
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class Text2SemanticLightningModule(LightningModule):
     def __init__(self, config, output_dir, is_train=True):
         super().__init__()
@@ -26,7 +27,7 @@ class Text2SemanticLightningModule(LightningModule):
             # print(self.load_state_dict(torch.load(pretrained_s1,map_location="cpu")["state_dict"]))
             print(
                 self.load_state_dict(
-                    torch.load(
+                    safe_torch_load(
                         pretrained_s1,
                         map_location="cpu",
                     )["weight"],

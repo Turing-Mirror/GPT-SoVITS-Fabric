@@ -224,6 +224,14 @@ pub fn run_stdin() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rejected_checkpoint_has_a_specific_user_facing_cause() {
+        let mut evidence = super::evidence(super::feature_for("synth_start"), false);
+        super::worker(&mut evidence, &serde_json::json!({
+            "message_code": "s.checkpointUnsafe", "message": "checkpoint_unsafe",
+        }));
+        assert_eq!(super::finish(&evidence).cause.unwrap().key, "s.checkpointUnsafe");
+    }
     use super::*;
     #[test]
     fn rejection_preserves_identity_and_unknown_training_scope() {

@@ -1,0 +1,13 @@
+{
+  "public_key": "dW50cnVzdGVkIGNvbW1lbnQ6IHRlc3QgcHVibGljIGtleQpSV1IwWlhOMGEyVjVNWlBpTWJiS1dPL2VsRU1LYkJQaW5LNWZoS2N5MG5RZFlya1QvSnp5N3dYMwo=",
+  "entry": {
+    "product": "com.turingmirror.gpt-sovits-fabric",
+    "version": "2.0.0",
+    "package_type": "gui_patch",
+    "sha256": "ca6c8758ef1f2045a28facfc801d830c30f8ffa00c6e0c6641c86a53ef580a6e",
+    "min_app_version": "1.0.0",
+    "signed_manifest": "{\"product\":\"com.turingmirror.gpt-sovits-fabric\",\"version\":\"2.0.0\",\"package_type\":\"gui_patch\",\"sha256\":\"ca6c8758ef1f2045a28facfc801d830c30f8ffa00c6e0c6641c86a53ef580a6e\",\"min_app_version\":\"1.0.0\"}",
+    "manifest_signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHRlc3Qgc2lnbmF0dXJlClJVUjBaWE4wYTJWNU1lSFNoMTQ1V2lWUExSK0J2UHZMVWNWZ2VoNkZQcFpiRHkraHI2RDlUV0hnbXljRlhyVnprQXJIbkhMcktQSVdLdnFEVFM2NVc5eFlTcW4rVzFGd1JRND0KdHJ1c3RlZCBjb21tZW50OiB0ZXN0IGZpeHR1cmUKVTBud2dIdzlxSXhpTEs0cnZsSkdCa3ZWcEtHWEVTbHg0ejErN1hObjd5Q2FnaEQya0h4cExLVzMxT05UNDlYQnNnU3BBUnJldXUwdlM0dXl1aDRvRFE9PQo=",
+    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHRlc3Qgc2lnbmF0dXJlClJVUjBaWE4wYTJWNU1mSWxDb1g3eDJ6dEREM0ZQU3Y4Mm91cnBGVWxUUUQ5NTdMZXoyQjlUQnc1VXpjS00rejl1SHVtWDVsM1JKMndRT1ZLZWw4c0kxTkdnV2diajY4eXl3ST0KdHJ1c3RlZCBjb21tZW50OiB0ZXN0IGZpeHR1cmUKQ2FjS2p3WStJdDRFWTJQSVhEYTNNQkVHbjhwU1YzTTFUOHM0VnlBZUcvaTVtOEZaelNYWGo0WjdiWjdrVUFFVC8raCt6c0xXSTN2ZERvMHdFMU9zQkE9PQo="
+  }
+}

@@ -85,6 +85,26 @@ pub fn compare_versions(a: &str, b: &str) -> i32 {
     }
 }
 
+pub(crate) fn valid_version(value: &str) -> bool {
+    let (base, tag) = value.split_once('-').map_or((value, None), |(b, t)| (b, Some(t)));
+    let parts: Vec<_> = base.split('.').collect();
+    if parts.len() != 3 || parts.iter().any(|s| s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit())) {
+        return false;
+    }
+    if let Some(tag) = tag {
+        let n = tag.strip_prefix("hotfix").or_else(|| tag.strip_prefix("part"));
+        if !n.is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) && s.parse::<i64>().is_ok_and(|n| n > 0)) {
+            return false;
+        }
+    }
+    parse_version(value).is_some()
+}
+
+fn metadata_timeout_secs() -> u64 {
+    std::env::var("GSV_UPDATE_METADATA_TIMEOUT_SECS").ok()
+        .and_then(|v| v.parse().ok()).filter(|v| *v > 0).unwrap_or(20)
+}
+
 fn field<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(|x| x.as_str()).unwrap_or("")
 }
@@ -99,13 +119,13 @@ fn applied_ui_version() -> String {
     let Some(dir) = ui_assets::external_dir() else {
         return String::new();
     };
-    let Ok(text) = std::fs::read_to_string(dir.join("tm_package.json")) else {
+    let Ok(text) = std::fs::read_to_string(dir.join(crate::signed_update::RECEIPT)) else {
         return String::new();
     };
     let Ok(v) = serde_json::from_str::<Value>(&text) else {
         return String::new();
     };
-    field(&v, "version").to_string()
+    crate::signed_update::verify(&v).map(|m| m.version).unwrap_or_default()
 }
 
 /// 本机的「有效版本」：exe 和界面里更新的那一个。
@@ -208,6 +228,8 @@ fn decide(cat: &Value, local: &str, exe_version: &str) -> Value {
 /// Ask the catalog whether a newer build exists.
 pub fn check(timeout_secs: u64) -> Result<Value, String> {
     let cat = catalog::fetch_remote_catalog(timeout_secs)?;
+    let entry = gui_entry(&cat);
+    if !entry.is_null() { crate::signed_update::verify(&entry)?; }
     Ok(decide(&cat, &effective_version(), APP_VERSION))
 }
 
@@ -233,9 +255,18 @@ pub fn apply_gui_patch(
     // absent sha256 in the catalog would mean "apply whatever this URL
     // returns" — for code that becomes the UI. Refuse instead of trusting the
     // feed to always be well-formed.
-    if sha256.chars().filter(|c| c.is_ascii_hexdigit()).count() != 64 {
+    if sha256.len() != 64 || !sha256.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(crate::i18n::t("s.a6af760282"));
     }
+    // Fetch and authenticate again here. IPC arguments and a previous UI check
+    // are not evidence of publisher authorization.
+    let cat = catalog::fetch_remote_catalog(metadata_timeout_secs())?;
+    let entry = gui_entry(&cat);
+    let manifest = crate::signed_update::verify(&entry)?;
+    if manifest.package_type != "gui_patch" || field(&entry, "url") != url || manifest.sha256 != sha256 {
+        return Err(crate::signed_update::invalid());
+    }
+    crate::signed_update::require_newer(&manifest, &effective_version(), APP_VERSION)?;
     let target = ui_assets::external_dir()
         .ok_or(crate::i18n::t("s.6462f5c407"))?;
 
@@ -244,16 +275,26 @@ pub fn apply_gui_patch(
     let zip = cache.join("gui_patch.zip");
     download::download_file(&[url.to_string()], &zip, sha256, cancel, None)
         .map_err(|e| crate::i18n::te("s.acc7dfe816", &(e)))?;
+    crate::signed_update::verify_file(&zip, &entry)?;
 
     let stage = staging_dir(root);
     let _ = std::fs::remove_dir_all(&stage);
-    extract::extract_zip(&zip, &stage).map_err(|e| crate::i18n::te("s.0350fdf3a0", &(e)))?;
+    if let Err(error) = extract::extract_zip(&zip, &stage) {
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err(crate::i18n::te("s.0350fdf3a0", &error));
+    }
 
     // The zip may or may not have a single top-level folder.
     let payload = single_child_dir(&stage).unwrap_or_else(|| stage.clone());
     if !payload.join("index.html").is_file() {
         let _ = std::fs::remove_dir_all(&stage);
         return Err(crate::i18n::t("s.f0098a67e2"));
+    }
+    // Keep the signed receipt with the installed UI. Future downgrade checks
+    // never trust the old, editable tm_package.json version.
+    if let Err(error) = std::fs::write(payload.join(crate::signed_update::RECEIPT), entry.to_string()) {
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err(error.to_string());
     }
 
     // Keep the previous UI next to the new one until the swap succeeds.
@@ -305,6 +346,12 @@ pub async fn run_app_updater(app: &tauri::AppHandle) -> Result<Value, String> {
     // Without a signing key pair there is nothing to verify against, and
     // shipping an unverified exe replacement is worse than not having the
     // feature. Say so plainly instead of failing with a plugin error.
+    let catalog = tauri::async_runtime::spawn_blocking(|| catalog::fetch_remote_catalog(metadata_timeout_secs()))
+        .await.map_err(|e| e.to_string())??;
+    let entry = gui_entry(&catalog);
+    let manifest = crate::signed_update::verify(&entry)?;
+    if manifest.package_type != "full_package" { return Err(crate::signed_update::invalid()); }
+    crate::signed_update::require_newer(&manifest, &effective_version(), APP_VERSION)?;
     let updater = app
         .updater()
         .map_err(|_| crate::i18n::t("s.6a3b354477"))?;
@@ -316,10 +363,17 @@ pub async fn run_app_updater(app: &tauri::AppHandle) -> Result<Value, String> {
         return Ok(json!({"available": false, "local": APP_VERSION}));
     };
     let version = update.version.clone();
-    update
-        .download_and_install(|_chunk, _total| {}, || {})
+    if version != manifest.version || update.signature != field(&entry, "signature") {
+        return Err(crate::signed_update::invalid());
+    }
+    let bytes = update.download(|_chunk, _total| {}, || {})
         .await
         .map_err(|e| crate::download::plain_error(&e.to_string()))?;
+    use sha2::{Digest, Sha256};
+    if hex::encode(Sha256::digest(&bytes)) != manifest.sha256 {
+        return Err(crate::signed_update::invalid());
+    }
+    update.install(bytes).map_err(|e| crate::download::plain_error(&e.to_string()))?;
     Ok(json!({
         "available": true,
         "installed": true,

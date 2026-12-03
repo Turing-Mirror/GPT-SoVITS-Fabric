@@ -8,9 +8,10 @@ from ERes2NetV2 import ERes2NetV2
 import kaldi as Kaldi
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class SV:
     def __init__(self, device, is_half):
-        pretrained_state = torch.load(sv_path, map_location="cpu", weights_only=False)
+        pretrained_state = safe_torch_load(sv_path, map_location="cpu", weights_only=True)
         embedding_model = ERes2NetV2(baseWidth=24, scale=4, expansion=4)
         embedding_model.load_state_dict(pretrained_state)
         embedding_model.eval()

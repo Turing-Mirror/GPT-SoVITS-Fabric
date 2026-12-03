@@ -76,9 +76,12 @@ def verify_release(version: str, directory: Path) -> dict:
         raise ValueError("Publish the stable GitHub release first.")
     name = setup_name(version)
     run("gh", "release", "download", tag, "--repo", PRODUCT, "--dir", directory, "--clobber",
-        "--pattern", name, "--pattern", name + ".sig", "--pattern", name + ".sha256")
+        "--pattern", name, "--pattern", name + ".sig", "--pattern", name + ".sha256",
+        "--pattern", name + ".release.json")
     installer = directory / name
     run("node", ROOT / "scripts/verify_setup_signature.mjs", installer, ROOT / "app/src-tauri/tauri.conf.json")
+    run("node", ROOT / "scripts/sign_update.mjs", "--verify", installer)
+    envelope = read_json(directory / (name + ".release.json"))
     sha = hashlib.sha256(installer.read_bytes()).hexdigest()
     return {
         "name": name,
@@ -86,6 +89,7 @@ def verify_release(version: str, directory: Path) -> dict:
         "size_bytes": installer.stat().st_size,
         "signature": (directory / (name + ".sig")).read_text(encoding="utf-8").strip(),
         "pub_date": release["publishedAt"],
+        "release_metadata": envelope,
     }
 
 
@@ -102,6 +106,11 @@ def prepare_catalog(repo: Path, version: str, signed: dict, notes: list[str]) ->
     body = "\n".join(notes)
     app.update(sha256=signed["sha256"], size_bytes=signed["size_bytes"], version=version,
                name=signed["name"], ota_name=signed["name"], url=url, notes=body)
+    metadata = signed["release_metadata"]
+    for field in ("version", "sha256"):
+        if metadata[field] != app[field]:
+            raise ValueError("Release metadata differs from Setup")
+    app.update({field: metadata[field] for field in ("signature", "signed_manifest", "manifest_signature", "min_app_version", "package_type")})
     app.pop("release_tag", None)
     app.pop("urls", None)
     write_json(sources_path, sources)

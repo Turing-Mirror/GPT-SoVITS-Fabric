@@ -2,6 +2,26 @@
 
 整体流程和两款 Fabric 共用的地址见官网仓库 `docs/fabric-release-v1.md`。本文写 GPT-SoVITS Fabric 的具体操作。
 
+## 安全更新格式 v1
+
+安装包和界面补丁现在均需发布者签名。使用现有 Tauri 更新公钥和 release 环境的 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；不创建第二套正式密钥。
+
+工作流同时构建 `GPT-SoVITS-Fabric-GUI-X.Y.Z.zip`。release job 用 `tauri signer sign` 分别签名文件及其 `.manifest.json`，再生成 `.release.json`。清单签名绑定 `product`（Tauri identifier）、`version`、`package_type`、`sha256`、`min_app_version`；包文件另有独立 `signature`。客户端在解压前验证两份签名，仅接受比程序和已认证界面版本更高的版本。
+
+界面补丁的最低程序版本由 workflow 输入 `gui_min_app_version` 设置，留空时为本次发布版本。它必须是确实支持此界面命令的最低原生版本；不应为绕过检查而调低。安装包的最低版本配置为 workflow 的 `FULL_UPDATE_MIN_VERSION`，默认 `0.0.0`。
+
+本地构建和签名示例：
+
+```powershell
+python scripts/build_gui_patch.py
+node scripts/sign_update.mjs --sign dist/GPT-SoVITS-Fabric-GUI-X.Y.Z.zip X.Y.Z gui_patch 最低程序版本
+node scripts/sign_update.mjs --verify dist/GPT-SoVITS-Fabric-GUI-X.Y.Z.zip
+```
+
+运行签名前应在环境中提供现有签名秘密；不要将它写进命令行、清单或仓库。`.release.json` 中的 `signature`、`signed_manifest`、`manifest_signature`、`min_app_version`、`package_type` 必须原样复制到发布仓 `catalog/sources.json` 的 `app` 段。`signed_manifest` 是已签名的精确 UTF-8 字符串，不得重新排版。GUI 补丁还需将 `app.url` 指向相应 ZIP；`app.version`、`sha256`、大小与该补丁一致。`build_catalog.py` 保留这些字段，`cnb_release.py` 会下载并核对完整安装包的 `.release.json` 后再更新清单。
+
+首次交付本修复应使用完整安装包。新的客户端会拒绝旧的无签名清单和补丁；仅在网站填 SHA-256 不足以恢复更新。签名后的文件可放在现有下载镜像，镜像不持有签名密钥。本任务只修改本地脚本与 CI，没有发布或部署。
+
 ## 1. 准备版本
 
 运行 `python scripts/shell_version.py --set X.Y.Z` 同步版本号。在 `docs/releases/X.Y.Z.md` 写用户能看到的变化，每行一条。推送 `main`。

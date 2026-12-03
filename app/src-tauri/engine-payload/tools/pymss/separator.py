@@ -276,6 +276,7 @@ def _apollo_state_dict_path(model_path):
     return model_path
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def _load_state_dict(model_type, model_path, device):
     """Load state dict.
 
@@ -292,17 +293,17 @@ def _load_state_dict(model_type, model_path, device):
     if model_type == "htdemucs":
         stubbed_modules = _install_demucs_pickle_stubs()
         try:
-            state_dict = torch.load(model_path, map_location=map_location, weights_only=False)
+            state_dict = safe_torch_load(model_path, map_location=map_location, weights_only=True)
         finally:
             _restore_modules(stubbed_modules)
         return _unwrap_state_dict(state_dict)
     if model_type == "apollo":
         model_path = _apollo_state_dict_path(model_path)
-        return _unwrap_state_dict(torch.load(model_path, map_location=map_location, weights_only=False))
+        return _unwrap_state_dict(safe_torch_load(model_path, map_location=map_location, weights_only=True))
     try:
-        return _unwrap_state_dict(torch.load(model_path, map_location=map_location, weights_only=True, mmap=True))
+        return _unwrap_state_dict(safe_torch_load(model_path, map_location=map_location, weights_only=True, mmap=True))
     except (TypeError, ValueError, RuntimeError):
-        return _unwrap_state_dict(torch.load(model_path, map_location=map_location, weights_only=True))
+        return _unwrap_state_dict(safe_torch_load(model_path, map_location=map_location, weights_only=True))
 
 
 @contextmanager

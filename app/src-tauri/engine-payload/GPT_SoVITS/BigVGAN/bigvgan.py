@@ -203,6 +203,7 @@ class AMPBlock2(torch.nn.Module):
             remove_weight_norm(l)
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class BigVGAN(
     torch.nn.Module,
     PyTorchModelHubMixin,
@@ -402,7 +403,7 @@ class BigVGAN(
                 local_files_only=local_files_only,
             )
 
-        checkpoint_dict = torch.load(model_file, map_location=map_location)
+        checkpoint_dict = safe_torch_load(model_file, map_location=map_location)
 
         try:
             model.load_state_dict(checkpoint_dict["generator"])

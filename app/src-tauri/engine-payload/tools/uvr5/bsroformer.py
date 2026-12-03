@@ -13,6 +13,7 @@ from tqdm import tqdm
 warnings.filterwarnings("ignore")
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class Roformer_Loader:
     def get_config(self, config_path):
         with open(config_path, "r", encoding="utf-8") as f:
@@ -292,7 +293,7 @@ class Roformer_Loader:
 
         print("Detected model type: {}".format(self.model_type))
         model = self.get_model_from_config()
-        state_dict = torch.load(model_path, map_location="cpu")
+        state_dict = safe_torch_load(model_path, map_location="cpu")
         model.load_state_dict(state_dict)
 
         if is_half == False:

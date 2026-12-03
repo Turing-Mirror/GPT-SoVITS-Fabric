@@ -16,6 +16,7 @@ from lib.lib_v5.nets_new import CascadedNet
 from lib.utils import inference
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class AudioPre:
     def __init__(self, agg, model_path, device, is_half, tta=False):
         self.model_path = model_path
@@ -31,7 +32,7 @@ class AudioPre:
         }
         mp = ModelParameters("%s/lib/lib_v5/modelparams/4band_v2.json" % parent_directory)
         model = Nets.CascadedASPPNet(mp.param["bins"] * 2)
-        cpk = torch.load(model_path, map_location="cpu")
+        cpk = safe_torch_load(model_path, map_location="cpu")
         model.load_state_dict(cpk)
         model.eval()
         if is_half:
@@ -203,7 +204,7 @@ class AudioPreDeEcho:
         mp = ModelParameters("%s/lib/lib_v5/modelparams/4band_v3.json" % parent_directory)
         nout = 64 if "DeReverb" in model_path else 48
         model = CascadedNet(mp.param["bins"] * 2, nout)
-        cpk = torch.load(model_path, map_location="cpu")
+        cpk = safe_torch_load(model_path, map_location="cpu")
         model.load_state_dict(cpk)
         model.eval()
         if is_half:

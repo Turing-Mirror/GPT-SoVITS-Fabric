@@ -365,7 +365,7 @@ pub fn t_msg(code: &str) -> String {
     if code.is_empty() {
         return String::new();
     }
-    let key = if code.starts_with("msg.") {
+    let key = if code.starts_with("msg.") || code.starts_with("s.") {
         code.to_string()
     } else {
         format!("msg.{code}")

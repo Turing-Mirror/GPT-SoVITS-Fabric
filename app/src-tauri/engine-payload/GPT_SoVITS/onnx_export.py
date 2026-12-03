@@ -83,10 +83,11 @@ class T2SEncoder(nn.Module):
         return self.encoder(all_phoneme_ids, bert), prompt
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class T2SModel(nn.Module):
     def __init__(self, t2s_path, vits_model):
         super().__init__()
-        dict_s1 = torch.load(t2s_path, map_location="cpu")
+        dict_s1 = safe_torch_load(t2s_path, map_location="cpu")
         self.config = dict_s1["config"]
         self.t2s_model = Text2SemanticLightningModule(self.config, "ojbk", is_train=False)
         self.t2s_model.load_state_dict(dict_s1["weight"])
@@ -192,7 +193,7 @@ class T2SModel(nn.Module):
 class VitsModel(nn.Module):
     def __init__(self, vits_path):
         super().__init__()
-        dict_s2 = torch.load(vits_path, map_location="cpu")
+        dict_s2 = safe_torch_load(vits_path, map_location="cpu")
         self.hps = dict_s2["config"]
         if dict_s2["weight"]["enc_p.text_embedding.weight"].shape[0] == 322:
             self.hps["model"]["version"] = "v1"

@@ -516,6 +516,7 @@ def init_bigvgan():
         bigvgan_model = bigvgan_model.to(device)
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def init_hifigan():
     global hifigan_model, bigvgan_model
     hifigan_model = Generator(
@@ -531,7 +532,7 @@ def init_hifigan():
     )
     hifigan_model.eval()
     hifigan_model.remove_weight_norm()
-    state_dict_g = torch.load(
+    state_dict_g = safe_torch_load(
         "%s/GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth" % (now_dir,), map_location="cpu"
     )
     print("loading vocoder", hifigan_model.load_state_dict(state_dict_g))
@@ -712,7 +713,7 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
         sovits = get_sovits_weights("GPT_SoVITS/pretrained_models/gsv-v4-pretrained/s2Gv4.pth")
         init_hifigan()
 
-    dict_s1 = torch.load("GPT_SoVITS/pretrained_models/s1v3.ckpt")
+    dict_s1 = safe_torch_load("GPT_SoVITS/pretrained_models/s1v3.ckpt")
     raw_t2s = get_raw_t2s_model(dict_s1).to(device)
     print("#### get_raw_t2s_model ####")
     print(raw_t2s.config)
@@ -1141,7 +1142,7 @@ def export_2(version="v3"):
 
     logger.info("cfm ok")
 
-    dict_s1 = torch.load("GPT_SoVITS/pretrained_models/s1v3.ckpt")
+    dict_s1 = safe_torch_load("GPT_SoVITS/pretrained_models/s1v3.ckpt")
     # v2 的 gpt 也可以用
     # dict_s1 = torch.load("GPT_SoVITS/pretrained_models/gsv-v2final-pretrained/s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt")
     raw_t2s = get_raw_t2s_model(dict_s1).to(device)

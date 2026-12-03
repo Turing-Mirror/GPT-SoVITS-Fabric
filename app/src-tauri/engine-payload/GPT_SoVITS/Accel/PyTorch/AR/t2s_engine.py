@@ -53,6 +53,7 @@ def synchronize_device(device: torch.device) -> None:
         pass
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class T2SEngine(T2SEngineProtocol):
     def __init__(
         self,
@@ -348,10 +349,10 @@ class T2SEngine(T2SEngineProtocol):
         decoder_cls_name = "T2SDecoder"
         decoder_mod = import_module(module_path, package=__package__)
         decoder_cls: type[T2SDecoderABC] = getattr(decoder_mod, decoder_cls_name)
-        load_options = {"map_location": "cpu", "weights_only": False}
+        load_options = {"map_location": "cpu", "weights_only": True}
         if "mmap" in signature(torch.load).parameters:
             load_options["mmap"] = True
-        dict_s1 = torch.load(weights_path, **load_options)
+        dict_s1 = safe_torch_load(weights_path, **load_options)
         config = dict_s1["config"]
         decoder_options = {"max_batch_size": max_batch_size}
         if max_seq_length is not None:

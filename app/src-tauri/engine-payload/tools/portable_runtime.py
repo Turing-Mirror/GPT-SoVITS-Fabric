@@ -80,6 +80,8 @@ def prepare_transformers_flash_attention() -> None:
 
 
 def activate(*, change_cwd: bool = False) -> None:
+    # Includes indirect library loaders (Lightning, transformers and fairseq).
+    os.environ["TORCH_FORCE_WEIGHTS_ONLY_LOAD"] = "1"
     global _ACTIVE
     if change_cwd:
         os.chdir(PROJECT_ROOT)

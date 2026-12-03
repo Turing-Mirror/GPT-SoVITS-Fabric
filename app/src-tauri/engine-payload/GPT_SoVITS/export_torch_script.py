@@ -44,6 +44,7 @@ def init_sv_cn(device, is_half):
     sv_cn_model = SV(device, is_half)
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def load_sovits_new(sovits_path):
     f = open(sovits_path, "rb")
     meta = f.read(2)
@@ -52,8 +53,8 @@ def load_sovits_new(sovits_path):
         bio = BytesIO()
         bio.write(data)
         bio.seek(0)
-        return torch.load(bio, map_location="cpu", weights_only=False)
-    return torch.load(sovits_path, map_location="cpu", weights_only=False)
+        return safe_torch_load(bio, map_location="cpu", weights_only=True)
+    return safe_torch_load(sovits_path, map_location="cpu", weights_only=True)
 
 
 def get_raw_t2s_model(dict_s1) -> Text2SemanticLightningModule:
@@ -672,7 +673,7 @@ def export(gpt_path, vits_path, ref_audio_path, ref_text, output_path, export_be
 
     # gpt_path = "GPT_weights_v2/xw-e15.ckpt"
     # dict_s1 = torch.load(gpt_path, map_location=device)
-    dict_s1 = torch.load(gpt_path, weights_only=False)
+    dict_s1 = safe_torch_load(gpt_path, weights_only=True)
     raw_t2s = get_raw_t2s_model(dict_s1).to(device)
     print("#### get_raw_t2s_model ####")
     print(raw_t2s.config)
@@ -770,7 +771,7 @@ def export_prov2(
 
     # gpt_path = "GPT_weights_v2/xw-e15.ckpt"
     # dict_s1 = torch.load(gpt_path, map_location=device)
-    dict_s1 = torch.load(gpt_path, weights_only=False)
+    dict_s1 = safe_torch_load(gpt_path, weights_only=True)
     raw_t2s = get_raw_t2s_model(dict_s1).to(device)
     print("#### get_raw_t2s_model ####")
     print(raw_t2s.config)

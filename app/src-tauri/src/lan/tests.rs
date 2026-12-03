@@ -34,23 +34,19 @@ impl TestServer {
             address: "127.0.0.1".into(),
             port,
         };
-        let (stop, mut rx) = watch::channel(false);
+        let (stop, rx) = watch::channel(false);
         let router = transport::router(lan.clone(), base.clone(), rx.clone());
+        let tls = lan.tls.server_config(&["127.0.0.1".parse().unwrap()]).unwrap();
+        let client = reqwest::Client::builder().no_proxy()
+            .add_root_certificate(reqwest::Certificate::from_der(lan.tls.ca_certificate().as_ref()).unwrap())
+            .build().unwrap();
         let task = tokio::spawn(async move {
-            axum::serve(
-                listener,
-                router.into_make_service_with_connect_info::<SocketAddr>(),
-            )
-            .with_graceful_shutdown(async move {
-                let _ = rx.changed().await;
-            })
-            .await
-            .unwrap();
+            transport::serve_tls(listener, router, tls, rx).await.unwrap();
         });
         Self {
             lan,
             base,
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client,
             stop,
             task,
             root,
@@ -64,6 +60,15 @@ impl TestServer {
             .header("X-TRM-CSRF", csrf)
             .header("Content-Type", "application/json")
             .body(body.to_string())
+    }
+    async fn websocket(&self, request: tokio_tungstenite::tungstenite::http::Request<()>)
+        -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(self.lan.tls.ca_certificate()).unwrap();
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth();
+        tokio_tungstenite::connect_async_tls_with_config(request, None, false,
+            Some(tokio_tungstenite::Connector::Rustls(Arc::new(config)))).await.unwrap().0
     }
     async fn pair(&self) -> (String, Value) {
         let invite = self.lan.invite().unwrap();
@@ -80,7 +85,7 @@ impl TestServer {
         assert_eq!(response.status(), 200);
         let set = response.headers()["set-cookie"].to_str().unwrap();
         assert!(
-            set.contains("HttpOnly") && set.contains("SameSite=Strict") && !set.contains("Domain=")
+            set.contains("HttpOnly") && set.contains("Secure") && set.contains("SameSite=Strict") && !set.contains("Domain=")
         );
         let cookie = set.split(';').next().unwrap().to_owned();
         let response = self
@@ -90,6 +95,7 @@ impl TestServer {
             .send()
             .await
             .unwrap();
+        assert!(response.headers()["set-cookie"].to_str().unwrap().contains("Secure"));
         (cookie, json_response(response).await)
     }
     async fn rpc(&self, cookie: &str, csrf: &str, cmd: &str, args: Value, id: &str) -> Value {
@@ -134,6 +140,15 @@ impl TestServer {
 #[tokio::test]
 async fn browser_pair_control_rpc_events_upload_revoke() {
     let server = TestServer::start().await;
+    let untrusted = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert!(untrusted.get(&server.base).send().await.is_err(), "an untrusted CA must fail");
+    let plain = server.base.replace("https:", "http:");
+    assert!(server.client.get(plain).send().await.is_err(), "plaintext is never served");
+    let invite = server.lan.invite().unwrap();
+    assert_eq!(invite["tls"], true);
+    assert_eq!(invite["fingerprint"], server.lan.tls.fingerprint().base64);
+    assert!(invite["url"].as_str().unwrap().starts_with("https://"));
+    assert!(invite["url"].as_str().unwrap().contains("&ca="));
     let page = server.client.get(&server.base).send().await.unwrap();
     assert_eq!(page.status(), 200);
     assert_eq!(page.headers()["cache-control"], "no-store");
@@ -181,7 +196,7 @@ async fn browser_pair_control_rpc_events_upload_revoke() {
         .await;
     assert_eq!(read["ok"], true);
     assert!(read["result"].get("wallpaper_path").is_none());
-    let mut request = format!("{}/lan/events", server.base.replace("http:", "ws:"))
+    let mut request = format!("{}/lan/events", server.base.replace("https:", "wss:"))
         .into_client_request()
         .unwrap();
     request
@@ -190,7 +205,7 @@ async fn browser_pair_control_rpc_events_upload_revoke() {
     request
         .headers_mut()
         .insert("Cookie", cookie.parse().unwrap());
-    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    let mut socket = server.websocket(request).await;
     let initial = socket.next().await.unwrap().unwrap().into_text().unwrap();
     assert!(initial.contains("control.changed"));
     let args = json!({"patch":{"synth_speed":1.2}});
@@ -461,6 +476,7 @@ fn persisted_identity_survives_restart_without_persisting_session_secrets() {
     *session.lease.lock().unwrap() =
         Some(lan.leases.acquire(session.holder.clone(), false).unwrap());
     let boot = lan.boot_id.clone();
+    let fingerprint = lan.tls.fingerprint();
     let instance = lan.devices.instance();
     let csrf = session.csrf.token().to_owned();
     let saved =
@@ -471,6 +487,7 @@ fn persisted_identity_survives_restart_without_persisting_session_secrets() {
     drop(lan);
     let reopened = Lan::open(root.clone(), root.join("frontend"), None).unwrap();
     assert_eq!(reopened.devices.instance(), instance);
+    assert_eq!(reopened.tls.fingerprint(), fingerprint);
     assert_ne!(reopened.boot_id, boot);
     assert!(reopened.devices.authorize(&credential.token).is_some());
     assert_ne!(reopened.session("browser-test").unwrap().csrf.token(), csrf);
@@ -495,7 +512,7 @@ async fn occupied_port_fails_without_switching_and_shutdown_is_announced() {
         .await
         .is_err());
     let (cookie, _) = server.pair().await;
-    let mut request = format!("{}/lan/events", server.base.replace("http:", "ws:"))
+    let mut request = format!("{}/lan/events", server.base.replace("https:", "wss:"))
         .into_client_request()
         .unwrap();
     request
@@ -504,7 +521,7 @@ async fn occupied_port_fails_without_switching_and_shutdown_is_announced() {
     request
         .headers_mut()
         .insert("Cookie", cookie.parse().unwrap());
-    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    let mut socket = server.websocket(request).await;
     socket.next().await.unwrap().unwrap();
     server.stop.send(true).unwrap();
     let stopping = tokio::time::timeout(Duration::from_secs(2), socket.next())

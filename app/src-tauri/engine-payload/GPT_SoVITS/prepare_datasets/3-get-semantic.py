@@ -56,6 +56,7 @@ logging.getLogger("numba").setLevel(logging.WARNING)
 
 hubert_dir = "%s/4-cnhubert" % (opt_dir)
 semantic_path = "%s/6-name2semantic-%s.tsv" % (opt_dir, i_part)
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 if os.path.exists(semantic_path) == False:
     os.makedirs(opt_dir, exist_ok=True)
 
@@ -82,7 +83,7 @@ if os.path.exists(semantic_path) == False:
     # utils.load_checkpoint(pretrained_s2G, vq_model, None, True)
     print(
         vq_model.load_state_dict(
-            torch.load(pretrained_s2G, map_location="cpu", weights_only=False)["weight"], strict=False
+            safe_torch_load(pretrained_s2G, map_location="cpu", weights_only=True)["weight"], strict=False
         )
     )
 
@@ -90,7 +91,7 @@ if os.path.exists(semantic_path) == False:
         hubert_path = "%s/%s.pt" % (hubert_dir, wav_name)
         if os.path.exists(hubert_path) == False:
             return
-        ssl_content = torch.load(hubert_path, map_location="cpu")
+        ssl_content = safe_torch_load(hubert_path, map_location="cpu")
         if is_half == True:
             ssl_content = ssl_content.half().to(device)
         else:

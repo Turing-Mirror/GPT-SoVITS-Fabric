@@ -25,7 +25,11 @@ path = "src/bin/catalog-check.rs"
 
 [dependencies]
 fabric-diagnostics = { git = "https://github.com/Turing-Mirror/fabric-diagnostics.git", rev = "606d114cac77f1bcd70abe45ed3a5fd64131f497" }
-trm-app-protocol = { path = "../../../trm-app-protocol", features = ["lan"] }
+trm-app-protocol = { path = "../../../trm-app-protocol", features = ["lan", "lan-tls"] }
+axum-server = { version = "0.8", default-features = false, features = ["tls-rustls-no-provider"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+base64 = "0.23.1"
+minisign-verify = "0.2"
 axum = { version = "0.8.9", features = ["ws"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 tower = { version = "0.5", features = ["util"] }
@@ -98,4 +102,4 @@ name = "gpt-sovits-fabric-mcp"
 path = "src/bin/mcp.rs"
 
 [dev-dependencies]
-tokio-tungstenite = "=0.30.0"
+tokio-tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }

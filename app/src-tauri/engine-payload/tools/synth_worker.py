@@ -111,6 +111,8 @@ OUT_FORMATS = {"wav", "flac"}
 _REQUEST_ID = None
 
 def emit(**kw) -> None:
+    if kw.get("event") == "error" and "checkpoint_unsafe" in str(kw):
+        kw["message_code"] = "s.checkpointUnsafe"
     kw.setdefault("request_id", _REQUEST_ID)
     if kw.get("event") == "error":
         import traceback

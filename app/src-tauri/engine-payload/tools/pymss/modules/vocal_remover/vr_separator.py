@@ -67,6 +67,7 @@ def _fuse_sequential_conv_bn(module):
     return fused
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class VRSeparator(CommonSeparator):
     def __init__(self, common_config, arch_config):
         super().__init__(common_config)
@@ -166,12 +167,7 @@ class VRSeparator(CommonSeparator):
         else:
             self.model_run = determine_model_capacity(self.model_params.param["bins"] * 2, nn_arch_size)
 
-        try:
-            state_dict = torch.load(self.model_path, map_location="cpu", weights_only=True)
-        except TypeError:
-            state_dict = torch.load(self.model_path, map_location="cpu")
-        except Exception:
-            state_dict = torch.load(self.model_path, map_location="cpu", weights_only=False)
+        state_dict = safe_torch_load(self.model_path, map_location="cpu")
         self.model_run.load_state_dict(state_dict)
         self.model_run.eval()
         if self.fuse_conv_bn:

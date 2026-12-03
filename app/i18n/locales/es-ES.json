@@ -246,6 +246,15 @@
     }
   },
   "s": {
+    "checkpointUnsafe": "此模型无法安全加载。请使用仅包含权重和配置数据的模型文件。",
+    "updateSignatureInvalid": "更新包或发布清单的签名无效，无法安装。",
+    "updateDowngrade": "此更新版本不高于已安装版本，无法安装。",
+    "updateMinimumVersion": "当前程序版本不满足此更新的最低要求，请先安装完整更新。",
+    "lanExportCa": "导出局域网证书",
+    "lanTlsTrustTitle": "信任局域网证书",
+    "lanTlsTrustHint": "首次连接前，请从本机导出证书，通过可信方式传到设备并核对下方 SHA-256，再在设备中信任该证书。请勿跳过浏览器证书警告。",
+    "lanCaFingerprint": "证书 SHA-256：{fingerprint}",
+    "lanSpkiFingerprint": "配对 CA 公钥指纹：{fingerprint}",
     "lanListenFailed": "No se puede escuchar en {address}:{port}: {error}",
     "lanFirewallHint": "Es posible que el Firewall de Windows no permita la entrada TCP {port}. Permita este programa en redes privadas en el firewall.",
     "accountHttpsRequired": "La dirección de la cuenta debe usar HTTPS.",

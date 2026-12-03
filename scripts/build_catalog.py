@@ -330,6 +330,14 @@ def build(src: dict, rep: Report, modelscope: dict[str, str] | None = None) -> d
             "sha256": sha,
             "size_bytes": size,
         }
+        for field in ("signature", "signed_manifest", "manifest_signature"):
+            if app.get(field):
+                gui[field] = app[field]
+        if gui["package_type"] == "gui_patch":
+            gui["kind"] = "zip"
+            gui["url"] = str(app.get("url") or "")
+            if not all(app.get(field) for field in ("signature", "signed_manifest", "manifest_signature", "min_app_version")):
+                rep.error("app: GUI patches require signed payload and release metadata")
         if app.get("min_app_version"):
             gui["min_app_version"] = str(app["min_app_version"])
         if app.get("notes"):

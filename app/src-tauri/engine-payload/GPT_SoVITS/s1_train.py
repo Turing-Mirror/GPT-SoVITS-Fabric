@@ -146,11 +146,11 @@ def main(args):
     except Exception:
         ckpt_path = None
     print("ckpt_path:", ckpt_path)
-    # 续训读的是本机自己存下的进度文件，里面带 pathlib 路径；新版 Lightning 默认
-    # weights_only=True 会拒绝它，所以续训时明确按完整格式读取。
+    # Resume files are untrusted too. Older Lightning APIs fail rather than
+    # silently loading an executable pickle.
     fit_kwargs = {"ckpt_path": ckpt_path}
-    if ckpt_path is not None and "weights_only" in inspect.signature(trainer.fit).parameters:
-        fit_kwargs["weights_only"] = False
+    if ckpt_path is not None:
+        fit_kwargs["weights_only"] = True
     trainer.fit(model, data_module, **fit_kwargs)
 
 

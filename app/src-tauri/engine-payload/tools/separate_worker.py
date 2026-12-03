@@ -78,6 +78,8 @@ AUDIO_FORMATS = ("wav", "flac", "mp3", "m4a")
 
 
 def emit(**kw) -> None:
+    if kw.get("phase") == "error" and "checkpoint_unsafe" in str(kw):
+        kw["message_code"] = "s.checkpointUnsafe"
     line = json.dumps(kw, ensure_ascii=False) + "\n"
     try:
         sys.stdout.write(line)

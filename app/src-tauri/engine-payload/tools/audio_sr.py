@@ -13,6 +13,7 @@ from datasets1.dataset import amp_pha_stft, amp_pha_istft
 from models.model import APNet_BWE_Model
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class AP_BWE:
     def __init__(self, device, DictToAttrRecursive, checkpoint_file=None):
         if checkpoint_file == None:
@@ -26,7 +27,7 @@ class AP_BWE:
         # h = AttrDict(json_config)
         h = DictToAttrRecursive(json_config)
         model = APNet_BWE_Model(h).to(device)
-        state_dict = torch.load(checkpoint_file, map_location="cpu", weights_only=False)
+        state_dict = safe_torch_load(checkpoint_file, map_location="cpu", weights_only=True)
         model.load_state_dict(state_dict["generator"])
         model.eval()
         self.device = device

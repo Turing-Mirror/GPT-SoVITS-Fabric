@@ -133,6 +133,7 @@ pub(crate) fn inspect_replacement(
             Some("pair") => "s.roleErrWeightPair",
             Some("version_mismatch") => "s.roleErrWeightVersionMismatch",
             Some("runtime") => "s.roleErrWeightRuntime",
+            Some("unsafe_checkpoint") => "s.checkpointUnsafe",
             _ => "s.roleErrWeightInvalid",
         };
         return Err(fail(key, result["detail"].as_str().unwrap_or_default()));

@@ -135,13 +135,7 @@ def get_sovits_version_from_path_fast(sovits_path):
     return version, model_version, if_lora_v3
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load, SovitsCheckpointFile
 def load_sovits_new(sovits_path):
-    f = open(sovits_path, "rb")
-    meta = f.read(2)
-    if meta != b"PK":
-        data = b"PK" + f.read()
-        bio = BytesIO()
-        bio.write(data)
-        bio.seek(0)
-        return torch.load(bio, map_location="cpu", weights_only=False)
-    return torch.load(sovits_path, map_location="cpu", weights_only=False)
+    with SovitsCheckpointFile(open(sovits_path, "rb", buffering=0)) as file:
+        return safe_torch_load(file, map_location="cpu")

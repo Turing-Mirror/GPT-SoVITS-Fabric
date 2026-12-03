@@ -3,6 +3,10 @@ name: Build GPT-SoVITS Fabric
 on:
   workflow_dispatch:
     inputs:
+      gui_min_app_version:
+        description: "Minimum native app version for the signed GUI patch (blank uses this release)"
+        type: string
+        default: ""
       prepare_release:
         description: Prepare release
         type: boolean
@@ -46,12 +50,23 @@ jobs:
       - name: Test the frontend
         working-directory: app
         run: npm test
+      - name: Test update signatures and checkpoint policy
+        run: |
+          node --test scripts/test_signed_update.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PYTHONPATH = (Resolve-Path app/src-tauri/engine-payload).Path
+          python -m unittest discover -s scripts -p test_checkpoint_security.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build setup
         id: package
         run: |
           $version = python scripts/shell_version.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/build_setup.py --unsigned --skip-frontend
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/build_gui_patch.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "version=$version" >> $env:GITHUB_OUTPUT
       - name: Upload setup
@@ -61,6 +76,8 @@ jobs:
           path: |
             dist/GPT-SoVITS-Fabric-Setup-${{ steps.package.outputs.version }}.exe
             dist/GPT-SoVITS-Fabric-Setup-${{ steps.package.outputs.version }}.exe.sha256
+            dist/GPT-SoVITS-Fabric-GUI-${{ steps.package.outputs.version }}.zip
+            dist/GPT-SoVITS-Fabric-GUI-${{ steps.package.outputs.version }}.zip.sha256
           if-no-files-found: error
 
   release:
@@ -74,6 +91,8 @@ jobs:
       contents: write
     env:
       RELEASE_VERSION: ${{ needs.build.outputs.version }}
+      GUI_MIN_APP_VERSION: ${{ inputs.gui_min_app_version }}
+      FULL_UPDATE_MIN_VERSION: "0.0.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,6 +122,13 @@ jobs:
           npm --prefix app run tauri -- signer sign $installer
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify_setup_signature.mjs $installer app/src-tauri/tauri.conf.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/sign_update.mjs --sign $installer $env:RELEASE_VERSION full_package $env:FULL_UPDATE_MIN_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $patch = (Resolve-Path "dist/GPT-SoVITS-Fabric-GUI-$env:RELEASE_VERSION.zip").Path
+          $minimum = if ($env:GUI_MIN_APP_VERSION) { $env:GUI_MIN_APP_VERSION } else { $env:RELEASE_VERSION }
+          node scripts/sign_update.mjs --sign $patch $env:RELEASE_VERSION gui_patch $minimum
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,4 +140,5 @@ jobs:
           if ($existingRefs -and $env:GITHUB_SHA -notin ($existingRefs | ForEach-Object { ($_ -split '\s+')[0] })) {
             throw "Tag $tag points at a different commit."
           }
-          gh release create $tag --target $env:GITHUB_SHA --draft --title "GPT-SoVITS Fabric $tag" --notes "$env:SETUP_ARTIFACT_NAME" $installer "$installer.sig" "$installer.sha256"
+          $assets = @(Get-ChildItem -File dist/GPT-SoVITS-Fabric-* | Select-Object -ExpandProperty FullName)
+          gh release create $tag --target $env:GITHUB_SHA --draft --title "GPT-SoVITS Fabric $tag" --notes "$env:SETUP_ARTIFACT_NAME" @assets

@@ -37,6 +37,7 @@ def batch_sequences(sequences: List[np.array], axis: int = 0, pad_value: int = 0
     return batch
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class Text2SemanticDataset(Dataset):
     """dataset class for text tokens to semantic model training."""
 
@@ -223,7 +224,7 @@ class Text2SemanticDataset(Dataset):
         flag = 0
         path_bert = "%s/%s.pt" % (self.path3, item_name)
         if os.path.exists(path_bert) == True:
-            bert_feature = torch.load(path_bert, map_location="cpu")
+            bert_feature = safe_torch_load(path_bert, map_location="cpu")
         else:
             flag = 1
         if flag == 1:

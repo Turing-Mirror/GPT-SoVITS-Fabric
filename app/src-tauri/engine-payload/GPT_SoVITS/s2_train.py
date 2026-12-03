@@ -88,6 +88,7 @@ def run(rank, n_gpus, hps):
             dist.destroy_process_group()
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def _run(rank, n_gpus, hps, use_ddp):
     global global_step
     if rank == 0:
@@ -250,7 +251,7 @@ def _run(rank, n_gpus, hps, use_ddp):
             print(
                 "loaded pretrained %s" % hps.train.pretrained_s2G,
                 model_g.load_state_dict(
-                    torch.load(hps.train.pretrained_s2G, map_location="cpu", weights_only=False)["weight"],
+                    safe_torch_load(hps.train.pretrained_s2G, map_location="cpu", weights_only=True)["weight"],
                     strict=False,
                 ),
             )  ##测试不加载优化器
@@ -265,7 +266,7 @@ def _run(rank, n_gpus, hps, use_ddp):
             print(
                 "loaded pretrained %s" % hps.train.pretrained_s2D,
                 model_d.load_state_dict(
-                    torch.load(hps.train.pretrained_s2D, map_location="cpu", weights_only=False)["weight"],
+                    safe_torch_load(hps.train.pretrained_s2D, map_location="cpu", weights_only=True)["weight"],
                     strict=False,
                 ),
             )

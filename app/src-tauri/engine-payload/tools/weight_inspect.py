@@ -16,16 +16,14 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 class WeightError(ValueError):
     def __init__(self, code: str):
         self.code = code
         super().__init__(code)
-
-
-class _HParams:
-    """Data-only substitute for the upstream config container during unpickling."""
 
 
 class _CheckpointFile(io.BufferedReader):
@@ -45,8 +43,6 @@ class _CheckpointFile(io.BufferedReader):
 
 
 def _dict(value):
-    if isinstance(value, _HParams):
-        return {key: _dict(item) for key, item in vars(value).items()}
     if isinstance(value, dict):
         return {key: _dict(item) for key, item in value.items()}
     return value
@@ -80,6 +76,7 @@ def _shape(weights, name, ndim):
     return tuple(tensor.shape)
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load, UnsafeCheckpointError
 def inspect_weight(path: Path, kind: str, root: Path = ROOT):
     import torch
     from torch._subclasses.fake_tensor import FakeTensorMode
@@ -93,9 +90,8 @@ def inspect_weight(path: Path, kind: str, root: Path = ROOT):
     # FakeTensorMode reads shapes and storage metadata without loading the model
     # into CPU/GPU memory. Only the known, inert config container is allowlisted.
     with _CheckpointFile(path.open("rb", buffering=0)) as file:
-        with torch.serialization.safe_globals([(_HParams, "utils.HParams"), (_HParams, "GPT_SoVITS.utils.HParams")]):
-            with FakeTensorMode():
-                checkpoint = torch.load(file, map_location="cpu", weights_only=True)
+        with FakeTensorMode():
+            checkpoint = safe_torch_load(file, map_location="cpu", weights_only=True)
     if not isinstance(checkpoint, dict):
         raise WeightError("invalid")
     config = _dict(checkpoint.get("config"))
@@ -207,6 +203,8 @@ def main():
         result = validate_replacement(args.source, args.kind, args.counterpart, args.version)
         print(json.dumps({"ok": True, **result}))
         return 0
+    except UnsafeCheckpointError:
+        print(json.dumps({"ok": False, "error": "unsafe_checkpoint"}))
     except WeightError as exc:
         print(json.dumps({"ok": False, "error": exc.code}))
     except (ImportError, OSError) as exc:

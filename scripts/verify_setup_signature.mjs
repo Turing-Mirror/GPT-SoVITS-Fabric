@@ -1,15 +1,16 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 function decodeMinisign(value) {
   return Buffer.from(value.trim(), 'base64').toString('utf8').trim().split(/\r?\n/);
 }
 
-function verifySetupSignature(installer, encodedPublicKey) {
+export function verifySignature(bytes, encodedPublicKey, encodedSignature) {
   const [, publicPacketText = ''] = decodeMinisign(encodedPublicKey);
   const publicPacket = Buffer.from(publicPacketText, 'base64');
   const [, packetText = '', comment = '', commentSignature = ''] =
-    decodeMinisign(readFileSync(installer + '.sig', 'utf8'));
+    decodeMinisign(encodedSignature);
   const packet = Buffer.from(packetText, 'base64');
   if (publicPacket.length !== 42 || packet.length !== 74 ||
       !packet.subarray(2, 10).equals(publicPacket.subarray(2, 10))) {
@@ -27,7 +28,6 @@ function verifySetupSignature(installer, encodedPublicKey) {
     format: 'der',
     type: 'spki',
   });
-  const bytes = readFileSync(installer);
   const payload = algorithm === 'ED' ? createHash('blake2b512').update(bytes).digest() : bytes;
   const signature = packet.subarray(10);
   const trustedComment = Buffer.from(comment.slice(commentPrefix.length), 'utf8');
@@ -36,13 +36,18 @@ function verifySetupSignature(installer, encodedPublicKey) {
     throw new Error('Installer or trusted comment signature verification failed');
   }
 
+}
+
+export function verifySetupSignature(installer, encodedPublicKey) {
+  const bytes = readFileSync(installer);
+  verifySignature(bytes, encodedPublicKey, readFileSync(installer + '.sig', 'utf8'));
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   if (sha256 !== readFileSync(installer + '.sha256', 'utf8').trim()) {
     throw new Error('Installer SHA-256 does not match the build checksum');
   }
 }
 
-try {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) try {
   const [, , installer, configPath] = process.argv;
   const config = JSON.parse(readFileSync(configPath, 'utf8'));
   verifySetupSignature(installer, config.plugins.updater.pubkey);

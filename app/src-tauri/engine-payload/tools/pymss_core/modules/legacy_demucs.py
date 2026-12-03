@@ -1383,10 +1383,11 @@ def _resolve_klass(klass):
     raise ValueError(f"Unsupported legacy Demucs checkpoint class: {module_name}.{class_name}")
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def _load_raw_checkpoint(model_path):
     try:
         with _legacy_pickle_modules():
-            return torch.load(model_path, map_location="cpu", weights_only=False)
+            return safe_torch_load(model_path, map_location="cpu", weights_only=True)
     except ModuleNotFoundError as exc:
         if exc.name == "diffq":
             raise ValueError("DiffQ quantized legacy Demucs checkpoints are not supported without diffq") from exc

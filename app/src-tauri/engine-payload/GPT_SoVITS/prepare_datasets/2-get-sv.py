@@ -55,9 +55,10 @@ else:
     device = "cpu"
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class SV:
     def __init__(self, device, is_half):
-        pretrained_state = torch.load(sv_path, map_location="cpu")
+        pretrained_state = safe_torch_load(sv_path, map_location="cpu")
         embedding_model = ERes2NetV2(baseWidth=24, scale=4, expansion=4)
         embedding_model.load_state_dict(pretrained_state)
         embedding_model.eval()

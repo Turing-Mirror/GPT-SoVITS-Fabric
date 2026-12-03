@@ -46,6 +46,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from checkpoint_security import apply as secure_checkpoints, check as check_checkpoints
+
 REPO = Path(__file__).resolve().parent.parent
 PAYLOAD = REPO / "app" / "src-tauri" / "engine-payload"
 TAURI_CONF = REPO / "app" / "src-tauri" / "tauri.conf.json"
@@ -170,6 +172,8 @@ def vendor(up: Path) -> None:
 OURS_IN_TOOLS = {
     "synth_worker.py",
     "weight_inspect.py",
+    "checkpoint_safety.py",
+    "portable_runtime.py",
     "train_worker.py",
     "separate_worker.py",
     "pymss",
@@ -240,7 +244,7 @@ def check_resources() -> list[str]:
         for e in resource_entries()
         if e.startswith("engine-payload/")
     }
-    actual = {p.name for p in PAYLOAD.iterdir()}
+    actual = {p.name for p in PAYLOAD.iterdir() if p.name not in EXCLUDE_NAMES}
     problems = []
     for missing in sorted(actual - listed):
         problems.append(
@@ -390,7 +394,7 @@ def main() -> int:
         return 0
 
     if args.check:
-        problems = check_resources()
+        problems = check_resources() + check_checkpoints(PAYLOAD)
         for p in problems:
             print(f"[payload] {p}", file=sys.stderr)
         if problems:
@@ -414,6 +418,7 @@ def main() -> int:
     print(f"[payload] 上游：{up}（{commit or '非 git 目录'}）")
     vendor(up)
     patch_training_exports()
+    secure_checkpoints(PAYLOAD)
     n = scrub()
     if n:
         print(f"[payload] 清掉 {n} 个缓存/字节码条目")

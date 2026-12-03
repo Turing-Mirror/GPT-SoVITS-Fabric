@@ -220,6 +220,7 @@ def replace_key(key: str) -> str:
     return key
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def load_g2pw_torch(bert_model: str, weights_path: str, device: torch.device, dtype: torch.dtype) -> G2PW:
     if not Path(weights_path).exists():
         raise ValueError(f"No model weights found in {weights_path}")
@@ -228,7 +229,7 @@ def load_g2pw_torch(bert_model: str, weights_path: str, device: torch.device, dt
 
     # create and update the model
     model = G2PW(config)
-    state_dict: dict[str, Tensor] = torch.load(weights_path, map_location="cpu")
+    state_dict: dict[str, Tensor] = safe_torch_load(weights_path, map_location="cpu")
     state_dict_torch: dict[str, Tensor] = {}
     for key, value in state_dict.items():
         key = replace_key(key)

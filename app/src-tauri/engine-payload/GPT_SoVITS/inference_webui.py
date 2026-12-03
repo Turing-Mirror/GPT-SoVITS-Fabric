@@ -389,6 +389,7 @@ except:
     pass
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def change_gpt_weights(gpt_path):
     if "！" in gpt_path or "!" in gpt_path:
         gpt_path = name2gpt_path[gpt_path]
@@ -398,7 +399,7 @@ def change_gpt_weights(gpt_path):
     t2s_model_cudagraph = None
     gpt_path_global = gpt_path
     hz = 50
-    dict_s1 = torch.load(gpt_path, map_location="cpu", weights_only=False)
+    dict_s1 = safe_torch_load(gpt_path, map_location="cpu", weights_only=True)
     config = dict_s1["config"]
     max_sec = config["data"]["max_sec"]
     t2s_model = Text2SemanticLightningModule(config, "****", is_train=False)
@@ -492,11 +493,11 @@ def init_hifigan():
     )
     hifigan_model.eval()
     hifigan_model.remove_weight_norm()
-    state_dict_g = torch.load(
+    state_dict_g = safe_torch_load(
         "%s/GPT_SoVITS/pretrained_models/gsv-%s-pretrained/vocoder.pth" %
         (now_dir, "v5" if model_version in V5_VERSIONS else model_version),
         map_location="cpu",
-        weights_only=False,
+        weights_only=True,
     )
     print("loading vocoder", hifigan_model.load_state_dict(state_dict_g))
     hifigan_version = model_version

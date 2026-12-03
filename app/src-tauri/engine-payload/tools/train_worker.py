@@ -105,6 +105,8 @@ AUDIO_EXT = (".wav", ".flac", ".mp3", ".m4a", ".ogg", ".opus", ".aac", ".wma")
 # ---------------------------------------------------------------------------
 
 def emit(**kw) -> None:
+    if kw.get("phase") == "error" and "checkpoint_unsafe" in str(kw):
+        kw["message_code"] = "s.checkpointUnsafe"
     if kw.get("phase") == "error":
         import traceback
         kw.setdefault("stage", _CURRENT.get("stage", "prepare"))
@@ -344,6 +346,7 @@ _TRAIN_LOG = None
 
 def base_env(req: dict) -> dict:
     env = dict(os.environ)
+    env["TORCH_FORCE_WEIGHTS_ONLY_LOAD"] = "1"
     # 上游脚本用 `from text.cleaner import ...`、`import utils` 这种裸导入，
     # 整合包靠 site-packages 里一个 .pth 把 `GPT_SoVITS/` 加进路径；我们的
     # Runtime 没有那个 .pth，所以两层都显式给。

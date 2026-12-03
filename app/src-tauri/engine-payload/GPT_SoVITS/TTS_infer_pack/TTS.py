@@ -503,6 +503,7 @@ class TTS_Config:
         return isinstance(other, TTS_Config) and self.configs_path == other.configs_path
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class TTS:
     def __init__(self, configs: Union[dict, str, TTS_Config]):
         if isinstance(configs, TTS_Config):
@@ -684,7 +685,7 @@ class TTS:
         self.configs.t2s_weights_path = weights_path
         self.configs.save_configs()
         self.configs.hz = 50
-        dict_s1 = torch.load(weights_path, map_location="cpu", weights_only=False)
+        dict_s1 = safe_torch_load(weights_path, map_location="cpu", weights_only=True)
         config = dict_s1["config"]
         self.configs.max_sec = config["data"]["max_sec"]
         t2s_model = Text2SemanticLightningModule(config, "****", is_train=False)
@@ -743,11 +744,11 @@ class TTS:
                 is_bias=True,
             )
             self.vocoder.remove_weight_norm()
-            state_dict_g = torch.load(
+            state_dict_g = safe_torch_load(
                 "%s/GPT_SoVITS/pretrained_models/gsv-%s-pretrained/vocoder.pth" %
                 (now_dir, "v5" if version in V5_VERSIONS else version),
                 map_location="cpu",
-                weights_only=False,
+                weights_only=True,
             )
             print("loading vocoder", self.vocoder.load_state_dict(state_dict_g))
 

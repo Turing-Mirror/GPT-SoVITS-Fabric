@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import cnb_release as release
-from test_build_catalog import sources
+from test_build_catalog import sources, MIRRORS
 
 
 class LocalCatalogTests(unittest.TestCase):
@@ -17,9 +17,13 @@ class LocalCatalogTests(unittest.TestCase):
             source = sources()
             source["app"]["sha256"] = "a" * 64
             release.write_json(repo / "catalog/sources.json", source)
+            release.write_json(repo / "catalog/modelscope.json", {"files": MIRRORS})
             release.write_json(repo / "changelog.json", {"entries": [{"version": "1.0.0"}]})
             signed = dict(name=release.setup_name("1.0.0"), sha256="a" * 64, size_bytes=12,
-                          signature="signature", pub_date="2026-11-24T00:00:00Z")
+                          signature="signature", pub_date="2026-11-24T00:00:00Z",
+                          release_metadata={"version":"1.0.0", "sha256":"a" * 64,
+                              "package_type":"full_package", "min_app_version":"0.0.0",
+                              "signature":"signature", "signed_manifest":"manifest", "manifest_signature":"manifest-sig"})
             for _ in range(2):
                 release.prepare_catalog(repo, "1.0.0", signed, ["Change"])
             updater = release.read_json(repo / "updater.json")

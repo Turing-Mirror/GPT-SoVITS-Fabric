@@ -54,6 +54,7 @@ def synchronize_device(device: torch.device) -> None:
         pass
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class T2SEngine(T2SEngineProtocol):
     def __init__(
         self,
@@ -332,7 +333,7 @@ class T2SEngine(T2SEngineProtocol):
         compile: bool = False,
     ) -> T2SDecoderABC:
         logger.info(f"Loading Text2Semantic Weights from {weights_path} with {backend} Backend")
-        dict_s1 = torch.load(weights_path, map_location="cpu", weights_only=True, mmap=True)
+        dict_s1 = safe_torch_load(weights_path, map_location="cpu", weights_only=True, mmap=True)
         config = dict_s1["config"]
 
         module_path = f".backends.{backend.lower().replace('-', '_')}"

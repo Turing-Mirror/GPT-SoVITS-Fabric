@@ -237,6 +237,7 @@ def find_best_audio_offset_fast(reference_audio: Tensor, search_audio: Tensor):
 
 import time
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def test_stream(
     gpt_path,
     vits_path,
@@ -286,7 +287,7 @@ def test_stream(
 
     # gpt_path = "GPT_weights_v2/xw-e15.ckpt"
     # dict_s1 = torch.load(gpt_path, map_location=device)
-    dict_s1 = torch.load(gpt_path, weights_only=False)
+    dict_s1 = safe_torch_load(gpt_path, weights_only=True)
     raw_t2s = get_raw_t2s_model(dict_s1).to(device)
     print("#### get_raw_t2s_model ####")
     print(raw_t2s.config)
@@ -486,7 +487,7 @@ def export_prov2(
 
     # gpt_path = "GPT_weights_v2/xw-e15.ckpt"
     # dict_s1 = torch.load(gpt_path, map_location=device)
-    dict_s1 = torch.load(gpt_path, weights_only=False)
+    dict_s1 = safe_torch_load(gpt_path, weights_only=True)
     raw_t2s = get_raw_t2s_model(dict_s1).to(device)
     print("#### get_raw_t2s_model ####")
     print(raw_t2s.config)

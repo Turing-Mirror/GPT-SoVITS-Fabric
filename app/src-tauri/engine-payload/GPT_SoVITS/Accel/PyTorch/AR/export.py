@@ -429,6 +429,7 @@ def dynamo_export(model: T2SDecoderONNX, stage="embed"):
             logger.bind(show_locals=False).exception("")
 
 
+from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 @app.command()
 def export(
     ckpt_path: Path = typer.Option(  # noqa: B008
@@ -445,7 +446,7 @@ def export(
     stages: list[Stage] = typer.Option([Stage.embed], "--stages", help="Stage to export"),  # noqa: B008
 ):
     os.makedirs("onnx_export", exist_ok=True)
-    dict_s1 = torch.load(ckpt_path, "cpu", mmap=True)
+    dict_s1 = safe_torch_load(ckpt_path, "cpu", mmap=True)
     condig = dict_s1["config"]
     model = T2SDecoderONNX(condig, 1500, 4)
     state_dict = dict_s1["weight"]
