@@ -2227,6 +2227,7 @@ pub fn run() {
             local_api::start(app.handle(),root.clone()).map_err(std::io::Error::other)?;
             openai_api::start(app.handle(), root.clone());
             lan::init(app.handle(), root.clone());
+            store::start_role_cover_migration(app.handle(), root.clone());
 
             // A blank window is the one failure the user cannot describe and we
             // cannot see. If the UI never reports back, say so in the log with

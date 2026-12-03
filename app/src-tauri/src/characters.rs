@@ -155,6 +155,16 @@ pub fn install_zip(root: &Path, zip_path: &Path) -> Result<Value, String> {
 }
 
 pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>) -> Result<Value, String> {
+    install_zip_prepared(root, zip_path, role_id, |dir, _, cfg| {
+        let _ = crate::store::localize_role_cover(root, dir, cfg);
+    })
+}
+
+/// Finalize catalog metadata and optional cover before publishing the staged role.
+pub(crate) fn install_zip_prepared(
+    root: &Path, zip_path: &Path, role_id: Option<&str>,
+    prepare: impl FnOnce(&Path, &str, &mut Value),
+) -> Result<Value, String> {
     let z = read_zip(zip_path, &paths::user_data(root), ArchiveLimits::default())?;
 
     let cfg_bytes = z
@@ -239,6 +249,7 @@ pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>
         } else {
             cfg["weight_validation"] = json!("pending");
         }
+        prepare(&stage, &id, &mut cfg);
         write_cfg(&stage, &cfg)?;
         static INSTALL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _lock = INSTALL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -274,7 +285,7 @@ pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>
     };
     Ok(json!({
         "id": id,
-        "name": name,
+        "name": str_field(&cfg, "name"),
         "author": str_field(&cfg, "author"),
         "version": version,
         "dir": dest.to_string_lossy(),
@@ -394,11 +405,12 @@ pub fn reset_cover(root: &Path, id: &str) -> Result<Value, String> {
     let obj = cfg.as_object_mut().ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
     obj.insert("cover".into(), json!(original));
     obj.remove("original_cover");
+    let _ = crate::store::localize_role_cover(root, &dir, &mut cfg);
     write_cfg(&dir, &cfg)?;
     if current != original && current.starts_with(CUSTOM_COVER_PREFIX) && check_entry_path(&current).is_ok() {
         let _ = std::fs::remove_file(dir.join(current));
     }
-    Ok(json!({"id":id,"cover":original}))
+    Ok(json!({"id":id,"cover":cfg["cover"]}))
 }
 
 /// Compatibility entry point for callers that already have a local image path.
@@ -467,6 +479,15 @@ fn export_lists(dir: &Path, config: &Value) -> Vec<Value> {
 fn role_file(dir: &Path, path: &str) -> Option<PathBuf> {
     let source = dir.join(portable_path(path)?).canonicalize().ok()?;
     (source.starts_with(dir) && source.is_file()).then_some(source)
+}
+
+pub(crate) fn bundled_cover(dir: &Path, cfg: &Value) -> Option<String> {
+    let canonical = dir.canonicalize().ok()?;
+    if let Some(name) = cfg["cover"].as_str().filter(|name| !name.is_empty()) {
+        if role_file(&canonical, name).is_some() { return Some(name.to_string()); }
+    }
+    COVER_EXTS.iter().copied().chain(["gif"]).map(|ext| format!("cover.{ext}"))
+        .find(|name| role_file(&canonical, name).is_some())
 }
 
 fn add_export_references(
