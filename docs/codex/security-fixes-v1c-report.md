@@ -1,5 +1,7 @@
 # GPT-SoVITS Fabric 安全兼容性修复 v1c 报告
 
+后续更正：OpenAI 凭据要求已由 [v1d](security-fixes-v1d-report.md) 撤回，客户端保留原设置即可。下方验证结果记录 v1c 执行时的状态。
+
 日期：2026-12-03。仅执行 `security-fixes-v1c.md` 的 GPT-SoVITS-Fabric 部分，遵循其引用的 v1 公共规则。起点为 `2b1959e`，分支保持 `Neptune`，起始工作区干净。仅修改本仓库，提交但不推送，不部署、不发布、不操作生产服务。
 
 ## 修改内容
@@ -14,7 +16,7 @@ checkpoint 读取仅增加四个命名映射：`pathlib.WindowsPath`、`pathlib.
 
 真实续训由 Lightning 内部读取 checkpoint，单独修改包装函数不能覆盖它。因此增加惰性创建的 `TorchCheckpointIO` 子类，并在 `s1_train.py` 的 Trainer 中注册：读取统一经过受限加载与路径归一化，保存和删除继续继承原实现。符合 [Lightning 的自定义 CheckpointIO 接口](https://lightning.ai/docs/pytorch/latest/api/lightning.pytorch.plugins.io.CheckpointIO)。上游负载重铺脚本会重新接入此插件，`--check` 检查接线；重复应用测试通过。
 
-正常续训不增加提示、转换文件或用户操作，不改写用户已有 checkpoint。其余 v1/v1b 的模型安全、签名与防降级、Gradio 认证、OpenAI Bearer、账户退出撤销及归档预算保持不变。
+正常续训不增加提示、转换文件或用户操作，不改写用户已有 checkpoint。其余 v1/v1b 的模型安全、签名与防降级、Gradio 认证、OpenAI Host/JSON 检查、账户退出撤销及归档预算保持不变。
 
 ## 文件清单
 

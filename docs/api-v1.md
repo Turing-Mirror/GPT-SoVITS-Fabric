@@ -45,11 +45,11 @@ cap.call 接收 capability、arguments，以及可选 clientId/requestId。相�
 
 ## OpenAI 兼容接口
 
-只支持 OpenAI 语音接口的软件可以使用本软件的角色朗读。在「其他」页的「API 与 MCP」中开启「OpenAI 兼容接口」，复制地址，填入该软件的接口地址（Base URL），再将同处显示的 API 密钥填入 API Key。默认端口为 9881，可以在同一处修改。
+只支持 OpenAI 语音接口的软件可以使用本软件的角色朗读。在「其他」页的「API 与 MCP」中开启「OpenAI 兼容接口」，复制地址，填入该软件的接口地址（Base URL）。默认端口为 9881，可以在同一处修改。已有客户端保留原设置即可，API Key 可以保留原占位值或留空，服务不校验 Authorization。
 
 接口只监听本机 127.0.0.1，局域网中的其他设备无法访问。软件以 `--headless` 启动时，已开启的接口同样启动。
 
-所有数据接口都需要 `Authorization: Bearer <API 密钥>`。密钥按实例保存在操作系统凭据库中，重启后保持不变；迁移安装目录时会生成新密钥。凭据库不可用时接口停止启动。Host 必须是本机回环地址；语音 POST 必须使用 `Content-Type: application/json`。OPTIONS 仅返回浏览器预检信息，不读取角色或执行合成。API 密钥只通过本机应用设置提供，局域网命令不允许读取或修改此设置。
+Host 必须是本机回环地址；语音 POST 必须使用 `Content-Type: application/json`，这两项检查在读取请求体前完成。OPTIONS 仅返回浏览器预检信息，不读取角色或执行合成。CORS 只允许回环网页源，其他来源不返回允许来源或允许请求头；公网网页无法通过 JSON 请求的预检。
 
 | 方法与路径 | 用途 |
 | --- | --- |
@@ -71,11 +71,11 @@ cap.call 接收 capability、arguments，以及可选 clientId/requestId。相�
 
 示例：
 
-    curl http://127.0.0.1:9881/v1/audio/speech -H "Authorization: Bearer <设置中的 API 密钥>" -H "Content-Type: application/json" -d "{\"model\":\"gpt-sovits\",\"voice\":\"角色名称\",\"input\":\"你好。\"}" -o out.mp3
+    curl http://127.0.0.1:9881/v1/audio/speech -H "Content-Type: application/json" -d "{\"model\":\"gpt-sovits\",\"voice\":\"角色名称\",\"input\":\"你好。\"}" -o out.mp3
 
 出错时返回 OpenAI 格式的 `error` 对象。`runtime_missing` 表示尚未安装运行环境，`no_reference` 表示该角色没有参考音频，`reference_length` 表示该角色的参考音频不在 3 至 10 秒之间，需要在合成页换一条参考，`busy` 表示等待超时，`audio_tools_missing` 表示缺少转换 mp3、opus、aac、pcm 所需的音频工具。
 
-`unauthorized`（401）表示缺少或错误的密钥，`host_rejected`（403）表示 Host 不是回环地址，`content_type_rejected`（415）表示语音请求类型不是 JSON。
+`host_rejected`（403）表示 Host 不是回环地址，`content_type_rejected`（415）表示语音请求类型不是 JSON。
 
 ## 界面适配
 

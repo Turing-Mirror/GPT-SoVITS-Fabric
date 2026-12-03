@@ -11,7 +11,7 @@ vi.mock("../lib/invoke", () => ({ invoke: bridge }));
 
 afterEach(() => { bridge.mockReset(); });
 
-it("shows and copies the native bearer key beside the enabled API settings", async () => {
+it("copies the existing API address and ignores obsolete key metadata", async () => {
   setTLocale("zh-CN");
   const status = { enabled: true, running: true, port: 9881, url: "http://127.0.0.1:9881/v1", error: null, api_key: "test-settings-secret" };
   bridge.mockImplementation((command: string) => Promise.resolve(command === "api_mcp_path" ? null : status));
@@ -22,12 +22,11 @@ it("shows and copies the native bearer key beside the enabled API settings", asy
   const root = createRoot(host);
   try {
     await act(async () => { root.render(<ApiSection />); });
-    expect(host.textContent).toContain(t("s.openaiApiKey"));
-    expect(host.textContent).toContain(status.api_key);
-    const copy = [...host.querySelectorAll("button")].find(button => button.textContent === t("s.openaiCopyKey"));
+    expect(host.textContent).not.toContain(status.api_key);
+    const copy = [...host.querySelectorAll("button")].find(button => button.textContent === t("api.copyUrl"));
     expect(copy).toBeDefined();
     await act(async () => { copy!.click(); });
-    expect(writeText).toHaveBeenCalledWith(status.api_key);
+    expect(writeText).toHaveBeenCalledWith(status.url);
     expect(bridge).toHaveBeenCalledWith("openai_api_status");
   } finally {
     await act(async () => { root.unmount(); });
@@ -35,15 +34,22 @@ it("shows and copies the native bearer key beside the enabled API settings", asy
   }
 });
 
-it("does not display a retained key while the API is disabled", async () => {
-  const status = { enabled: false, running: false, port: 9881, url: "http://127.0.0.1:9881/v1", error: null, api_key: "test-settings-secret" };
-  bridge.mockImplementation((command: string) => Promise.resolve(command === "api_mcp_path" ? null : status));
+it("enables the API using the existing port without credential setup", async () => {
+  let status = { enabled: false, running: false, port: 9881, url: "http://127.0.0.1:9881/v1", error: null };
+  bridge.mockImplementation((command: string, args?: { enabled: boolean }) => {
+    if (command === "openai_api_set") status = { ...status, enabled: args!.enabled, running: args!.enabled };
+    return Promise.resolve(command === "api_mcp_path" ? null : status);
+  });
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
     await act(async () => { root.render(<ApiSection />); });
-    expect(host.textContent).not.toContain("test-settings-secret");
-    expect(host.textContent).not.toContain(t("s.openaiCopyKey"));
+    const toggle = host.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(toggle?.checked).toBe(false);
+    await act(async () => { toggle!.click(); });
+    expect(bridge).toHaveBeenCalledWith("openai_api_set", { enabled: true, port: 9881 });
+    expect(toggle?.checked).toBe(true);
+    expect(host.textContent).toContain(status.url);
   } finally {
     await act(async () => { root.unmount(); });
   }

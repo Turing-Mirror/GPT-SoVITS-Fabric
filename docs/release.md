@@ -4,7 +4,7 @@
 
 使用 `scripts/publish_asset.py` 上传 CNB 附件前，维护者在当前终端设置 `CNB_TOKEN` 环境变量，或由 CI 的秘密变量注入。脚本只从环境读取令牌，不从本机文件或 Git 配置提取。不要将令牌值写入仓库或命令记录。
 
-安全修复 v1b 同时修改了原生程序和 Python 负载，首次交付须使用完整安装包。构建前运行 `python scripts/prepare_engine_payload.py --check`；重新获取上游负载时，准备脚本会重新应用受限模型加载和本机 Gradio 认证入口。发布后，已使用 OpenAI 接口的客户端需要从应用设置复制新密钥。
+安全修复及其兼容性更正同时修改了原生程序和 Python 负载，首次交付须使用完整安装包。构建前运行 `python scripts/prepare_engine_payload.py --check`；重新获取上游负载时，准备脚本会重新应用受限模型加载和本机 Gradio 认证入口。OpenAI 接口继续兼容客户端原设置，无需新增凭据。
 
 ## 安全更新格式 v1
 
