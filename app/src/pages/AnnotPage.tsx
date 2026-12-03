@@ -1,6 +1,6 @@
 import { peekCharacters, readCharacters } from "../lib/characters";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { roleCoverSrc } from "../lib/cover";
 import { invoke } from "../lib/invoke";
 import { diagnosticContent, errorWithTitle, isCancelled, withFeature } from "../lib/diagnostics";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -77,7 +77,7 @@ const PAGE_SIZE = 10;
 function listsOf(roles: NonNullable<ReturnType<typeof peekCharacters>>): RoleList[] {
   return roles.flatMap(role => (role.lists ?? []).map(l => ({
     key: `${role.id}/${l.file}`, roleId: role.id, role: role.name || role.id,
-    cover: role.cover_exists && role.cover ? convertFileSrc(`${role.dir}/${role.cover}`) : undefined,
+    cover: roleCoverSrc(role) || undefined,
     file: l.file, path: `${role.dir}/${l.file}`, rows: l.rows?.length ?? 0,
   })));
 }

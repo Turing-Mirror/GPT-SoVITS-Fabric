@@ -47,4 +47,19 @@ describe("role library interaction", () => {
     expect(container.querySelector('[aria-label="new"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="old"]')).toBeNull();
   });
+  it("paints the catalog cover of a community role that has no local file", async () => {
+    // 社区角色包把封面留在清单里：config.json 的 cover 是远程地址、cover_exists 为 false。
+    const url = "https://api.turingmirror.com/v1/community/assets/ms-a-1/cover?v=abc";
+    mocks.invoke.mockImplementation((cmd) => Promise.resolve(cmd === "synth_characters"
+      ? { roles: [{ ...role("community-1"), name: "阿洛娜（日语）", cover: url, cover_exists: false }] }
+      : {}));
+    await act(async () => root.render(view(true)));
+    const art = container.querySelector('[role="group"][aria-label="阿洛娜（日语）"] > div') as HTMLElement;
+    expect(art.style.backgroundImage).toContain(url);
+  });
+  it("keeps the generated art when the role has no cover at all", async () => {
+    await act(async () => root.render(view(true)));
+    const art = container.querySelector('[role="group"][aria-label="current"] > div') as HTMLElement;
+    expect(art.style.backgroundImage).toBe("");
+  });
 });
