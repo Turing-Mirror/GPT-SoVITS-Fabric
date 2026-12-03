@@ -25,6 +25,7 @@ from collections import OrderedDict
 
 from AR.utils import get_newest_ckpt
 from process_ckpt import my_save
+from tools.checkpoint_safety import lightning_checkpoint_io
 
 
 class my_model_ckpt(ModelCheckpoint):
@@ -111,6 +112,7 @@ def main(args):
     os.environ["MASTER_ADDR"] = "localhost"
     os.environ["USE_LIBUV"] = "0"
     trainer: Trainer = Trainer(
+        plugins=[lightning_checkpoint_io()],
         max_epochs=config["train"]["epochs"],
         accelerator="gpu" if torch.cuda.is_available() else "cpu",
         # val_check_interval=9999999999999999999999,###不要验证

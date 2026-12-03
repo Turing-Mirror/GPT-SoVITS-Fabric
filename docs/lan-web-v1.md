@@ -68,19 +68,9 @@
 
 ### 加密
 
-安全修复 v1 起仅提供 HTTPS/WSS，不再提供 HTTP 回退。每个实例使用 `trm-app-protocol::lan::tls::TlsIdentity` 管理本机 CA 和服务器证书，与 RVC Fabric 相同。身份保存在 `User_Data/lan/tls-identity.json`；只可导出公开 CA，不能分享该身份文件。CA 及设备身份在重启后保留，IP 地址变化或证书接近到期时只续发服务器证书。会话 Cookie 使用 `Secure`、`HttpOnly`、`SameSite=Strict`。Host、Origin、CSRF、命令白名单和控制租约继续生效。
+首版使用同源 HTTP 加配对，不要求用户安装证书或点过浏览器警告。HTTP 下凭据与内容没有传输加密，配对只限制谁能调用。Host、完整 Origin、CSRF、命令白名单、控制租约与限速继续生效。Cookie 使用 `HttpOnly`、`SameSite=Strict`，不在 HTTP 上设置 `Secure`。
 
-首次连接普通浏览器：
-
-1. 在电脑的「其他 → 局域网访问」中导出 `.cer`，通过 USB 等可信方式传给要连接的设备。
-2. 在设备上核对该 CA 证书的 SHA-256 与电脑显示的一致，再按操作系统方式将它安装为可信 CA。Windows 可在当前用户的「受信任的根证书颁发机构」导入；iOS 安装描述文件后还需在「关于本机 → 证书信任设置」开启根证书信任；Android 按系统的「安装 CA 证书」流程操作。不同浏览器可能使用独立证书库。
-3. 打开电脑显示的 HTTPS 地址，确认浏览器正常验证证书后再输入配对码或扫描邀请。不要直接略过证书警告，也不要从尚未验证的 LAN 页面下载并信任一个替换证书。
-
-普通网页无法在浏览器完成 TLS 之前自行固定证书指纹，页面 JavaScript 不能代替上述信任步骤。邀请携带的 `fingerprint` 为 CA SubjectPublicKeyInfo 的 SHA-256（标准 Base64），与 RVC-Fabric-Mobile `InstanceTrustManager` 完全相同；原生客户端应先按邀请固定该 CA 公钥，再执行正常的证书链、有效期和主机名验证。浏览器链接把同一指纹放在 `#...&ca=...` 中，不发送到服务器日志。CA 证书 SHA-256 与 CA 公钥指纹用途不同，桌面分别显示。
-
-如果重装或删除身份文件导致 CA 改变，需在设备上删除旧信任并重新核对、安装新 CA。旧配对设备的实例 ID 和凭据摘要保留；已配对浏览器首次通过 HTTPS 读取会话时，同一凭据会重新设置为 Secure Cookie。请改用 HTTPS 地址，删除旧 HTTP 书签；曾在不可信网络中使用旧版时，应撤销旧设备并重新配对。无需数据库迁移。
-
-下表为旧 HTTP 版本的兼容处理；现版 HTTPS 通过系统信任后属于安全上下文，既有降级代码仍保留：
+局域网 HTTP 页面不是安全上下文，影响与处理：
 
 | 能力 | 处理 |
 | --- | --- |

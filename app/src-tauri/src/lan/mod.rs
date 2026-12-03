@@ -26,7 +26,6 @@ use trm_app_protocol::lan::{
     lease::{ControlCaller, Holder, Lease, LeaseManager},
     limit::{LimitConfig, RateLimiter},
     web::{cookie_name, CsrfSession},
-    tls::TlsIdentity,
     ErrorCode,
 };
 
@@ -125,7 +124,6 @@ pub struct Event {
     pub seq: u64,
 }
 pub struct Lan {
-    pub tls: TlsIdentity,
     pub root: PathBuf,
     pub app: Option<AppHandle>,
     pub frontend: PathBuf,
@@ -167,7 +165,6 @@ impl Lan {
         let private = crate::paths::user_data(&root).join("lan");
         let resources = resources::Resources::open(&root)?;
         let devices = DeviceStore::open(private.join("devices.json"))?;
-        let tls = TlsIdentity::open(private.join("tls-identity.json"))?;
         let invites = InviteManager::new(devices.instance());
         let cookie = cookie_name("gsv", &devices.instance())?;
         let settings = match std::fs::read(private.join("settings.json")) {
@@ -179,7 +176,6 @@ impl Lan {
         };
         let (events, _) = broadcast::channel(256);
         Ok(Arc::new(Self {
-            tls,
             root,
             app,
             frontend,
@@ -303,11 +299,6 @@ impl Lan {
     pub fn status(&self) -> Value {
         let settings = self.settings.lock().unwrap().clone();
         let mut result = json!(settings);
-        use sha2::{Digest, Sha256};
-        result["tls"] = json!({
-            "fingerprint": self.tls.fingerprint(),
-            "certificateSha256": hex::encode(Sha256::digest(self.tls.ca_certificate().as_ref())),
-        });
         result["addresses"] = json!(addresses());
         if settings.enabled && !settings.address.is_empty() {
             result["url"] = json!(origin(&settings.address, settings.port));
@@ -323,11 +314,8 @@ impl Lan {
         if !s.enabled || self.stopping.load(Ordering::Acquire) {
             return Err(Error::code("server_stopped"));
         }
-        let fingerprint = self.tls.fingerprint();
-        let invite = self.invites.create(Some(fingerprint.clone()))?;
-        let mut fragment = url::form_urlencoded::Serializer::new(String::new());
-        fragment.append_pair("pair", &invite.ticket).append_pair("ca", &fingerprint.base64);
-        let url = format!("{}/#{}", origin(&s.address, s.port), fragment.finish());
+        let invite = self.invites.create(None)?;
+        let url = format!("{}/#pair={}", origin(&s.address, s.port), invite.ticket);
         let qr = qrcode::QrCode::new(url.as_bytes())
             .map(|c| {
                 c.render::<qrcode::render::svg::Color>()
@@ -335,8 +323,7 @@ impl Lan {
                     .build()
             })
             .unwrap_or_default();
-        Ok(json!({"url":url,"qr":qr,"code":invite.code,"expiresAt":invite.expires_at,
-            "version":2,"tls":true,"instance":invite.instance,"fingerprint":fingerprint.base64}))
+        Ok(json!({"url":url,"qr":qr,"code":invite.code,"expiresAt":invite.expires_at}))
     }
 
     pub async fn revoke(&self, id: &str) -> Result<()> {
@@ -376,7 +363,6 @@ impl Lan {
             port: port.unwrap_or(old.port),
         };
         let mut listener = None;
-        let mut tls = None;
         if enabled {
             let ip: IpAddr = next
                 .address
@@ -399,7 +385,6 @@ impl Lan {
             {
                 return Ok(self.status());
             }
-            tls = Some(self.tls.server_config(&[ip])?);
             listener = Some(
                 tokio::net::TcpListener::bind(SocketAddr::new(ip, next.port))
                     .await
@@ -442,7 +427,7 @@ impl Lan {
             let task = tokio::spawn(async move {
                 let shutdown = receiver.clone();
                 let monitor = tokio::spawn(state.monitor(receiver));
-                let _ = transport::serve_tls(listener, router, tls.expect("TLS required"), shutdown).await;
+                let _ = transport::serve(listener, router, shutdown).await;
                 monitor.abort();
             });
             *running = Some(Running { stop, task });
@@ -500,8 +485,8 @@ pub fn addresses() -> Vec<Address> {
 }
 pub fn origin(address: &str, port: u16) -> String {
     match address.parse::<IpAddr>() {
-        Ok(IpAddr::V6(ip)) => format!("https://[{ip}]:{port}"),
-        _ => format!("https://{address}:{port}"),
+        Ok(IpAddr::V6(ip)) => format!("http://[{ip}]:{port}"),
+        _ => format!("http://{address}:{port}"),
     }
 }
 

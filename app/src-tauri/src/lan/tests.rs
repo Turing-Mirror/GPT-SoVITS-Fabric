@@ -44,12 +44,9 @@ impl TestServer {
         };
         let (stop, rx) = watch::channel(false);
         let router = transport::router(lan.clone(), base.clone(), rx.clone());
-        let tls = lan.tls.server_config(&["127.0.0.1".parse().unwrap()]).unwrap();
-        let client = reqwest::Client::builder().no_proxy()
-            .add_root_certificate(reqwest::Certificate::from_der(lan.tls.ca_certificate().as_ref()).unwrap())
-            .build().unwrap();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let task = tokio::spawn(async move {
-            transport::serve_tls(listener, router, tls, rx).await.unwrap();
+            transport::serve(listener, router, rx).await.unwrap();
         });
         Self {
             lan,
@@ -71,12 +68,7 @@ impl TestServer {
     }
     async fn websocket(&self, request: tokio_tungstenite::tungstenite::http::Request<()>)
         -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
-        let mut roots = rustls::RootCertStore::empty();
-        roots.add(self.lan.tls.ca_certificate()).unwrap();
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth();
-        tokio_tungstenite::connect_async_tls_with_config(request, None, false,
-            Some(tokio_tungstenite::Connector::Rustls(Arc::new(config)))).await.unwrap().0
+        tokio_tungstenite::connect_async(request).await.unwrap().0
     }
     async fn pair(&self) -> (String, Value) {
         let invite = self.lan.invite().unwrap();
@@ -93,7 +85,7 @@ impl TestServer {
         assert_eq!(response.status(), 200);
         let set = response.headers()["set-cookie"].to_str().unwrap();
         assert!(
-            set.contains("HttpOnly") && set.contains("Secure") && set.contains("SameSite=Strict") && !set.contains("Domain=")
+            set.contains("HttpOnly") && !set.contains("Secure") && set.contains("SameSite=Strict") && !set.contains("Domain=")
         );
         let cookie = set.split(';').next().unwrap().to_owned();
         let response = self
@@ -103,7 +95,7 @@ impl TestServer {
             .send()
             .await
             .unwrap();
-        assert!(response.headers()["set-cookie"].to_str().unwrap().contains("Secure"));
+        assert!(!response.headers().contains_key("set-cookie"));
         (cookie, json_response(response).await)
     }
     async fn rpc(&self, cookie: &str, csrf: &str, cmd: &str, args: Value, id: &str) -> Value {
@@ -146,17 +138,38 @@ impl TestServer {
 }
 
 #[tokio::test]
+async fn normal_browser_transport_probe() {
+    let server = TestServer::start().await;
+    let normal = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(2)).build().unwrap();
+    let http = server.base.replace("https:", "http:");
+    let http_status = normal.get(&http).send().await.ok().map(|r| r.status().as_u16());
+    let invite = server.lan.invite().unwrap();
+    let response = server.post("/lan/pair", "", "", json!({"code":invite["code"],"name":"Browser probe"})).send().await.unwrap();
+    let paired_status = response.status().as_u16();
+    let set_cookie = response.headers()["set-cookie"].to_str().unwrap().to_owned();
+    let cookie = set_cookie.split(';').next().unwrap();
+    let session_status = normal.get(format!("{}/lan/session", server.base)).header("Cookie", cookie).send().await.ok().map(|r| r.status().as_u16());
+    println!("{}", json!({"probe":"lan-transport", "http_status":http_status,
+        "pair_status":paired_status, "normal_session_status":session_status,
+        "secure_cookie":set_cookie.split(';').any(|v| v.trim() == "Secure"),
+        "tls_identity_created":crate::paths::user_data(&server.root).join("lan/tls-identity.json").exists(),
+        "invite_has_ca":invite.get("fingerprint").is_some()}));
+    server.close().await;
+    assert_eq!(http_status, Some(200));
+    assert_eq!(session_status, Some(200));
+}
+
+#[tokio::test]
 async fn browser_pair_control_rpc_events_upload_revoke() {
     let server = TestServer::start().await;
-    let untrusted = reqwest::Client::builder().no_proxy().build().unwrap();
-    assert!(untrusted.get(&server.base).send().await.is_err(), "an untrusted CA must fail");
-    let plain = server.base.replace("https:", "http:");
-    assert!(server.client.get(plain).send().await.is_err(), "plaintext is never served");
+    let ordinary_browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert_eq!(ordinary_browser.get(&server.base).send().await.unwrap().status(), 200);
     let invite = server.lan.invite().unwrap();
-    assert_eq!(invite["tls"], true);
-    assert_eq!(invite["fingerprint"], server.lan.tls.fingerprint().base64);
-    assert!(invite["url"].as_str().unwrap().starts_with("https://"));
-    assert!(invite["url"].as_str().unwrap().contains("&ca="));
+    assert!(invite.get("tls").is_none());
+    assert!(invite.get("fingerprint").is_none());
+    assert!(invite["url"].as_str().unwrap().starts_with("http://"));
+    assert!(!invite["url"].as_str().unwrap().contains("&ca="));
+    assert!(server.lan.status().get("tls").is_none());
     let page = server.client.get(&server.base).send().await.unwrap();
     assert_eq!(page.status(), 200);
     assert_eq!(page.headers()["cache-control"], "no-store");
@@ -204,7 +217,7 @@ async fn browser_pair_control_rpc_events_upload_revoke() {
         .await;
     assert_eq!(read["ok"], true);
     assert!(read["result"].get("wallpaper_path").is_none());
-    let mut request = format!("{}/lan/events", server.base.replace("https:", "wss:"))
+    let mut request = format!("{}/lan/events", server.base.replace("http:", "ws:"))
         .into_client_request()
         .unwrap();
     request
@@ -467,6 +480,20 @@ fn lease_required_and_bound_to_the_authenticated_device() {
 }
 
 #[test]
+fn obsolete_tls_identity_does_not_block_existing_lan_data() {
+    let root = crate::testutil::scratch("lan-obsolete-tls");
+    let private = crate::paths::user_data(&root).join("lan");
+    std::fs::create_dir_all(&private).unwrap();
+    let previous = private.join("tls-identity.json");
+    std::fs::write(&previous, b"obsolete identity data").unwrap();
+    let lan = Lan::open(root.clone(), root.join("frontend"), None).unwrap();
+    assert!(lan.status().get("tls").is_none());
+    assert_eq!(std::fs::read(previous).unwrap(), b"obsolete identity data");
+    drop(lan);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn persisted_identity_survives_restart_without_persisting_session_secrets() {
     use trm_app_protocol::lan::devices::DeviceKind;
     let root = crate::testutil::scratch("lan-persistence");
@@ -484,7 +511,6 @@ fn persisted_identity_survives_restart_without_persisting_session_secrets() {
     *session.lease.lock().unwrap() =
         Some(lan.leases.acquire(session.holder.clone(), false).unwrap());
     let boot = lan.boot_id.clone();
-    let fingerprint = lan.tls.fingerprint();
     let instance = lan.devices.instance();
     let csrf = session.csrf.token().to_owned();
     let saved =
@@ -495,7 +521,7 @@ fn persisted_identity_survives_restart_without_persisting_session_secrets() {
     drop(lan);
     let reopened = Lan::open(root.clone(), root.join("frontend"), None).unwrap();
     assert_eq!(reopened.devices.instance(), instance);
-    assert_eq!(reopened.tls.fingerprint(), fingerprint);
+    assert!(!crate::paths::user_data(&root).join("lan/tls-identity.json").exists());
     assert_ne!(reopened.boot_id, boot);
     assert!(reopened.devices.authorize(&credential.token).is_some());
     assert_ne!(reopened.session("browser-test").unwrap().csrf.token(), csrf);
@@ -520,7 +546,7 @@ async fn occupied_port_fails_without_switching_and_shutdown_is_announced() {
         .await
         .is_err());
     let (cookie, _) = server.pair().await;
-    let mut request = format!("{}/lan/events", server.base.replace("https:", "wss:"))
+    let mut request = format!("{}/lan/events", server.base.replace("http:", "ws:"))
         .into_client_request()
         .unwrap();
     request

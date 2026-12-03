@@ -21,30 +21,20 @@ pub struct HttpState {
     pub stop: watch::Receiver<bool>,
 }
 
-/// Same CA/leaf and axum-server transport as RVC; there is no HTTP fallback.
 pub fn shutdown_grace() -> Duration {
-    Duration::from_secs(std::env::var("GSV_LAN_SHUTDOWN_GRACE_SECS").ok()
-        .and_then(|s| s.parse::<u64>().ok()).unwrap_or(3))
+    Duration::from_secs(crate::config::positive_limit("GSV_LAN_SHUTDOWN_GRACE_SECS", 3))
 }
 
-pub async fn serve_tls(
+/// Same-origin HTTP transport; pairing and request authorization are unchanged.
+pub async fn serve(
     listener: tokio::net::TcpListener,
     router: Router,
-    config: rustls::ServerConfig,
     mut stop: watch::Receiver<bool>,
 ) -> std::io::Result<()> {
-    let config = axum_server::tls_rustls::RustlsConfig::from_config(Arc::new(config));
-    let handle = axum_server::Handle::new();
-    let stopping = handle.clone();
-    let grace = shutdown_grace();
-    let monitor = tokio::spawn(async move {
-        if !*stop.borrow() { let _ = stop.changed().await; }
-        stopping.graceful_shutdown(Some(grace));
-    });
-    let result = axum_server::from_tcp_rustls(listener.into_std()?, config)?
-        .handle(handle).serve(router.into_make_service_with_connect_info::<SocketAddr>()).await;
-    monitor.abort();
-    result
+    axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(async move {
+            if !*stop.borrow() { let _ = stop.changed().await; }
+        }).await
 }
 
 pub fn router(lan: Arc<Lan>, origin: String, stop: watch::Receiver<bool>) -> Router {
@@ -179,7 +169,7 @@ async fn pair(
         crate::logging::shell_log!("LAN pairing: {error}");
         Error::code("invalid_invite")
     })?;
-    let header = set_cookie(&state.lan.cookie, &credential.token, true)
+    let header = set_cookie(&state.lan.cookie, &credential.token, false)
         .map_err(|_| Error::code("invalid_invite"))?;
     state.lan.local_changed();
     Ok((
@@ -200,11 +190,7 @@ async fn session(State(state): State<HttpState>, headers: HeaderMap) -> Result<R
         .into_iter()
         .find(|d| d.id == session.holder.device_id)
         .ok_or_else(|| Error::code("unauthorized"))?;
-    // Upgrade cookies issued by an older HTTP build on the first authenticated
-    // HTTPS session read. Tokens never enter frontend JavaScript.
-    let token = cookie(&headers, &state.lan.cookie).ok_or_else(|| Error::code("unauthorized"))?;
-    let secure_cookie = set_cookie(&state.lan.cookie, token, true)?;
-    Ok(([(header::CACHE_CONTROL,"no-store".to_string()), (header::SET_COOKIE, secure_cookie)],Json(json!({"device":{"id":device.id,"name":device.name},
+    Ok(([(header::CACHE_CONTROL,"no-store")],Json(json!({"device":{"id":device.id,"name":device.name},
         "csrf":session.csrf.token(),"instance":state.lan.devices.instance(),"bootId":state.lan.boot_id,
         "control":state.lan.control(Some(&session))}))).into_response())
 }

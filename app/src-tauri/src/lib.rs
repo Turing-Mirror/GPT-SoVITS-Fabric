@@ -87,19 +87,6 @@ fn lan_invite(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
     lan::get(&app).map_err(lan_error)?.invite().map_err(lan_error)
 }
 #[tauri::command]
-async fn lan_export_ca(app: AppHandle) -> Result<bool, diagnostics::CommandError> {
-    let ca = lan::get(&app).map_err(lan_error)?.tls.ca_certificate();
-    let window = app.get_webview_window("main");
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let path = shell_extras::dialog_on(window.as_ref())
-            .set_title(i18n::t("s.lanExportCa"))
-            .set_file_name("gpt-sovits-fabric-ca.cer").add_filter("X.509", &["cer"]).save_file();
-        let Some(path) = path else { return Ok(false); };
-        std::fs::write(path, ca.as_ref()).map(|_| true).map_err(|e| e.to_string())
-    }).await.map_err(|e| diagnostics::CommandError::new("lan_export_ca", e.to_string()))?;
-    result.map_err(|e| diagnostics::CommandError::new("lan_export_ca", e))
-}
-#[tauri::command]
 fn lan_devices(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
     Ok(lan::get(&app).map_err(lan_error)?.device_list())
 }
@@ -2027,7 +2014,6 @@ pub fn run() {
         .manage(Mutex::new(AppState { root: root.clone() }))
         .invoke_handler(tauri::generate_handler![
             lan_status,
-            lan_export_ca,
             lan_set,
             lan_invite,
             lan_devices,

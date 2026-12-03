@@ -1,5 +1,7 @@
 # GPT-SoVITS Fabric 安全修复 v1b 报告
 
+后续更正：文中的 LAN TLS 保留说明已由 [v1c](security-fixes-v1c-report.md) 撤回，现行 LAN 为同源 HTTP 加配对。其余 v1b 修复继续保留。
+
 日期：2026-12-03。范围：`security-fixes-v1b.md` 分配给本仓库的 N5、N10、N13、N15，遵循 v1 的公共规则。起始提交为 `25ad604`，工作分支保持 `Neptune`；起始工作区干净。仅修改 GPT-SoVITS-Fabric，不推送、不部署、不发布、不操作生产账号。
 
 ## 修改文件

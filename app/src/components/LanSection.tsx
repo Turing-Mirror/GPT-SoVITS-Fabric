@@ -11,8 +11,7 @@ import { t } from "../i18n/t";
  */
 
 type Address = { address: string; name: string };
-type Status = { enabled: boolean; address: string; port: number; addresses: Address[]; url?: string; error?: string;
-  tls?: { fingerprint: { hex: string; base64: string }; certificateSha256: string } };
+type Status = { enabled: boolean; address: string; port: number; addresses: Address[]; url?: string; error?: string };
 type Invite = { url: string; qr: string; code: string; expiresAt: number };
 type Device = { id: string; name: string; online: boolean };
 type Control = { holder: { id: string; name: string; local: boolean } | null };
@@ -123,16 +122,6 @@ export function LanSection() {
             />
           }
         />
-        {enabled ? (
-          <ListItem title={t("s.lanTlsTrustTitle")} desc={t("s.lanTlsTrustHint")}
-            right={<Btn disabled={busy} onClick={() => void run(() => invoke("lan_export_ca"))}>{t("s.lanExportCa")}</Btn>} />
-        ) : null}
-        {enabled && status?.tls ? (
-          <div className="px-5 py-3 break-all text-[12.5px] text-[var(--meta)]">
-            <p>{t("s.lanCaFingerprint", { fingerprint: status.tls.certificateSha256 })}</p>
-            <p>{t("s.lanSpkiFingerprint", { fingerprint: status.tls.fingerprint.base64 })}</p>
-          </div>
-        ) : null}
         {enabled ? (
           <ListItem
             title={t("lanAccess.add")}

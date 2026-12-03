@@ -30,6 +30,8 @@ def secure_source(text: str) -> str:
     aliases = {}
     for node in tree.body:
         if isinstance(node, ast.ImportFrom) and node.module == "tools.checkpoint_safety":
+            if {alias.name for alias in node.names} == {"lightning_checkpoint_io"}:
+                continue  # The dedicated Lightning patch owns this import.
             for alias in node.names:
                 aliases[alias.name] = alias.asname
             start, end = span(node)
@@ -67,9 +69,38 @@ def apply(root: Path) -> None:
             # unrestricted resume default when refreshing upstream sources.
             result = result.replace('"weights_only" in inspect.signature(trainer.fit).parameters', 'True')
             result = result.replace('fit_kwargs["weights_only"] = False', 'fit_kwargs["weights_only"] = True')
+            result = secure_lightning_resume(result)
         if result != text:
             newline = "\r\n" if b"\r\n" in raw else "\n"
             path.write_bytes(result.replace("\n", newline).encode("utf-8"))
+
+
+def secure_lightning_resume(text: str) -> str:
+    tree = ast.parse(text)
+    trainers = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name) and node.func.id == "Trainer"]
+    if len(trainers) != 1:
+        raise ValueError("Lightning Trainer contract changed; review the checkpoint IO plugin")
+    trainer = trainers[0]
+    plugins = next((keyword.value for keyword in trainer.keywords if keyword.arg == "plugins"), None)
+    if plugins is None:
+        rows = text.splitlines(keepends=True)
+        index = trainer.lineno - 1
+        patched = rows[index].replace("Trainer(", "Trainer(plugins=[lightning_checkpoint_io()],", 1)
+        if patched == rows[index]:
+            raise ValueError("Lightning Trainer formatting changed; review the checkpoint IO plugin")
+        rows[index] = patched
+        text = "".join(rows)
+    elif ast.unparse(plugins) != "[lightning_checkpoint_io()]":
+        raise ValueError("Lightning checkpoint IO plugin changed; review the Trainer contract")
+    imports = [name.name for node in ast.parse(text).body if isinstance(node, ast.ImportFrom)
+               and node.module == "tools.checkpoint_safety" for name in node.names]
+    if "lightning_checkpoint_io" not in imports:
+        main = next(node for node in ast.parse(text).body if isinstance(node, ast.FunctionDef) and node.name == "main")
+        rows = text.splitlines(keepends=True)
+        rows.insert(main.lineno - 1, "from tools.checkpoint_safety import lightning_checkpoint_io\n\n")
+        text = "".join(rows)
+    return text
 
 
 def check(root: Path) -> list[str]:
@@ -78,6 +109,11 @@ def check(root: Path) -> list[str]:
         if path.relative_to(root).as_posix() == HELPER:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        if path.relative_to(root).as_posix() == "GPT_SoVITS/s1_train.py":
+            trainers = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Name) and node.func.id == "Trainer"]
+            if len(trainers) != 1 or not any(keyword.arg == "plugins" and ast.unparse(keyword.value) == "[lightning_checkpoint_io()]" for keyword in trainers[0].keywords):
+                problems.append(f"{path}: Lightning resume bypasses the restricted checkpoint IO")
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and ast.unparse(node.func) == "torch.load":
                 problems.append(f"{path}:{node.lineno}: direct torch.load bypasses the restricted loader")

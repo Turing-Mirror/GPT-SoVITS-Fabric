@@ -1,5 +1,7 @@
 # Security fixes v1 — GPT-SoVITS-Fabric
 
+兼容性更正：本报告的 F05 已由 [v1c](security-fixes-v1c-report.md) 撤回，现行 LAN 使用同源 HTTP 配对，见 [网页端与局域网访问](../lan-web-v1.md)。F01、F02 及当时的验证记录保留。
+
 任务卡：`F:/Dev/Turing-Mirror/docs/codex/security-fixes-v1.md`。仅处理本仓库 F01、F02、F05，保持当前 Neptune 分支。
 
 ## 设计与实现
@@ -22,28 +24,24 @@
 - 新增 GUI ZIP 打包与双签名工具；清单编译保留签名字段。GitHub workflow 在已有 release 签名环境签名安装包及 GUI 补丁，并附带 `.manifest.json / .manifest.json.sig / .release.json`。
 - 本地只生成公开测试签名夹具，私钥在测试进程内临时生成后丢弃。没有访问、添加或输出正式私钥。
 
-### F05：LAN TLS
+### F05：已由 v1c 撤回
 
-- 先阅读 RVC `mobile/pairing.rs`、`gateway.rs`、TLS 集成测试、共享 `lan/tls.rs` 及 Android `InstanceTransport.kt`，复用同一 `TlsIdentity` 和 axum-server TLS 设计。
-- LAN 仅监听 HTTPS/WSS，没有 HTTP 回退。邀请携带同一 CA SubjectPublicKeyInfo SHA-256 Base64 指纹。服务器证书包含监听 IP；证书更新保持 CA 公钥稳定。
-- 配对 Cookie 为 `Secure / HttpOnly / SameSite=Strict`，既有 Cookie 在 HTTPS 会话读取时升级为 Secure。Host、完整 Origin、CSRF、命令白名单、控制租约和撤销机制继续生效。
-- 桌面可导出公开 CA 并查看证书 SHA-256 和配对公钥指纹。普通浏览器不能先于 TLS 握手自行固定指纹，必须核对并信任从桌面可信传输的 CA；没有使用“忽略证书错误”的客户端。信任步骤见 `docs/lan-web-v1.md`。
-- 原生客户端可以按邀请固定 CA 公钥，之后继续正常验证证书链、有效期和主机名。本次没有修改其他仓库的手机应用。
+LAN 恢复此前的 HTTP/WS 加配对方式，删除证书生成依赖、导出入口和信任操作。HTTP 内容不加密；Host、完整 Origin、CSRF、命令白名单、控制租约、限速和撤销机制继续生效。这里不再提供证书操作步骤。
 
 ## 新配置与默认值
 
 配置 | 默认值 | 用途
 --- | --- | ---
 `GSV_UPDATE_METADATA_TIMEOUT_SECS` | 20 秒 | 应用更新时重新获取签名清单的超时；正整数，非法值回到默认值。
-`GSV_LAN_SHUTDOWN_GRACE_SECS` | 3 秒 | LAN TLS 连接的优雅关闭等待。
+`GSV_LAN_SHUTDOWN_GRACE_SECS` | 3 秒 | LAN 连接的优雅关闭等待；v1c 保留用于 HTTP。
 Workflow `gui_min_app_version` | 空值时采用本次发布版本 | 生成已认证的 GUI 最低程序版本。
 Workflow `FULL_UPDATE_MIN_VERSION` | `0.0.0` | 完整安装包的已认证最低程序版本。
 
-`TORCH_FORCE_WEIGHTS_ONLY_LOAD=1` 是强制安全策略，不能通过关闭环境变量启用非受限加载。CA 与服务器证书的有效期、续签策略沿用 RVC 所用共享模块，没有新增本地证书方案或硬编码容量上限。
+`TORCH_FORCE_WEIGHTS_ONLY_LOAD=1` 是强制安全策略，不能通过关闭环境变量启用非受限加载。
 
 ## 新语言键
 
-八种语言的新增值全部为以下中文占位，已有译文不变。
+以下四个键保留为八种语言的中文占位，已有译文不变；原五个证书操作键已由 v1c 删除。
 
 键 | 中文
 --- | ---
@@ -51,11 +49,6 @@ s.checkpointUnsafe | 此模型无法安全加载。请使用仅包含权重和�
 s.updateSignatureInvalid | 更新包或发布清单的签名无效，无法安装。
 s.updateDowngrade | 此更新版本不高于已安装版本，无法安装。
 s.updateMinimumVersion | 当前程序版本不满足此更新的最低要求，请先安装完整更新。
-s.lanExportCa | 导出局域网证书
-s.lanTlsTrustTitle | 信任局域网证书
-s.lanTlsTrustHint | 首次连接前，请从本机导出证书，通过可信方式传到设备并核对下方 SHA-256，再在设备中信任该证书。请勿跳过浏览器证书警告。
-s.lanCaFingerprint | 证书 SHA-256：{fingerprint}
-s.lanSpkiFingerprint | 配对 CA 公钥指纹：{fingerprint}
 
 ## 文件
 
@@ -152,7 +145,7 @@ s.lanSpkiFingerprint | 配对 CA 公钥指纹：{fingerprint}
 
 ## 迁移
 
-没有数据库迁移。首次启动自动创建 `User_Data/lan/tls-identity.json`；已有设备实例 ID 和凭据摘要保留。旧 HTTP 书签需改为 HTTPS，设备须按文档建立 CA 信任。新补丁安装会保存签名收据；旧未认证界面版本元数据不作为降级判断依据。
+没有数据库迁移。v1c 保留已有设备实例 ID 和凭据摘要，恢复 HTTP 配对，不再读取或创建证书身份。新补丁安装会保存签名收据；旧未认证界面版本元数据不作为降级判断依据。
 
 ## 发布与 CI：所有者后续步骤
 
@@ -160,11 +153,11 @@ s.lanSpkiFingerprint | 配对 CA 公钥指纹：{fingerprint}
 2. 保持 release 环境既有 Tauri 签名 secrets，确认 CI 构建、测试及两份签名验证通过。
 3. 发布签名产物及对应 `.release.json`。GUI 发布时设置真实最低原生版本，将签名字段原样编入发布清单。旧无签名清单会被新客户端拒绝。
 4. 按现有流程同步发布仓及官网；这些外部仓库、R2、网站和正式 release 均未在本任务改动。
-5. 在真实 Windows、Android、iOS 浏览器完成 CA 安装和配对验收；不得跳过证书警告。已在旧版不可信网络使用过的设备应撤销并重新配对。
+5. 依据 v1c 在 Windows、Android、iOS 普通浏览器验收 HTTP 配对和控制流程。
 
 ## 未执行或限制
 
 - 未使用正式私钥执行 CI / 发布签名，未上传或部署。
-- 未进行 GPU 合成、训练续跑、真实手机的系统证书安装或桌面证书导出对话框人工验收。
+- 未进行 GPU 合成、训练续跑或真实手机联调。
 - 两项既有前端测试失败保留；Rust 单元测试和最终构建均通过。
 - 本次不处理其他仓库或任务卡未分配给 GSV 的 F03、F04、F06、F07、F08、F09。

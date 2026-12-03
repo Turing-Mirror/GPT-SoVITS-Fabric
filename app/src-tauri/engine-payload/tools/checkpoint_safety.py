@@ -1,14 +1,15 @@
 """Restricted loading for every Fabric checkpoint, including imported models.
 
-Only utils.HParams occurs outside PyTorch's built-in allowlist in the audited
-official v1-v5 and local community checkpoints. It is restored as inert data,
-never as the upstream Python class. No trusted/unrestricted fallback exists.
+Audited model HParams and Lightning's saved pathlib values are restored as
+inert data, never as the original executable or OS-specific classes.
+No trusted/unrestricted fallback exists.
 """
 from __future__ import annotations
 
 import io
 import os
 import pickle
+from pathlib import PurePosixPath, PureWindowsPath
 
 import torch
 
@@ -28,17 +29,49 @@ class HParamsData:
     """No constructor, reducer, state hooks, imports or executable behavior."""
 
 
+class PathData:
+    """Only retain pickle's path components; no filesystem or path operations."""
+    def __init__(self, *parts):
+        self.parts = parts
+
+
+class WindowsPathData(PathData):
+    pass
+
+
+class PosixPathData(PathData):
+    pass
+
+
+SAFE_GLOBALS = [
+    (HParamsData, "utils.HParams"),
+    (WindowsPathData, "pathlib.WindowsPath"),
+    (WindowsPathData, "pathlib.PureWindowsPath"),
+    (PosixPathData, "pathlib.PosixPath"),
+    (PosixPathData, "pathlib.PurePosixPath"),
+]
+
+
 def _plain(value):
+    if isinstance(value, PathData):
+        if not isinstance(value.parts, tuple) or not all(type(part) is str for part in value.parts):
+            raise UnsafeCheckpointError()
+        pure = PureWindowsPath if isinstance(value, WindowsPathData) else PurePosixPath
+        return str(pure(*value.parts))
     if isinstance(value, HParamsData):
         return {key: _plain(item) for key, item in vars(value).items()}
     if isinstance(value, dict):
-        for key in value:
-            value[key] = _plain(value[key])
+        # Paths can occur as keys too. Retain OrderedDict and its metadata.
+        items = [(_plain(key), _plain(item)) for key, item in value.items()]
+        value.clear()
+        value.update(items)
         return value
     if isinstance(value, list):
         return [_plain(item) for item in value]
     if isinstance(value, tuple):
         return tuple(_plain(item) for item in value)
+    if isinstance(value, set):
+        return {_plain(item) for item in value}
     return value
 
 
@@ -46,10 +79,21 @@ def load_checkpoint(file, *args, **kwargs):
     """Always use the restricted unpickler; old torch versions fail closed."""
     kwargs["weights_only"] = True
     try:
-        with torch.serialization.safe_globals([(HParamsData, "utils.HParams")]):
+        with torch.serialization.safe_globals(SAFE_GLOBALS):
             return _plain(torch.load(file, *args, **kwargs))
     except (pickle.UnpicklingError, TypeError, RuntimeError, AttributeError) as exc:
         raise UnsafeCheckpointError() from exc
+
+
+def lightning_checkpoint_io():
+    """Make Lightning's indirect resume load use the same data normalization."""
+    from pytorch_lightning.plugins.io import TorchCheckpointIO
+
+    class RestrictedCheckpointIO(TorchCheckpointIO):
+        def load_checkpoint(self, path, map_location=None, weights_only=None):
+            return load_checkpoint(path, map_location=map_location if map_location is not None else "cpu")
+
+    return RestrictedCheckpointIO()
 
 
 class SovitsCheckpointFile(io.BufferedReader):
