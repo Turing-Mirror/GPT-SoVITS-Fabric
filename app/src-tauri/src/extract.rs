@@ -23,7 +23,8 @@ impl Default for ArchiveLimits {
         Self {
             total_bytes: configured_limit("TM_ARCHIVE_MAX_TOTAL_BYTES", 8 * 1024 * 1024 * 1024),
             entry_bytes: configured_limit("TM_ARCHIVE_MAX_ENTRY_BYTES", 4 * 1024 * 1024 * 1024),
-            entries: configured_limit("TM_ARCHIVE_MAX_ENTRIES", 10_000).min(usize::MAX as u64) as usize,
+            entries: configured_limit("TM_ARCHIVE_MAX_ENTRIES", 10_000).min(usize::MAX as u64)
+                as usize,
         }
     }
 }
@@ -32,7 +33,9 @@ pub(crate) fn metadata_limit() -> u64 {
     configured_limit("TM_ARCHIVE_MAX_METADATA_BYTES", 4 * 1024 * 1024)
 }
 
-pub(crate) fn limit_error() -> String { crate::i18n::t("s.archiveLimitExceeded") }
+pub(crate) fn limit_error() -> String {
+    crate::i18n::t("s.archiveLimitExceeded")
+}
 
 pub(crate) struct ArchiveBudget {
     pub limits: ArchiveLimits,
@@ -41,20 +44,38 @@ pub(crate) struct ArchiveBudget {
 }
 
 impl ArchiveBudget {
-    pub fn new(limits: ArchiveLimits) -> Self { Self { limits, expanded: 0, entries: 0 } }
+    pub fn new(limits: ArchiveLimits) -> Self {
+        Self {
+            limits,
+            expanded: 0,
+            entries: 0,
+        }
+    }
     pub fn entry(&mut self, declared: u64) -> Result<(), String> {
         self.entries = self.entries.saturating_add(1);
-        if self.entries > self.limits.entries || declared > self.limits.entry_bytes
-            || declared > self.limits.total_bytes.saturating_sub(self.expanded) {
+        if self.entries > self.limits.entries
+            || declared > self.limits.entry_bytes
+            || declared > self.limits.total_bytes.saturating_sub(self.expanded)
+        {
             return Err(limit_error());
         }
         Ok(())
     }
     /// The extra byte detects an overrun even when the archive understates its size.
-    pub fn copy(&mut self, reader: impl Read, writer: &mut impl Write, cap: u64) -> Result<u64, String> {
-        let limit = cap.min(self.limits.entry_bytes).min(self.limits.total_bytes.saturating_sub(self.expanded));
-        let bytes = std::io::copy(&mut reader.take(limit.saturating_add(1)), writer).map_err(|e| e.to_string())?;
-        if bytes > limit { return Err(limit_error()); }
+    pub fn copy(
+        &mut self,
+        reader: impl Read,
+        writer: &mut impl Write,
+        cap: u64,
+    ) -> Result<u64, String> {
+        let limit = cap
+            .min(self.limits.entry_bytes)
+            .min(self.limits.total_bytes.saturating_sub(self.expanded));
+        let bytes = std::io::copy(&mut reader.take(limit.saturating_add(1)), writer)
+            .map_err(|e| e.to_string())?;
+        if bytes > limit {
+            return Err(limit_error());
+        }
         self.expanded += bytes;
         Ok(bytes)
     }
@@ -70,14 +91,23 @@ pub(crate) struct StagingDir(pub PathBuf);
 impl StagingDir {
     pub fn new(parent: &Path) -> Result<Self, String> {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        let path = parent.join(format!(".extract-{}", crate::lan::random_id().map_err(|e| e.to_string())?));
+        let path = parent.join(format!(
+            ".extract-{}",
+            crate::lan::random_id().map_err(|e| e.to_string())?
+        ));
         fs::create_dir(&path).map_err(|e| e.to_string())?;
         Ok(Self(path))
     }
-    pub fn keep(mut self) -> PathBuf { std::mem::take(&mut self.0) }
+    pub fn keep(mut self) -> PathBuf {
+        std::mem::take(&mut self.0)
+    }
 }
 impl Drop for StagingDir {
-    fn drop(&mut self) { if !self.0.as_os_str().is_empty() { let _ = fs::remove_dir_all(&self.0); } }
+    fn drop(&mut self) {
+        if !self.0.as_os_str().is_empty() {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
 }
 
 /// Counts bytes pulled off the archive so the caller can show progress.
@@ -205,7 +235,8 @@ pub fn extract_runtime_tar_with_progress(
     // The shipped NVIDIA Runtime contains over 60,000 files. Its file-count
     // policy is separate from model ZIPs; byte defaults remain the same.
     let limits = ArchiveLimits {
-        entries: configured_limit("TM_RUNTIME_ARCHIVE_MAX_ENTRIES", 100_000).min(usize::MAX as u64) as usize,
+        entries: configured_limit("TM_RUNTIME_ARCHIVE_MAX_ENTRIES", 100_000).min(usize::MAX as u64)
+            as usize,
         total_bytes: configured_limit("TM_RUNTIME_ARCHIVE_MAX_TOTAL_BYTES", defaults.total_bytes),
         entry_bytes: configured_limit("TM_RUNTIME_ARCHIVE_MAX_ENTRY_BYTES", defaults.entry_bytes),
     };
@@ -213,7 +244,10 @@ pub fn extract_runtime_tar_with_progress(
 }
 
 fn extract_runtime_tar(
-    archive: &Path, dest_root: &Path, on_progress: &dyn Fn(u64, u64), limits: ArchiveLimits,
+    archive: &Path,
+    dest_root: &Path,
+    on_progress: &dyn Fn(u64, u64),
+    limits: ArchiveLimits,
 ) -> Result<(), String> {
     let total = fs::metadata(archive).map(|m| m.len()).unwrap_or(0);
     let counter = Arc::new(AtomicU64::new(0));
@@ -250,10 +284,18 @@ fn extract_runtime_tar(
         }
         if is_runtime_member(&path) {
             let out = staging.join(&path);
-            if kind.is_dir() { fs::create_dir_all(&out).map_err(|e| e.to_string())?; }
-            else {
-                if let Some(parent) = out.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
-                budget.copy(&mut entry, &mut fs::File::create(out).map_err(|e| e.to_string())?, limits.entry_bytes)
+            if kind.is_dir() {
+                fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+            } else {
+                if let Some(parent) = out.parent() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                budget
+                    .copy(
+                        &mut entry,
+                        &mut fs::File::create(out).map_err(|e| e.to_string())?,
+                        limits.entry_bytes,
+                    )
                     .map_err(|e| crate::i18n::t2("s.646bbce5a0", &path, &e))?;
             }
         } else {
@@ -270,7 +312,7 @@ fn extract_runtime_tar(
 
     let mut candidate = staging.join("Runtime");
     if !(candidate.join("python.exe")).is_file() {
-        if let Some(py) = find_python_exe(&staging) {
+        if let Some(py) = find_python_exe(staging) {
             if let Some(parent) = py.parent().map(|p| p.to_path_buf()) {
                 if parent
                     .file_name()
@@ -295,10 +337,14 @@ fn extract_runtime_tar(
         fs::rename(&final_rt, &backup).map_err(|e| e.to_string())?;
     }
     if let Err(e) = fs::rename(&candidate, &final_rt) {
-        if backup.exists() { fs::rename(&backup, &final_rt).map_err(|restore| format!("{e}; {restore}"))?; }
+        if backup.exists() {
+            fs::rename(&backup, &final_rt).map_err(|restore| format!("{e}; {restore}"))?;
+        }
         return Err(crate::i18n::te("s.90e6bba99d", &e));
     }
-    if backup.exists() { let _ = fs::remove_dir_all(&backup); }
+    if backup.exists() {
+        let _ = fs::remove_dir_all(&backup);
+    }
 
     if !(final_rt.join("python.exe")).is_file() {
         return Err(crate::i18n::t("s.101fd24d34"));
@@ -313,11 +359,16 @@ pub fn extract_zip(archive: &Path, dest_root: &Path) -> Result<(), String> {
 }
 
 pub(crate) fn extract_zip_selected(
-    archive: &Path, dest_root: &Path, limits: ArchiveLimits, keep: &dyn Fn(&str) -> bool,
+    archive: &Path,
+    dest_root: &Path,
+    limits: ArchiveLimits,
+    keep: &dyn Fn(&str) -> bool,
 ) -> Result<(), String> {
     let file = std::fs::File::open(archive).map_err(|e| crate::i18n::te("s.e32a4f9295", &(e)))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| crate::i18n::te("s.c9aafa74d7", &(e)))?;
-    if zip.len() > limits.entries { return Err(limit_error()); }
+    if zip.len() > limits.entries {
+        return Err(limit_error());
+    }
     let stage = StagingDir::new(dest_root.parent().unwrap_or(Path::new(".")))?;
     let mut budget = ArchiveBudget::new(limits);
     let mut names = std::collections::HashSet::new();
@@ -326,8 +377,11 @@ pub(crate) fn extract_zip_selected(
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
         let name = entry.name().replace('\\', "/");
         check_path_safety(&name).map_err(|e| crate::i18n::te("s.242a3a8640", &(e)))?;
-        if entry.unix_mode().is_some_and(|mode| mode & 0o170000 == 0o120000)
-            || !names.insert(name.trim_end_matches('/').to_ascii_lowercase()) {
+        if entry
+            .unix_mode()
+            .is_some_and(|mode| mode & 0o170000 == 0o120000)
+            || !names.insert(name.trim_end_matches('/').to_ascii_lowercase())
+        {
             return Err(crate::i18n::t("s.archiveEntryInvalid"));
         }
         budget.entry(entry.size())?;
@@ -336,7 +390,9 @@ pub(crate) fn extract_zip_selected(
         let rel = entry
             .enclosed_name()
             .ok_or_else(|| crate::i18n::te("s.4a02ebe151", &(name)))?;
-        if !keep(&name) { continue; }
+        if !keep(&name) {
+            continue;
+        }
         let out = stage.0.join(&rel);
         if entry.is_dir() || name.ends_with('/') {
             std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -367,7 +423,9 @@ fn merge_extracted(source: &Path, dest: &Path) -> Result<(), String> {
             if fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
                 return Err(crate::i18n::t("s.archiveEntryInvalid"));
             }
-            if target.exists() { fs::remove_file(&target).map_err(|e| e.to_string())?; }
+            if target.exists() {
+                fs::remove_file(&target).map_err(|e| e.to_string())?;
+            }
             fs::rename(entry.path(), target).map_err(|e| e.to_string())?;
         }
     }
@@ -379,12 +437,22 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    fn tiny_limits() -> ArchiveLimits { ArchiveLimits { total_bytes: 32, entry_bytes: 20, entries: 3 } }
+    fn tiny_limits() -> ArchiveLimits {
+        ArchiveLimits {
+            total_bytes: 32,
+            entry_bytes: 20,
+            entries: 3,
+        }
+    }
 
     fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
         let mut writer = zip::ZipWriter::new(fs::File::create(path).unwrap());
-        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-        for (name, bytes) in entries { writer.start_file(*name, opts).unwrap(); writer.write_all(bytes).unwrap(); }
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, bytes) in entries {
+            writer.start_file(*name, opts).unwrap();
+            writer.write_all(bytes).unwrap();
+        }
         writer.finish().unwrap();
     }
 
@@ -413,17 +481,35 @@ mod tests {
         for entries in [
             vec![("large.pth", large.as_slice())],
             vec![("one", &[1u8; 20][..]), ("two", &[2u8; 20][..])],
-            vec![("one", &b"1"[..]), ("two", &b"2"[..]), ("three", &b"3"[..]), ("four", &b"4"[..])],
+            vec![
+                ("one", &b"1"[..]),
+                ("two", &b"2"[..]),
+                ("three", &b"3"[..]),
+                ("four", &b"4"[..]),
+            ],
             vec![("good", &b"ok"[..]), ("../escape", &b"bad"[..])],
         ] {
             make_zip(&archive, &entries);
-            assert!(extract_zip_selected(&archive, &root.join("out"), tiny_limits(), &|_| true).is_err());
+            assert!(
+                extract_zip_selected(&archive, &root.join("out"), tiny_limits(), &|_| true)
+                    .is_err()
+            );
             assert_eq!(fs::read(root.join("out/existing.txt")).unwrap(), b"keep");
             assert_eq!(fs::read_dir(root.join("out")).unwrap().count(), 1);
-            assert!(!fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".extract-")));
+            assert!(!fs::read_dir(&root).unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".extract-")));
         }
-        make_zip(&archive, &[("wanted.pth", b"keep"), ("unwanted.txt", b"skip")]);
-        extract_zip_selected(&archive, &root.join("out"), tiny_limits(), &|name| name.ends_with(".pth")).unwrap();
+        make_zip(
+            &archive,
+            &[("wanted.pth", b"keep"), ("unwanted.txt", b"skip")],
+        );
+        extract_zip_selected(&archive, &root.join("out"), tiny_limits(), &|name| {
+            name.ends_with(".pth")
+        })
+        .unwrap();
         assert!(root.join("out/wanted.pth").is_file());
         assert!(!root.join("out/unwanted.txt").exists());
         let _ = fs::remove_dir_all(root);
@@ -443,7 +529,11 @@ mod tests {
         fs::write(&path, bytes).unwrap();
         assert!(extract_zip_selected(&path, &root.join("out"), tiny_limits(), &|_| true).is_err());
         assert!(!root.join("out").exists());
-        assert!(!fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".extract-")));
+        assert!(!fs::read_dir(&root).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".extract-")));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -453,17 +543,28 @@ mod tests {
         fs::create_dir_all(root.join("Runtime")).unwrap();
         fs::write(root.join("Runtime/python.exe"), b"previous").unwrap();
         let path = root.join("runtime.tar.gz");
-        let encoder = flate2::write::GzEncoder::new(fs::File::create(&path).unwrap(), flate2::Compression::default());
+        let encoder = flate2::write::GzEncoder::new(
+            fs::File::create(&path).unwrap(),
+            flate2::Compression::default(),
+        );
         let mut tar = tar::Builder::new(encoder);
         let mut header = tar::Header::new_gnu();
         header.set_size(100);
         header.set_mode(0o644);
         header.set_cksum();
-        tar.append_data(&mut header, "scratch/bomb", &[0u8; 100][..]).unwrap();
+        tar.append_data(&mut header, "scratch/bomb", &[0u8; 100][..])
+            .unwrap();
         tar.into_inner().unwrap().finish().unwrap();
         assert!(extract_runtime_tar(&path, &root, &|_, _| {}, tiny_limits()).is_err());
-        assert_eq!(fs::read(root.join("Runtime/python.exe")).unwrap(), b"previous");
-        assert!(!fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".extract-")));
+        assert_eq!(
+            fs::read(root.join("Runtime/python.exe")).unwrap(),
+            b"previous"
+        );
+        assert!(!fs::read_dir(&root).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".extract-")));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -474,7 +575,10 @@ mod tests {
         fs::write(root.join("Runtime/old.txt"), b"old").unwrap();
         let path = root.join("runtime.tar");
         let mut tar = tar::Builder::new(fs::File::create(&path).unwrap());
-        for name in ["wrapper/Runtime/python.exe", "wrapper/Runtime/Lib/site-packages/test.py"] {
+        for name in [
+            "wrapper/Runtime/python.exe",
+            "wrapper/Runtime/Lib/site-packages/test.py",
+        ] {
             let mut header = tar::Header::new_gnu();
             header.set_size(3);
             header.set_mode(0o644);
@@ -487,7 +591,11 @@ mod tests {
         assert_eq!(fs::read(root.join("Runtime/python.exe")).unwrap(), b"new");
         assert!(root.join("Runtime/Lib/site-packages/test.py").is_file());
         assert!(!root.join("Runtime/old.txt").exists());
-        assert!(!fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".extract-")));
+        assert!(!fs::read_dir(&root).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".extract-")));
         let _ = fs::remove_dir_all(root);
     }
 

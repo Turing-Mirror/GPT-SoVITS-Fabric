@@ -29,8 +29,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::extract::{metadata_limit, ArchiveBudget, ArchiveLimits, StagingDir};
 use crate::paths;
-use crate::extract::{ArchiveBudget, ArchiveLimits, StagingDir, metadata_limit};
 
 /// zip 条目路径只收「正常组件」构成的相对路径。
 fn check_entry_path(rel: &str) -> Result<(), String> {
@@ -107,7 +107,9 @@ struct Zip {
 fn read_zip(path: &Path, parent: &Path, limits: ArchiveLimits) -> Result<Zip, String> {
     let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut archive = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
-    if archive.len() > limits.entries { return Err(crate::extract::limit_error()); }
+    if archive.len() > limits.entries {
+        return Err(crate::extract::limit_error());
+    }
     let stage = StagingDir::new(parent)?;
     let mut files = BTreeMap::new();
     let mut names: Vec<String> = Vec::new();
@@ -115,7 +117,10 @@ fn read_zip(path: &Path, parent: &Path, limits: ArchiveLimits) -> Result<Zip, St
     for i in 0..archive.len() {
         let entry = archive.by_index(i).map_err(|e| e.to_string())?;
         budget.entry(entry.size())?;
-        if entry.unix_mode().is_some_and(|mode| mode & 0o170000 == 0o120000) {
+        if entry
+            .unix_mode()
+            .is_some_and(|mode| mode & 0o170000 == 0o120000)
+        {
             return Err(crate::i18n::t("s.archiveEntryInvalid"));
         }
         if entry.is_dir() {
@@ -124,9 +129,19 @@ fn read_zip(path: &Path, parent: &Path, limits: ArchiveLimits) -> Result<Zip, St
         let name = entry.name().replace('\\', "/");
         check_entry_path(&name)?;
         let out = stage.0.join(&name);
-        if let Some(parent) = out.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
-        let mut dest = std::fs::OpenOptions::new().write(true).create_new(true).open(&out).map_err(|e| e.to_string())?;
-        let cap = if name.ends_with("config.json") || is_annotation(&name) { metadata_limit() } else { limits.entry_bytes };
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut dest = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&out)
+            .map_err(|e| e.to_string())?;
+        let cap = if name.ends_with("config.json") || is_annotation(&name) {
+            metadata_limit()
+        } else {
+            limits.entry_bytes
+        };
         budget.copy(entry, &mut dest, cap)?;
         names.push(name.clone());
         files.insert(name, out);
@@ -142,11 +157,17 @@ fn read_zip(path: &Path, parent: &Path, limits: ArchiveLimits) -> Result<Zip, St
             }
         })
         .collect();
-    Ok(Zip { files, _stage: stage })
+    Ok(Zip {
+        files,
+        _stage: stage,
+    })
 }
 
 fn str_field(v: &Value, key: &str) -> String {
-    v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 /// 解析并落盘。返回装好的角色摘要（id / name / dir）。
@@ -154,7 +175,11 @@ pub fn install_zip(root: &Path, zip_path: &Path) -> Result<Value, String> {
     install_zip_as(root, zip_path, None)
 }
 
-pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>) -> Result<Value, String> {
+pub(crate) fn install_zip_as(
+    root: &Path,
+    zip_path: &Path,
+    role_id: Option<&str>,
+) -> Result<Value, String> {
     install_zip_prepared(root, zip_path, role_id, |dir, _, cfg| {
         let _ = crate::store::localize_role_cover(root, dir, cfg);
     })
@@ -162,7 +187,9 @@ pub(crate) fn install_zip_as(root: &Path, zip_path: &Path, role_id: Option<&str>
 
 /// Finalize catalog metadata and optional cover before publishing the staged role.
 pub(crate) fn install_zip_prepared(
-    root: &Path, zip_path: &Path, role_id: Option<&str>,
+    root: &Path,
+    zip_path: &Path,
+    role_id: Option<&str>,
     prepare: impl FnOnce(&Path, &str, &mut Value),
 ) -> Result<Value, String> {
     let z = read_zip(zip_path, &paths::user_data(root), ArchiveLimits::default())?;
@@ -172,7 +199,8 @@ pub(crate) fn install_zip_prepared(
         .get("config.json")
         .ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
     let mut cfg: Value =
-        serde_json::from_slice(&std::fs::read(cfg_bytes).map_err(|e| e.to_string())?).map_err(|e| crate::i18n::te("s.roleErrBadConfig", &e))?;
+        serde_json::from_slice(&std::fs::read(cfg_bytes).map_err(|e| e.to_string())?)
+            .map_err(|e| crate::i18n::te("s.roleErrBadConfig", &e))?;
 
     let name = str_field(&cfg, "name");
     if name.trim().is_empty() {
@@ -201,10 +229,12 @@ pub(crate) fn install_zip_prepared(
         .unwrap_or("role")
         .trim_end_matches("_voice")
         .to_string();
-    let id = safe_id(role_id.unwrap_or_else(|| if declared.trim().is_empty() {
-        &fallback
-    } else {
-        &declared
+    let id = safe_id(role_id.unwrap_or_else(|| {
+        if declared.trim().is_empty() {
+            &fallback
+        } else {
+            &declared
+        }
     }));
 
     let parent = paths::user_data(root).join("characters");
@@ -336,7 +366,9 @@ pub fn update_meta(root: &Path, id: &str, name: &str, author: &str) -> Result<Va
         return Err(crate::i18n::t("s.roleErrNoName"));
     }
     let mut cfg = read_cfg(&dir)?;
-    let obj = cfg.as_object_mut().ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
+    let obj = cfg
+        .as_object_mut()
+        .ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
     obj.insert("name".into(), json!(name));
     obj.insert("author".into(), json!(author.trim()));
     write_cfg(&dir, &cfg)?;
@@ -365,8 +397,15 @@ pub fn save_cover(root: &Path, id: &str, data_url: &str) -> Result<Value, String
     let dir = role_dir(root, id)?;
     let invalid = || crate::i18n::t("s.roleErrCoverType");
     let (header, encoded) = data_url.split_once(',').ok_or_else(invalid)?;
-    if !["data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64", "data:image/bmp;base64"].contains(&header)
-        || encoded.len() > MAX_COVER_BYTES.div_ceil(3) * 4 {
+    if ![
+        "data:image/png;base64",
+        "data:image/jpeg;base64",
+        "data:image/webp;base64",
+        "data:image/bmp;base64",
+    ]
+    .contains(&header)
+        || encoded.len() > MAX_COVER_BYTES.div_ceil(3) * 4
+    {
         return Err(invalid());
     }
     let bytes = crate::shell_extras::base64_decode(encoded).ok_or_else(invalid)?;
@@ -377,19 +416,27 @@ pub fn save_cover(root: &Path, id: &str, data_url: &str) -> Result<Value, String
         Some("image/bmp") => "bmp",
         _ => return Err(invalid()),
     };
-    if bytes.len() > MAX_COVER_BYTES { return Err(invalid()); }
+    if bytes.len() > MAX_COVER_BYTES {
+        return Err(invalid());
+    }
     let digest = format!("{:x}", Sha256::digest(&bytes));
     let name = format!("{CUSTOM_COVER_PREFIX}{}.{ext}", &digest[..16]);
     let mut cfg = read_cfg(&dir)?;
     let previous = str_field(&cfg, "cover");
-    let obj = cfg.as_object_mut().ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
+    let obj = cfg
+        .as_object_mut()
+        .ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
     if !obj.contains_key("original_cover") {
         obj.insert("original_cover".into(), json!(previous));
     }
     std::fs::write(dir.join(&name), bytes).map_err(|e| e.to_string())?;
     obj.insert("cover".into(), json!(name));
     write_cfg(&dir, &cfg)?;
-    if previous != name && previous != str_field(&cfg, "original_cover") && previous.starts_with(CUSTOM_COVER_PREFIX) && check_entry_path(&previous).is_ok() {
+    if previous != name
+        && previous != str_field(&cfg, "original_cover")
+        && previous.starts_with(CUSTOM_COVER_PREFIX)
+        && check_entry_path(&previous).is_ok()
+    {
         let _ = std::fs::remove_file(dir.join(previous));
     }
     Ok(json!({"id": id, "cover": name}))
@@ -399,15 +446,24 @@ pub fn reset_cover(root: &Path, id: &str) -> Result<Value, String> {
     let dir = role_dir(root, id)?;
     let mut cfg = read_cfg(&dir)?;
     let current = str_field(&cfg, "cover");
-    let Some(original) = cfg.get("original_cover").and_then(Value::as_str).map(str::to_string) else {
+    let Some(original) = cfg
+        .get("original_cover")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+    else {
         return Ok(json!({"id":id,"cover":current}));
     };
-    let obj = cfg.as_object_mut().ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
+    let obj = cfg
+        .as_object_mut()
+        .ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
     obj.insert("cover".into(), json!(original));
     obj.remove("original_cover");
     let _ = crate::store::localize_role_cover(root, &dir, &mut cfg);
     write_cfg(&dir, &cfg)?;
-    if current != original && current.starts_with(CUSTOM_COVER_PREFIX) && check_entry_path(&current).is_ok() {
+    if current != original
+        && current.starts_with(CUSTOM_COVER_PREFIX)
+        && check_entry_path(&current).is_ok()
+    {
         let _ = std::fs::remove_file(dir.join(current));
     }
     Ok(json!({"id":id,"cover":cfg["cover"]}))
@@ -422,8 +478,10 @@ pub fn set_cover(root: &Path, id: &str, src: &Path) -> Result<Value, String> {
 fn portable_path(path: &str) -> Option<String> {
     let path = path.replace('\\', "/");
     (!path.contains(':')
-        && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".."))
-        .then_some(path)
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != ".."))
+    .then_some(path)
 }
 
 fn is_annotation(path: &str) -> bool {
@@ -447,9 +505,9 @@ fn bundled_references(files: &BTreeMap<String, PathBuf>) -> Vec<Value> {
                 && rows.iter().all(|row| {
                     row.is_complete()
                         && portable_path(&row.wav).is_some_and(|audio| {
-                            files
-                                .get(&format!("{parent}/{audio}"))
-                                .is_some_and(|data| std::fs::metadata(data).is_ok_and(|m| m.len() > 0))
+                            files.get(&format!("{parent}/{audio}")).is_some_and(|data| {
+                                std::fs::metadata(data).is_ok_and(|m| m.len() > 0)
+                            })
                         })
                 });
             complete.then(|| json!({ "file": path }))
@@ -473,7 +531,10 @@ fn export_lists(dir: &Path, config: &Value) -> Vec<Value> {
         .filter(|name| is_annotation(name))
         .collect();
     paths.sort();
-    paths.into_iter().map(|name| json!({ "file": format!("dataset/{name}") })).collect()
+    paths
+        .into_iter()
+        .map(|name| json!({ "file": format!("dataset/{name}") }))
+        .collect()
 }
 
 fn role_file(dir: &Path, path: &str) -> Option<PathBuf> {
@@ -484,9 +545,15 @@ fn role_file(dir: &Path, path: &str) -> Option<PathBuf> {
 pub(crate) fn bundled_cover(dir: &Path, cfg: &Value) -> Option<String> {
     let canonical = dir.canonicalize().ok()?;
     if let Some(name) = cfg["cover"].as_str().filter(|name| !name.is_empty()) {
-        if role_file(&canonical, name).is_some() { return Some(name.to_string()); }
+        if role_file(&canonical, name).is_some() {
+            return Some(name.to_string());
+        }
     }
-    COVER_EXTS.iter().copied().chain(["gif"]).map(|ext| format!("cover.{ext}"))
+    COVER_EXTS
+        .iter()
+        .copied()
+        .chain(["gif"])
+        .map(|ext| format!("cover.{ext}"))
         .find(|name| role_file(&canonical, name).is_some())
 }
 
@@ -500,7 +567,10 @@ fn add_export_references(
     let mut annotations = BTreeMap::new();
     let mut audio_entries = BTreeMap::<PathBuf, String>::new();
     for (index, list) in lists.iter_mut().enumerate() {
-        let original = list["file"].as_str().filter(|path| is_annotation(path)).ok_or_else(invalid_list)?;
+        let original = list["file"]
+            .as_str()
+            .filter(|path| is_annotation(path))
+            .ok_or_else(invalid_list)?;
         let source = role_file(dir, original).ok_or_else(invalid_list)?;
         let rows = crate::annot::read_rows(&source)?;
         if rows.is_empty() || rows.iter().any(|row| !row.is_complete()) {
@@ -508,8 +578,12 @@ fn add_export_references(
         }
         let mut body = String::new();
         for row in rows {
-            let audio = Path::new(&row.abs).canonicalize().map_err(|_| missing_audio())?;
-            let ext = audio.extension().and_then(|ext| ext.to_str())
+            let audio = Path::new(&row.abs)
+                .canonicalize()
+                .map_err(|_| missing_audio())?;
+            let ext = audio
+                .extension()
+                .and_then(|ext| ext.to_str())
                 .map(str::to_ascii_lowercase)
                 .filter(|ext| crate::train::DATASET_AUDIO_EXT.contains(&ext.as_str()))
                 .ok_or_else(missing_audio)?;
@@ -524,12 +598,18 @@ fn add_export_references(
                 files.insert(format!("dataset/{relative}"), audio);
                 relative
             });
-            body.push_str(&format!("{relative}|{}|{}|{}\n", row.speaker, row.lang, row.text));
+            body.push_str(&format!(
+                "{relative}|{}|{}|{}\n",
+                row.speaker, row.lang, row.text
+            ));
         }
         let file = format!("dataset/references-{:02}.list", index + 1);
         annotations.insert(file.clone(), body);
         if list["note"].as_str().is_none_or(str::is_empty) {
-            list["note"] = json!(Path::new(original).file_name().unwrap_or_default().to_string_lossy());
+            list["note"] = json!(Path::new(original)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy());
         }
         list["file"] = json!(file);
     }
@@ -538,7 +618,9 @@ fn add_export_references(
 
 /// Export a self-contained character with both weights and all linked references.
 pub fn export_zip(root: &Path, id: &str, dest: &Path) -> Result<Value, String> {
-    let dir = role_dir(root, id)?.canonicalize().map_err(|e| e.to_string())?;
+    let dir = role_dir(root, id)?
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
     let mut config = read_cfg(&dir)?;
     if !config.is_object() {
         return Err(crate::i18n::t("s.roleErrNoConfig"));
@@ -575,7 +657,10 @@ pub fn export_zip(root: &Path, id: &str, dest: &Path) -> Result<Value, String> {
         let size = size.map_err(|e| e.to_string())?;
         total = total.saturating_add(size);
         let limits = ArchiveLimits::default();
-        if size > limits.entry_bytes || total > limits.total_bytes || files.len() + annotations.len() > limits.entries {
+        if size > limits.entry_bytes
+            || total > limits.total_bytes
+            || files.len() + annotations.len() > limits.entries
+        {
             return Err(crate::i18n::t("publication.packTooLarge"));
         }
     }
@@ -615,7 +700,9 @@ pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     let limits = ArchiveLimits::default();
-    if zip.len() > limits.entries { return Err(crate::extract::limit_error()); }
+    if zip.len() > limits.entries {
+        return Err(crate::extract::limit_error());
+    }
     let mut names = Vec::new();
     let mut indexed = BTreeMap::new();
     let mut total = 0u64;
@@ -641,33 +728,70 @@ pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
 
     let prefix = content_root(&names);
     let path_index = |file: &str| {
-        let key = if prefix.is_empty() { file.to_owned() } else { format!("{prefix}/{file}") };
+        let key = if prefix.is_empty() {
+            file.to_owned()
+        } else {
+            format!("{prefix}/{file}")
+        };
         indexed.get(&key).copied()
     };
-    let weights = ["models/sovits.pth", "models/gpt.ckpt"]
-        .map(|name| path_index(name).map(|index| (name, index))
-            .ok_or_else(|| crate::i18n::te("s.roleErrMissingWeight", &name)));
+    let weights = ["models/sovits.pth", "models/gpt.ckpt"].map(|name| {
+        path_index(name)
+            .map(|index| (name, index))
+            .ok_or_else(|| crate::i18n::te("s.roleErrMissingWeight", &name))
+    });
     let [sovits, gpt] = weights;
     let weights = [sovits?, gpt?];
     let index = path_index("config.json").ok_or_else(|| crate::i18n::t("s.roleErrNoConfig"))?;
     let mut budget = ArchiveBudget::new(limits);
-    let bytes = budget.bytes(zip.by_index(index).map_err(|e| e.to_string())?, metadata_limit())?;
-    let mut config: Value = serde_json::from_slice(&bytes).map_err(|e| crate::i18n::te("s.roleErrBadConfig", &e))?;
+    let bytes = budget.bytes(
+        zip.by_index(index).map_err(|e| e.to_string())?,
+        metadata_limit(),
+    )?;
+    let mut config: Value =
+        serde_json::from_slice(&bytes).map_err(|e| crate::i18n::te("s.roleErrBadConfig", &e))?;
     if str_field(&config, "name").trim().is_empty() {
         return Err(crate::i18n::t("s.roleErrNoName"));
     }
 
     let declared = str_field(&config, "id");
-    let fallback = path.file_stem().and_then(|name| name.to_str()).unwrap_or("").trim_end_matches("_voice");
-    let id = safe_id(if declared.trim().is_empty() { fallback } else { &declared });
+    let fallback = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .trim_end_matches("_voice");
+    let id = safe_id(if declared.trim().is_empty() {
+        fallback
+    } else {
+        &declared
+    });
     if let Ok(dir) = role_dir(root, &id) {
         if let Ok(local) = read_cfg(&dir) {
             if weights.iter().all(|(name, index)| {
-                let Ok(entry) = zip.by_index(*index) else { return false; };
+                let Ok(entry) = zip.by_index(*index) else {
+                    return false;
+                };
                 same_weight(entry, &dir.join(name), &mut budget)
             }) {
-                for key in ["name", "author", "author_url", "description", "version", "series", "group", "club", "language", "lang", "license", "lists"] {
-                    if config[key].is_null() || config[key].as_str().is_some_and(|value| value.trim().is_empty()) {
+                for key in [
+                    "name",
+                    "author",
+                    "author_url",
+                    "description",
+                    "version",
+                    "series",
+                    "group",
+                    "club",
+                    "language",
+                    "lang",
+                    "license",
+                    "lists",
+                ] {
+                    if config[key].is_null()
+                        || config[key]
+                            .as_str()
+                            .is_some_and(|value| value.trim().is_empty())
+                    {
                         config[key] = local[key].clone();
                     }
                 }
@@ -680,15 +804,26 @@ pub(crate) fn pack_metadata(root: &Path, path: &Path) -> Result<Value, String> {
     Ok(config)
 }
 
-fn same_weight(entry: zip::read::ZipFile<'_>, installed: &Path, budget: &mut ArchiveBudget) -> bool {
+fn same_weight(
+    entry: zip::read::ZipFile<'_>,
+    installed: &Path,
+    budget: &mut ArchiveBudget,
+) -> bool {
     use sha2::{Digest, Sha256};
     let size = entry.size();
-    if size == 0 || size > budget.limits.entry_bytes || !std::fs::metadata(installed).is_ok_and(|file| file.is_file() && file.len() == size) {
+    if size == 0
+        || size > budget.limits.entry_bytes
+        || !std::fs::metadata(installed).is_ok_and(|file| file.is_file() && file.len() == size)
+    {
         return false;
     }
-    let Ok(local_hash) = crate::download::file_sha256(installed) else { return false; };
+    let Ok(local_hash) = crate::download::file_sha256(installed) else {
+        return false;
+    };
     let mut hasher = Sha256::new();
-    budget.copy(entry, &mut hasher, size).is_ok_and(|bytes| bytes == size)
+    budget
+        .copy(entry, &mut hasher, size)
+        .is_ok_and(|bytes| bytes == size)
         && hex::encode(hasher.finalize()) == local_hash
 }
 
@@ -731,7 +866,8 @@ mod tests {
         w.start_file(p("models/gpt.ckpt"), opts()).unwrap();
         w.write_all(b"gpt").unwrap();
         w.start_file(p("dataset/role.list"), opts()).unwrap();
-        w.write_all("audios/a.wav|角色|ZH|你好\n".as_bytes()).unwrap();
+        w.write_all("audios/a.wav|角色|ZH|你好\n".as_bytes())
+            .unwrap();
         w.start_file(p("dataset/audios/a.wav"), opts()).unwrap();
         w.write_all(b"reference audio").unwrap();
         w.finish().unwrap();
@@ -744,7 +880,11 @@ mod tests {
         let root = crate::testutil::scratch("external-publication-pack");
         std::fs::create_dir_all(&root).unwrap();
         let archive = root.join("local_voice.zip");
-        make_pack(&archive, "wrapped/", r#"{"id":"local","name":"Package name","version":"v2"}"#);
+        make_pack(
+            &archive,
+            "wrapped/",
+            r#"{"id":"local","name":"Package name","version":"v2"}"#,
+        );
         install_zip(&root, &archive).unwrap();
 
         let installed = role_dir(&root, "local").unwrap();
@@ -846,7 +986,10 @@ mod tests {
     fn a_hostile_id_cannot_choose_where_the_pack_lands() {
         for hostile in ["../../evil", "C:\\Windows\\Temp", "..", "/", ""] {
             let s = safe_id(hostile);
-            assert!(!s.contains('/') && !s.contains('\\') && !s.contains(':'), "{s}");
+            assert!(
+                !s.contains('/') && !s.contains('\\') && !s.contains(':'),
+                "{s}"
+            );
             assert!(s != ".." && !s.is_empty(), "{s}");
         }
     }
@@ -864,12 +1007,24 @@ mod tests {
             w.write_all(&vec![0u8; 16 * 1024]).unwrap();
             w.finish().unwrap();
         }
-        let err = match read_zip(&zip, &root, ArchiveLimits { total_bytes: 8192, entry_bytes: 4096, entries: 10 }) {
+        let err = match read_zip(
+            &zip,
+            &root,
+            ArchiveLimits {
+                total_bytes: 8192,
+                entry_bytes: 4096,
+                entries: 10,
+            },
+        ) {
             Err(e) => e,
             Ok(_) => panic!("炸弹包应当被拒收"),
         };
         assert_eq!(err, crate::extract::limit_error());
-        assert!(!std::fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".extract-")));
+        assert!(!std::fs::read_dir(&root).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".extract-")));
         let _ = std::fs::remove_dir_all(&root);
     }
     #[test]
@@ -892,9 +1047,16 @@ mod tests {
         std::fs::write(dir.join("dataset/audios/unlinked.wav"), b"other recording").unwrap();
         let external_style = format!("\u{feff}{}|Yuzu|JA|one|two\r\n", shared_audio.display());
         std::fs::write(&primary, &external_style).unwrap();
-        std::fs::write(&linked, "audios/a.wav|Yuzu|JA|same recording\nother/a.wav|Yuzu|EN|different recording\n").unwrap();
+        std::fs::write(
+            &linked,
+            "audios/a.wav|Yuzu|JA|same recording\nother/a.wav|Yuzu|EN|different recording\n",
+        )
+        .unwrap();
         config["lists"][0]["lang"] = json!("ja");
-        config["lists"].as_array_mut().unwrap().push(json!({ "file": "dataset/second.list", "note": "More references" }));
+        config["lists"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "file": "dataset/second.list", "note": "More references" }));
         config["training"] = json!({"experiment":"private experiment", "weights_dir":"C:/local/weights", "selected":{"gpt":{"epoch":5}}});
         write_cfg(&dir, &config).unwrap();
 
@@ -904,10 +1066,17 @@ mod tests {
         assert_eq!(std::fs::read_to_string(primary).unwrap(), external_style);
         let pack = read_zip(&output, &root, ArchiveLimits::default()).unwrap();
         let entries = &pack.files;
-        let exported: Value = serde_json::from_slice(&std::fs::read(&entries["config.json"]).unwrap()).unwrap();
+        let exported: Value =
+            serde_json::from_slice(&std::fs::read(&entries["config.json"]).unwrap()).unwrap();
         assert!(exported.get("training").is_none());
         assert!(!entries.contains_key("dataset/audios/unlinked.wav"));
-        assert_eq!(entries.keys().filter(|name| name.starts_with("dataset/audios/")).count(), 2);
+        assert_eq!(
+            entries
+                .keys()
+                .filter(|name| name.starts_with("dataset/audios/"))
+                .count(),
+            2
+        );
 
         let restored = root.join("restored");
         install_zip(&restored, &output).unwrap();
@@ -924,7 +1093,10 @@ mod tests {
         ] {
             assert_eq!(row["exists"], true);
             assert!(!Path::new(row["wav"].as_str().unwrap()).is_absolute());
-            assert_eq!(std::fs::read(row["abs"].as_str().unwrap()).unwrap(), expected);
+            assert_eq!(
+                std::fs::read(row["abs"].as_str().unwrap()).unwrap(),
+                expected
+            );
         }
         let _ = std::fs::remove_dir_all(root);
     }
@@ -941,13 +1113,19 @@ mod tests {
 
         let dir = role_dir(&root, "yuzu").unwrap();
         std::fs::remove_file(dir.join("dataset/audios/a.wav")).unwrap();
-        assert_eq!(export_zip(&root, "yuzu", &output).unwrap_err(), crate::i18n::t("s.roleErrListAudio"));
+        assert_eq!(
+            export_zip(&root, "yuzu", &output).unwrap_err(),
+            crate::i18n::t("s.roleErrListAudio")
+        );
         assert_eq!(std::fs::read(&output).unwrap(), b"previous export");
 
         let mut config = read_cfg(&dir).unwrap();
         config["lists"] = json!([]);
         write_cfg(&dir, &config).unwrap();
-        assert_eq!(export_zip(&root, "yuzu", &output).unwrap_err(), crate::i18n::t("s.roleExportNeedsList"));
+        assert_eq!(
+            export_zip(&root, "yuzu", &output).unwrap_err(),
+            crate::i18n::t("s.roleExportNeedsList")
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -988,17 +1166,40 @@ mod tests {
         let root = crate::testutil::scratch("cover-reset");
         let dir = root.join("User_Data/characters/voice");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("config.json"), r#"{"name":"Voice","cover":"original.png"}"#).unwrap();
+        std::fs::write(
+            dir.join("config.json"),
+            r#"{"name":"Voice","cover":"original.png"}"#,
+        )
+        .unwrap();
         std::fs::write(dir.join("original.png"), b"original").unwrap();
-        let first = save_cover(&root, "voice", "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAA==").unwrap();
-        let second = save_cover(&root, "voice", "data:image/png;base64,iVBORw0KGgoBAAAAAAAAAA==").unwrap();
+        let first = save_cover(
+            &root,
+            "voice",
+            "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAA==",
+        )
+        .unwrap();
+        let second = save_cover(
+            &root,
+            "voice",
+            "data:image/png;base64,iVBORw0KGgoBAAAAAAAAAA==",
+        )
+        .unwrap();
         assert_ne!(first["cover"], second["cover"]);
         assert!(!dir.join(first["cover"].as_str().unwrap()).exists());
         assert_eq!(read_cfg(&dir).unwrap()["original_cover"], "original.png");
-        assert_eq!(reset_cover(&root,"voice").unwrap()["cover"], "original.png");
-        assert_eq!(std::fs::read(dir.join("original.png")).unwrap(), b"original");
+        assert_eq!(
+            reset_cover(&root, "voice").unwrap()["cover"],
+            "original.png"
+        );
+        assert_eq!(
+            std::fs::read(dir.join("original.png")).unwrap(),
+            b"original"
+        );
         assert!(!dir.join(second["cover"].as_str().unwrap()).exists());
-        assert_eq!(reset_cover(&root,"voice").unwrap()["cover"], "original.png");
+        assert_eq!(
+            reset_cover(&root, "voice").unwrap()["cover"],
+            "original.png"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1009,8 +1210,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let config = r#"{"name":"Voice","cover":"original.png"}"#;
         std::fs::write(dir.join("config.json"), config).unwrap();
-        assert!(save_cover(&root,"voice","data:image/png;base64,bm90IGFuIGltYWdl").is_err());
-        assert_eq!(std::fs::read_to_string(dir.join("config.json")).unwrap(), config);
+        assert!(save_cover(&root, "voice", "data:image/png;base64,bm90IGFuIGltYWdl").is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("config.json")).unwrap(),
+            config
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1020,18 +1224,30 @@ mod tests {
         let dir = root.join("User_Data/characters/voice");
         std::fs::create_dir_all(&dir).unwrap();
         let original = "cover-custom-imported.jpg";
-        std::fs::write(dir.join("config.json"), json!({"name":"Voice", "cover":original}).to_string()).unwrap();
+        std::fs::write(
+            dir.join("config.json"),
+            json!({"name":"Voice", "cover":original}).to_string(),
+        )
+        .unwrap();
         std::fs::write(dir.join(original), b"original").unwrap();
-        let edited = save_cover(&root, "voice", "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAA==").unwrap();
+        let edited = save_cover(
+            &root,
+            "voice",
+            "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAA==",
+        )
+        .unwrap();
         assert_eq!(std::fs::read(dir.join(original)).unwrap(), b"original");
         assert_eq!(reset_cover(&root, "voice").unwrap()["cover"], original);
         assert!(dir.join(original).is_file());
         assert!(!dir.join(edited["cover"].as_str().unwrap()).exists());
         // A package may already store the default as both fields.
-        std::fs::write(dir.join("config.json"), json!({"cover":original, "original_cover":original}).to_string()).unwrap();
+        std::fs::write(
+            dir.join("config.json"),
+            json!({"cover":original, "original_cover":original}).to_string(),
+        )
+        .unwrap();
         reset_cover(&root, "voice").unwrap();
         assert!(dir.join(original).is_file());
         let _ = std::fs::remove_dir_all(root);
     }
-
 }

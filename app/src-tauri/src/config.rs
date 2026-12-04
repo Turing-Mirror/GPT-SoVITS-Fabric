@@ -11,8 +11,11 @@ use crate::paths;
 
 /// Positive environment override for resource budgets; invalid values use the default.
 pub(crate) fn positive_limit(name: &str, default: u64) -> u64 {
-    std::env::var(name).ok().and_then(|v| v.parse().ok())
-        .filter(|v: &u64| *v > 0 && *v < u64::MAX).unwrap_or(default)
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|v: &u64| *v > 0 && *v < u64::MAX)
+        .unwrap_or(default)
 }
 
 /// app_config 读改写必须排队。两路 setHot（比如选音色和开启变声）同时
@@ -35,26 +38,43 @@ struct CoverPolicy {
 
 fn cover_policy() -> &'static CoverPolicy {
     static POLICY: std::sync::OnceLock<CoverPolicy> = std::sync::OnceLock::new();
-    POLICY.get_or_init(|| serde_json::from_str(include_str!("../../config/cover-policy.json"))
-        .expect("valid shared cover policy"))
+    POLICY.get_or_init(|| {
+        serde_json::from_str(include_str!("../../config/cover-policy.json"))
+            .expect("valid shared cover policy")
+    })
 }
 
 /// Shared with roleCoverSrc/remoteCovers; literal IPs never qualify as catalog hosts.
 pub(crate) fn remote_cover_url(value: &str) -> Option<url::Url> {
     let value = value.trim();
-    if value.chars().any(|c| c.is_ascii_control() || c == '\\') { return None; }
-    let url = url::Url::parse(value).ok()?;
-    let authority = value.split_once("://")?.1.split(['/', '?', '#']).next()?;
-    if url.scheme() != "https" || authority.contains('@') || !url.username().is_empty() || url.password().is_some() {
+    if value.chars().any(|c| c.is_ascii_control() || c == '\\') {
         return None;
     }
-    let url::Host::Domain(host) = url.host()? else { return None; };
-    cover_policy().allowed_hosts.iter().any(|allowed| host == allowed).then_some(url)
+    let url = url::Url::parse(value).ok()?;
+    let authority = value.split_once("://")?.1.split(['/', '?', '#']).next()?;
+    if url.scheme() != "https"
+        || authority.contains('@')
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    let url::Host::Domain(host) = url.host()? else {
+        return None;
+    };
+    cover_policy()
+        .allowed_hosts
+        .iter()
+        .any(|allowed| host == allowed)
+        .then_some(url)
 }
 
 fn cover_limit(variable: &str, default: u64) -> u64 {
-    std::env::var(variable).ok().and_then(|v| v.parse().ok())
-        .filter(|v: &u64| *v > 0 && *v < u64::MAX).unwrap_or(default)
+    std::env::var(variable)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|v: &u64| *v > 0 && *v < u64::MAX)
+        .unwrap_or(default)
 }
 
 pub(crate) fn cover_max_bytes() -> u64 {
@@ -62,15 +82,22 @@ pub(crate) fn cover_max_bytes() -> u64 {
 }
 
 pub(crate) fn cover_connect_timeout() -> std::time::Duration {
-    std::time::Duration::from_secs(cover_limit("GSV_COVER_CONNECT_TIMEOUT_SECONDS", cover_policy().connect_timeout_seconds))
+    std::time::Duration::from_secs(cover_limit(
+        "GSV_COVER_CONNECT_TIMEOUT_SECONDS",
+        cover_policy().connect_timeout_seconds,
+    ))
 }
 
 pub(crate) fn cover_request_timeout() -> std::time::Duration {
-    std::time::Duration::from_secs(cover_limit("GSV_COVER_REQUEST_TIMEOUT_SECONDS", cover_policy().request_timeout_seconds))
+    std::time::Duration::from_secs(cover_limit(
+        "GSV_COVER_REQUEST_TIMEOUT_SECONDS",
+        cover_policy().request_timeout_seconds,
+    ))
 }
 
 pub(crate) fn cover_max_redirects() -> usize {
-    cover_limit("GSV_COVER_MAX_REDIRECTS", cover_policy().max_redirects).min(usize::MAX as u64) as usize
+    cover_limit("GSV_COVER_MAX_REDIRECTS", cover_policy().max_redirects).min(usize::MAX as u64)
+        as usize
 }
 
 /// Product defaults.
@@ -276,7 +303,6 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     }
 }
 
-
 /// 合并 patch 并落盘，回新的完整配置，外加「哪些键要等下一次任务才生效」。
 ///
 /// 以前这里还分 HOT / COLD 两类键，往 `configs/inuse/config.json` 镜像一份，
@@ -345,7 +371,8 @@ pub fn set_plaza_seen(root: &Path, newest: &str) -> Result<(), String> {
     let mut saved = read_json(&paths::app_config_path(root));
     saved.insert(PLAZA_SEEN.into(), json!(newest));
     let text = serde_json::to_string_pretty(&Value::Object(saved)).map_err(|e| e.to_string())?;
-    write_atomic(&paths::app_config_path(root), &text).map_err(|e| crate::i18n::te("s.1455f353e7", &(e)))
+    write_atomic(&paths::app_config_path(root), &text)
+        .map_err(|e| crate::i18n::te("s.1455f353e7", &(e)))
 }
 
 /// Saved training-weight output folder. This is passed in each training request;
@@ -366,7 +393,10 @@ pub fn train_output_dir(root: &Path) -> String {
 pub fn set_train_output_dir(root: &Path, dir: &str) -> Result<(), String> {
     let dir = dir.trim();
     let mut saved = read_json(&paths::app_config_path(root));
-    let cur = saved.get(TRAIN_OUT_DIR).and_then(|v| v.as_str()).unwrap_or("");
+    let cur = saved
+        .get(TRAIN_OUT_DIR)
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     if cur == dir {
         return Ok(());
     }
@@ -438,7 +468,12 @@ pub fn describe() -> Value {
     );
     groups.insert(
         "general",
-        vec!["close_action", "ui_locale", "telemetry_opt_in", "ui_compat_render"],
+        vec![
+            "close_action",
+            "ui_locale",
+            "telemetry_opt_in",
+            "ui_compat_render",
+        ],
     );
     json!({ "groups": groups })
 }

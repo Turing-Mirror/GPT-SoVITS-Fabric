@@ -22,7 +22,10 @@ pub struct HttpState {
 }
 
 pub fn shutdown_grace() -> Duration {
-    Duration::from_secs(crate::config::positive_limit("GSV_LAN_SHUTDOWN_GRACE_SECS", 3))
+    Duration::from_secs(crate::config::positive_limit(
+        "GSV_LAN_SHUTDOWN_GRACE_SECS",
+        3,
+    ))
 }
 
 /// Same-origin HTTP transport; pairing and request authorization are unchanged.
@@ -31,10 +34,16 @@ pub async fn serve(
     router: Router,
     mut stop: watch::Receiver<bool>,
 ) -> std::io::Result<()> {
-    axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(async move {
-            if !*stop.borrow() { let _ = stop.changed().await; }
-        }).await
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        if !*stop.borrow() {
+            let _ = stop.changed().await;
+        }
+    })
+    .await
 }
 
 pub fn router(lan: Arc<Lan>, origin: String, stop: watch::Receiver<bool>) -> Router {
@@ -190,9 +199,14 @@ async fn session(State(state): State<HttpState>, headers: HeaderMap) -> Result<R
         .into_iter()
         .find(|d| d.id == session.holder.device_id)
         .ok_or_else(|| Error::code("unauthorized"))?;
-    Ok(([(header::CACHE_CONTROL,"no-store")],Json(json!({"device":{"id":device.id,"name":device.name},
-        "csrf":session.csrf.token(),"instance":state.lan.devices.instance(),"bootId":state.lan.boot_id,
-        "control":state.lan.control(Some(&session))}))).into_response())
+    let body = json!({
+        "device": { "id": device.id, "name": device.name },
+        "csrf": session.csrf.token(),
+        "instance": state.lan.devices.instance(),
+        "bootId": state.lan.boot_id,
+        "control": state.lan.control(Some(&session)),
+    });
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response())
 }
 #[derive(Deserialize)]
 struct ControlRequest {
@@ -307,27 +321,33 @@ async fn socket_loop(
     loop {
         tokio::select! {
             _ = stop.changed() => {
-                let event=Event{name:"server.stopping".into(),payload:Value::Null,seq:state.lan.seq.fetch_add(1,Ordering::SeqCst)+1};
-                let _=send_event(&state,&session,&mut socket,event).await;
+                let event = Event {
+                    name: "server.stopping".into(),
+                    payload: Value::Null,
+                    seq: state.lan.seq.fetch_add(1, Ordering::SeqCst) + 1,
+                };
+                let _ = send_event(&state, &session, &mut socket, event).await;
                 break;
             }
-            incoming=socket.recv() => match incoming {
-                Some(Ok(Message::Ping(data))) => { if socket.send(Message::Pong(data)).await.is_err() { break; } }
+            incoming = socket.recv() => match incoming {
+                Some(Ok(Message::Ping(data))) => {
+                    if socket.send(Message::Pong(data)).await.is_err() {
+                        break;
+                    }
+                }
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                 _ => {}
             },
-            event=events.recv() => {
-                match event {
-                    Ok(e) if e.name=="device.revoked" => { if e.payload.as_str()==Some(&session.holder.device_id) { break; } }
-                    Ok(e) => {
-                        if !state.lan.devices.list().iter().any(|d| d.id==session.holder.device_id) { break; }
-                        let stopping=e.name=="server.stopping";
-                        if send_event(&state,&session,&mut socket,e).await.is_err() || stopping { break; }
+            // A lagged receiver ends the socket: the page reconnects and fetches a
+            // snapshot, so state changes are never skipped silently.
+            event = events.recv() => match event {
+                Ok(event) => {
+                    if !forward_event(&state, &session, &mut socket, event).await {
+                        break;
                     }
-                    // Reconnect and fetch a snapshot; never silently skip state changes.
-                    Err(_) => break,
                 }
-            }
+                Err(_) => break,
+            },
         }
     }
     let _ = socket.send(Message::Close(None)).await;
@@ -358,5 +378,30 @@ async fn send_event(
         .lan
         .resources
         .encode_value(&mut event.payload, &session.holder.device_id);
-    socket.send(Message::Text(json!({"event":event.name,"payload":event.payload,"seq":event.seq,"bootId":state.lan.boot_id}).to_string().into())).await
+    let message = json!({
+        "event": event.name,
+        "payload": event.payload,
+        "seq": event.seq,
+        "bootId": state.lan.boot_id,
+    });
+    socket.send(Message::Text(message.to_string().into())).await
+}
+
+/// Sends one broadcast event to this device. Returns false when the socket should close:
+/// the device was revoked, the server is stopping, or sending failed.
+async fn forward_event(
+    state: &HttpState,
+    session: &Session,
+    socket: &mut WebSocket,
+    event: Event,
+) -> bool {
+    let device_id = &session.holder.device_id;
+    if event.name == "device.revoked" {
+        return event.payload.as_str() != Some(device_id);
+    }
+    if !state.lan.devices.list().iter().any(|d| &d.id == device_id) {
+        return false;
+    }
+    let stopping = event.name == "server.stopping";
+    send_event(state, session, socket, event).await.is_ok() && !stopping
 }

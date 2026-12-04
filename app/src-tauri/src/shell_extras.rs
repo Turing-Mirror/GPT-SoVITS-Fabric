@@ -47,7 +47,7 @@ pub fn install_tray(app: &AppHandle) -> Result<(), String> {
             "quit" => {
                 focus_main(app);
                 let _ = app.emit_to("main", "app://exit-requested", ());
-            },
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -89,12 +89,7 @@ fn root_of(app: &AppHandle) -> Option<PathBuf> {
     app.try_state::<std::sync::Mutex<crate::AppState>>()
         // Poison-safe: on a poisoned state we still want the tray quit item to
         // be able to stop the worker.
-        .map(|s| {
-            s.lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .root
-                .clone()
-        })
+        .map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).root.clone())
 }
 
 // ---------------------------------------------------------------------------
@@ -257,9 +252,7 @@ fn collect_log_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn sort_newest(files: &mut [PathBuf]) {
-    files.sort_by_key(|p| {
-        std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok())
-    });
+    files.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
 }
 
 /// Newest `cap` logs per channel, plus leftover flat files in the logs root.
@@ -586,13 +579,28 @@ pub fn diagnostics_manifest(root: &Path) -> Vec<DiagEntry> {
             .strip_prefix(&logs)
             .map(|r| r.to_string_lossy().replace('\\', "/"))
             .unwrap_or_else(|_| {
-                p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+                p.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
             });
-        out.push(DiagEntry { arc: format!("logs/{rel}"), path: p, clipped: true });
+        out.push(DiagEntry {
+            arc: format!("logs/{rel}"),
+            path: p,
+            clipped: true,
+        });
     }
     if let Some(p) = newest_perf_report(root) {
-        let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
-        out.push(DiagEntry { arc: format!("perf/{name}"), path: p, clipped: false });
+        let name = p
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        out.push(DiagEntry {
+            arc: format!("perf/{name}"),
+            path: p,
+            clipped: false,
+        });
     }
     out
 }
@@ -631,55 +639,108 @@ fn diag_entry_text(e: &DiagEntry, redaction: Option<&(String, String)>) -> Optio
 /// 不知道是谁占的。异步跑：logs 下可能有好几万个文件。
 pub fn storage_usage(root: &Path) -> Value {
     let ud = paths::user_data(root);
-    let names = ["characters", "training", "outputs", "runtime", "pretrained", "separation", "cache", "other"];
+    let names = [
+        "characters",
+        "training",
+        "outputs",
+        "runtime",
+        "pretrained",
+        "separation",
+        "cache",
+        "other",
+    ];
     let vulkan_cache = crate::gsv_cpp::cache_root(root);
     let vulkan_cache_bytes = storage_bytes(&vulkan_cache, &mut std::collections::BTreeSet::new());
     let groups = [
         vec![crate::synth::characters_dir(root)],
         vec![crate::train::exp_root(root)],
         vec![ud.join("synth"), ud.join("api"), ud.join("separate")],
-        vec![paths::legacy_runtime_dir(root), paths::user_data(root).join("runtimes")],
-        vec![root.join("GPT_SoVITS/pretrained_models"), root.join("GPT_SoVITS/text/G2PWModel"), crate::gsv_cpp::asset_root(root)],
+        vec![
+            paths::legacy_runtime_dir(root),
+            paths::user_data(root).join("runtimes"),
+        ],
+        vec![
+            root.join("GPT_SoVITS/pretrained_models"),
+            root.join("GPT_SoVITS/text/G2PWModel"),
+            crate::gsv_cpp::asset_root(root),
+        ],
         vec![crate::separate::model_dir(root)],
-        vec![paths::update_cache(root), paths::temp_dir(root), paths::ch_banner_dir(root), vulkan_cache],
+        vec![
+            paths::update_cache(root),
+            paths::temp_dir(root),
+            paths::ch_banner_dir(root),
+            vulkan_cache,
+        ],
     ];
-    let mut locations: Vec<(usize, PathBuf)> = groups.into_iter().enumerate()
-        .flat_map(|(index, paths)| paths.into_iter().map(move |path| (index, path))).collect();
+    let mut locations: Vec<(usize, PathBuf)> = groups
+        .into_iter()
+        .enumerate()
+        .flat_map(|(index, paths)| paths.into_iter().map(move |path| (index, path)))
+        .collect();
     let product = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let data = std::fs::canonicalize(&ud).unwrap_or_else(|_| ud.clone());
     let mut direct_outputs = Vec::new();
     let training_output = config::train_output_dir(root);
-    let custom = [(1, PathBuf::from(training_output)), (2, crate::synth::out_dir(root))];
+    let custom = [
+        (1, PathBuf::from(training_output)),
+        (2, crate::synth::out_dir(root)),
+    ];
     for (index, path) in custom {
-        if path.as_os_str().is_empty() { continue; }
-        let Ok(canonical) = std::fs::canonicalize(&path) else { continue; };
+        if path.as_os_str().is_empty() {
+            continue;
+        }
+        let Ok(canonical) = std::fs::canonicalize(&path) else {
+            continue;
+        };
         if product.starts_with(&canonical) || canonical == data {
             // A shared parent is not a product data directory. Only count the
             // outputs written directly there, never its code or unrelated folders.
             direct_outputs.push((index, canonical));
-        } else { locations.push((index, canonical)); }
+        } else {
+            locations.push((index, canonical));
+        }
     }
     // A custom output may be nested within a standard directory. The most
     // specific path owns those bytes; the parent receives only its remainder.
-    locations.sort_by_cached_key(|(_, p)| std::cmp::Reverse(
-        std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()).components().count()));
+    locations.sort_by_cached_key(|(_, p)| {
+        std::cmp::Reverse(
+            std::fs::canonicalize(p)
+                .unwrap_or_else(|_| p.clone())
+                .components()
+                .count(),
+        )
+    });
     let mut visited = std::collections::BTreeSet::new();
     let mut sizes = [0u64; 8];
-    for (index, path) in locations { sizes[index] += storage_bytes(&path, &mut visited); }
+    for (index, path) in locations {
+        sizes[index] += storage_bytes(&path, &mut visited);
+    }
     for (index, path) in direct_outputs {
         if let Ok(entries) = std::fs::read_dir(path) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
-                let output = if index == 1 { ["pth", "ckpt"].contains(&ext.as_str()) }
-                    else { crate::train::DATASET_AUDIO_EXT.contains(&ext.as_str()) };
-                if output && path.is_file() { sizes[index] += storage_bytes(&path, &mut visited); }
+                let ext = path
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let output = if index == 1 {
+                    ["pth", "ckpt"].contains(&ext.as_str())
+                } else {
+                    crate::train::DATASET_AUDIO_EXT.contains(&ext.as_str())
+                };
+                if output && path.is_file() {
+                    sizes[index] += storage_bytes(&path, &mut visited);
+                }
             }
         }
     }
     sizes[7] += storage_bytes(&ud, &mut visited);
-    let items: Vec<Value> = names.iter().zip(sizes).map(|(name, bytes)|
-        json!({"name":name,"bytes":bytes,"kind":name})).collect();
+    let items: Vec<Value> = names
+        .iter()
+        .zip(sizes)
+        .map(|(name, bytes)| json!({"name":name,"bytes":bytes,"kind":name}))
+        .collect();
     let total: u64 = sizes.iter().sum();
     json!({"items":items,"total_bytes":total,"total_gb":total as f64 / 1073741824.0,
         "vulkan_cache_bytes":vulkan_cache_bytes,
@@ -691,10 +752,13 @@ pub fn clear_gsv_cpp_cache(root: &Path) -> Result<Value, String> {
         let cache = crate::gsv_cpp::cache_root(root);
         let resolved = match std::fs::canonicalize(&cache) {
             Ok(path) => path,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(json!({"freed_bytes": 0})),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(json!({"freed_bytes": 0}))
+            }
             Err(err) => return Err(err.to_string()),
         };
-        let user_data = std::fs::canonicalize(paths::user_data(root)).map_err(|err| err.to_string())?;
+        let user_data =
+            std::fs::canonicalize(paths::user_data(root)).map_err(|err| err.to_string())?;
         if resolved != user_data.join("cache").join("gsv-cpp") {
             return Err("The Vulkan cache is outside the application data directory.".into());
         }
@@ -708,12 +772,25 @@ pub fn clear_gsv_cpp_cache(root: &Path) -> Result<Value, String> {
 /// Resolve directory links once: developer Runtime/model junctions are real usage,
 /// but aliases, nested output folders, and cycles must not duplicate their bytes.
 fn storage_bytes(path: &Path, visited: &mut std::collections::BTreeSet<PathBuf>) -> u64 {
-    let Ok(canonical) = std::fs::canonicalize(path) else { return 0; };
-    if !visited.insert(canonical.clone()) { return 0; }
-    let Ok(meta) = std::fs::metadata(&canonical) else { return 0; };
-    if meta.is_file() { return meta.len(); }
-    let Ok(entries) = std::fs::read_dir(canonical) else { return 0; };
-    entries.flatten().map(|entry| storage_bytes(&entry.path(), visited)).sum()
+    let Ok(canonical) = std::fs::canonicalize(path) else {
+        return 0;
+    };
+    if !visited.insert(canonical.clone()) {
+        return 0;
+    }
+    let Ok(meta) = std::fs::metadata(&canonical) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    let Ok(entries) = std::fs::read_dir(canonical) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| storage_bytes(&entry.path(), visited))
+        .sum()
 }
 
 /// 一段可以直接粘进群里的环境信息。
@@ -727,7 +804,12 @@ fn storage_bytes(path: &Path, visited: &mut std::collections::BTreeSet<PathBuf>)
 /// 路径里的 Windows 用户名照样抹掉 —— 这段文字比诊断包更容易被贴到公开场合。
 pub fn summary_text(root: &Path) -> String {
     let cfg = config::read(root);
-    let cv = |k: &str| cfg.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let cv = |k: &str| {
+        cfg.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
     let dash = crate::i18n::t("s.sumUnknown");
     let or_dash = |s: String| if s.trim().is_empty() { dash.clone() } else { s };
 
@@ -756,7 +838,12 @@ pub fn summary_text(root: &Path) -> String {
 
     let mut lines = vec![
         format!("GPT-SoVITS Fabric {}", crate::update::APP_VERSION),
-        format!("{}: {} {}", crate::i18n::t("s.sumSystem"), std::env::consts::OS, std::env::consts::ARCH),
+        format!(
+            "{}: {} {}",
+            crate::i18n::t("s.sumSystem"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ),
         format!(
             "{}: {}",
             crate::i18n::t("s.sumVariant"),
@@ -775,11 +862,19 @@ pub fn summary_text(root: &Path) -> String {
         format!(
             "{}: {}",
             crate::i18n::t("s.sumRuntime"),
-            crate::i18n::t(if paths::runtime_ready(root) { "s.sumYes" } else { "s.sumNo" })
+            crate::i18n::t(if paths::runtime_ready(root) {
+                "s.sumYes"
+            } else {
+                "s.sumNo"
+            })
         ),
         format!("{}: {}", crate::i18n::t("s.sumVoice"), or_dash(role)),
     ];
-    lines.push(format!("{}:\n  {}", crate::i18n::t("s.sumFindings"), findings_line));
+    lines.push(format!(
+        "{}:\n  {}",
+        crate::i18n::t("s.sumFindings"),
+        findings_line
+    ));
 
     let text = lines.join("\n");
     let redaction = home_redaction();
@@ -814,10 +909,7 @@ pub fn diagnostics_preview(root: &Path) -> Value {
 /// Windows 用户名常常就是真名。用户是拿这个包去群里求助的，不该顺带把这个
 /// 也交出去。
 /// 返回 (zip 路径, 性能测试说明)。
-pub fn build_diagnostics(
-    root: &Path,
-    report: &UserReport,
-) -> Result<(PathBuf, String), String> {
+pub fn build_diagnostics(root: &Path, report: &UserReport) -> Result<(PathBuf, String), String> {
     // 「顺便跑一次性能测试」那个勾去掉了：它跑的是 `tools/benchmark_realtime.py`
     // —— RVC 实时变声的延迟基准，脚本从来没随包发过，勾上必然失败，
     // 诊断包里那一行永远写着「性能测试失败」。收集数据的 `perf_report.py`
@@ -960,9 +1052,14 @@ pub fn build_consult_pack(root: &Path, note: &str) -> Result<PathBuf, String> {
         "config": Value::Object(cfg.clone()),
         "generated_at": stamp,
     });
-    zip.start_file("consult.json", opts).map_err(|e| e.to_string())?;
-    zip.write_all(serde_json::to_string_pretty(&meta).unwrap_or_default().as_bytes())
+    zip.start_file("consult.json", opts)
         .map_err(|e| e.to_string())?;
+    zip.write_all(
+        serde_json::to_string_pretty(&meta)
+            .unwrap_or_default()
+            .as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
 
     // The voice's own config.json and any .tmvp profiles — small text files.
     if let Some(dir) = model_dir {
@@ -971,7 +1068,11 @@ pub fn build_consult_pack(root: &Path, note: &str) -> Result<PathBuf, String> {
             let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("");
             if ext == "json" || ext == "tmvp" {
                 if let Ok(text) = std::fs::read_to_string(&p) {
-                    let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    let name = p
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string();
                     zip.start_file(format!("voice/{name}"), opts)
                         .map_err(|e| e.to_string())?;
                     zip.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
@@ -1131,8 +1232,17 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
 
         let text = summary_text(&root);
-        assert!(text.contains(crate::update::APP_VERSION), "少了版本号：{text}");
-        for key in ["s.sumSystem", "s.sumGpu", "s.sumMainGpu", "s.sumVoice", "s.sumRuntime"] {
+        assert!(
+            text.contains(crate::update::APP_VERSION),
+            "少了版本号：{text}"
+        );
+        for key in [
+            "s.sumSystem",
+            "s.sumGpu",
+            "s.sumMainGpu",
+            "s.sumVoice",
+            "s.sumRuntime",
+        ] {
             let label = crate::i18n::t(key);
             assert!(text.contains(&label), "少了「{label}」：{text}");
         }
@@ -1141,7 +1251,10 @@ mod tests {
         // main_gpu 没设时是「自动」，不是 -1 —— 用户看不懂 -1。
         assert!(text.contains(&crate::i18n::t("s.sumAuto")));
 
-        if let Some(home) = std::env::var("HOME").ok().or_else(|| std::env::var("USERPROFILE").ok()) {
+        if let Some(home) = std::env::var("HOME")
+            .ok()
+            .or_else(|| std::env::var("USERPROFILE").ok())
+        {
             let home = home.trim_end_matches(['/', '\\']);
             if home.len() >= 4 {
                 assert!(!text.contains(home), "用户目录漏出去了：{text}");
@@ -1176,21 +1289,33 @@ mod tests {
             qq: "12345".into(),
             description: "无法使用".into(),
             shots: vec![
-                Shot { ext: "png".into(), data: "QUJD".into() },
-                Shot { ext: "jpg".into(), data: "QUJD".into() },
+                Shot {
+                    ext: "png".into(),
+                    data: "QUJD".into(),
+                },
+                Shot {
+                    ext: "jpg".into(),
+                    data: "QUJD".into(),
+                },
             ],
         };
         let v = r.sanitized();
         assert_eq!(v["shots"].as_u64(), Some(2));
         let text = serde_json::to_string(&v).unwrap();
-        assert!(!text.contains("QUJD"), "base64 不该出现在 report.json 里：{text}");
+        assert!(
+            !text.contains("QUJD"),
+            "base64 不该出现在 report.json 里：{text}"
+        );
     }
 
     /// 只填了图、三个字段都空着，也得出包 —— 那张图本身就是全部信息。
     #[test]
     fn a_report_with_only_a_screenshot_is_not_empty() {
         let r = UserReport {
-            shots: vec![Shot { ext: "png".into(), data: "QUJD".into() }],
+            shots: vec![Shot {
+                ext: "png".into(),
+                data: "QUJD".into(),
+            }],
             ..Default::default()
         };
         assert!(!r.is_empty());
@@ -1295,8 +1420,16 @@ mod tests {
     fn an_untouched_form_counts_as_empty() {
         // 三个都没填就不写 report.json，别在包里塞一个全空的文件。
         assert!(UserReport::default().is_empty());
-        assert!(UserReport { qq: "   ".into(), ..Default::default() }.is_empty());
-        assert!(!UserReport { qq: "42".into(), ..Default::default() }.is_empty());
+        assert!(UserReport {
+            qq: "   ".into(),
+            ..Default::default()
+        }
+        .is_empty());
+        assert!(!UserReport {
+            qq: "42".into(),
+            ..Default::default()
+        }
+        .is_empty());
     }
 
     #[test]
@@ -1325,7 +1458,10 @@ mod tests {
     /// 配置里是垃圾值时必须退回默认，而不是注册一个乱七八糟的组合。
     #[test]
     fn bad_config_falls_back_to_default() {
-        assert_eq!(combo_for(None, "hotkey_toggle_window", "CmdOrCtrl+F11"), "CmdOrCtrl+F11");
+        assert_eq!(
+            combo_for(None, "hotkey_toggle_window", "CmdOrCtrl+F11"),
+            "CmdOrCtrl+F11"
+        );
     }
 
     #[test]
@@ -1412,49 +1548,84 @@ mod tests {
     #[test]
     fn storage_tracks_gsv_directories_without_nested_output_duplicates() {
         let root = crate::testutil::scratch("gsv-storage");
-        for (path, bytes) in [("User_Data/characters/voice/models/sovits.pth",11usize),
-            ("User_Data/train/voice/checkpoint.pth",13), ("User_Data/synth/sample.wav",17),
-            ("Runtime/python.exe",19), ("GPT_SoVITS/pretrained_models/base.pth",23),
-            ("assets/pymss/model.pth",29), ("User_Data/update_cache/partial.zip",31),
-            ("User_Data/logs/shell/test.log",37), ("User_Data/cache/gsv-cpp/role/ar.gguf",41),
-            ("GSV_CPP/shared/bert-f16.gguf",43)] {
+        for (path, bytes) in [
+            ("User_Data/characters/voice/models/sovits.pth", 11usize),
+            ("User_Data/train/voice/checkpoint.pth", 13),
+            ("User_Data/synth/sample.wav", 17),
+            ("Runtime/python.exe", 19),
+            ("GPT_SoVITS/pretrained_models/base.pth", 23),
+            ("assets/pymss/model.pth", 29),
+            ("User_Data/update_cache/partial.zip", 31),
+            ("User_Data/logs/shell/test.log", 37),
+            ("User_Data/cache/gsv-cpp/role/ar.gguf", 41),
+            ("GSV_CPP/shared/bert-f16.gguf", 43),
+        ] {
             let path = root.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, vec![0u8;bytes]).unwrap();
+            std::fs::write(path, vec![0u8; bytes]).unwrap();
         }
         let stats = storage_usage(&root);
-        let items=stats["items"].as_array().unwrap();
-        for (name, bytes) in [("characters",11u64),("training",13),("outputs",17),
-            ("runtime",19),("pretrained",66),("separation",29),("cache",72)] {
-            let item=items.iter().find(|v|v["name"]==name).unwrap();
-            assert_eq!(item["bytes"],bytes,"{name}");
+        let items = stats["items"].as_array().unwrap();
+        for (name, bytes) in [
+            ("characters", 11u64),
+            ("training", 13),
+            ("outputs", 17),
+            ("runtime", 19),
+            ("pretrained", 66),
+            ("separation", 29),
+            ("cache", 72),
+        ] {
+            let item = items.iter().find(|v| v["name"] == name).unwrap();
+            assert_eq!(item["bytes"], bytes, "{name}");
         }
-        let mut seen=std::collections::BTreeSet::new();
-        assert_eq!(storage_bytes(&root.join("User_Data/synth"),&mut seen),17);
-        assert_eq!(storage_bytes(&root.join("User_Data/synth/sample.wav"),&mut seen),0);
+        let mut seen = std::collections::BTreeSet::new();
+        assert_eq!(storage_bytes(&root.join("User_Data/synth"), &mut seen), 17);
+        assert_eq!(
+            storage_bytes(&root.join("User_Data/synth/sample.wav"), &mut seen),
+            0
+        );
         assert_eq!(stats["vulkan_cache_bytes"], 41);
         let cleared = clear_gsv_cpp_cache(&root).unwrap();
         assert_eq!(cleared["freed_bytes"], 41);
         assert_eq!(storage_usage(&root)["vulkan_cache_bytes"], 0);
         assert!(root.join("GSV_CPP/shared/bert-f16.gguf").is_file());
-        assert!(root.join("User_Data/characters/voice/models/sovits.pth").is_file());
-        let _=std::fs::remove_dir_all(root);
+        assert!(root
+            .join("User_Data/characters/voice/models/sovits.pth")
+            .is_file());
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn custom_training_outputs_keep_their_category_inside_shared_parents() {
         let root = crate::testutil::scratch("storage-custom-training");
-        for (path, bytes) in [("User_Data/characters/voice/models/sovits.pth", 11usize),
-            ("User_Data/synth/custom/voice.pth", 13), ("User_Data/synth/sample.wav", 17),
-            ("Runtime/python.exe", 19), ("tools/not-product-data.bin", 23),
-            ("top-level.ckpt", 29), ("User_Data/loose.pth", 31)] {
+        for (path, bytes) in [
+            ("User_Data/characters/voice/models/sovits.pth", 11usize),
+            ("User_Data/synth/custom/voice.pth", 13),
+            ("User_Data/synth/sample.wav", 17),
+            ("Runtime/python.exe", 19),
+            ("tools/not-product-data.bin", 23),
+            ("top-level.ckpt", 29),
+            ("User_Data/loose.pth", 31),
+        ] {
             let file = root.join(path);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, vec![0u8; bytes]).unwrap();
         }
-        let bytes = |stats: &Value, key: &str| stats["items"].as_array().unwrap().iter()
-            .find(|item| item["name"] == key).unwrap()["bytes"].as_u64().unwrap();
-        config::set_train_output_dir(&root, &root.join("User_Data/synth/custom").to_string_lossy()).unwrap();
+        let bytes = |stats: &Value, key: &str| {
+            stats["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["name"] == key)
+                .unwrap()["bytes"]
+                .as_u64()
+                .unwrap()
+        };
+        config::set_train_output_dir(
+            &root,
+            &root.join("User_Data/synth/custom").to_string_lossy(),
+        )
+        .unwrap();
         let stats = storage_usage(&root);
         assert_eq!(bytes(&stats, "characters"), 11);
         assert_eq!(bytes(&stats, "training"), 13);
@@ -1465,8 +1636,15 @@ mod tests {
         assert_eq!(bytes(&stats, "characters"), 11);
         assert_eq!(bytes(&stats, "runtime"), 19);
         assert_eq!(bytes(&stats, "outputs"), 30);
-        let expected = 11 + 13 + 17 + 19 + 29 + 31
-            + std::fs::metadata(paths::app_config_path(&root)).unwrap().len();
+        let expected = 11
+            + 13
+            + 17
+            + 19
+            + 29
+            + 31
+            + std::fs::metadata(paths::app_config_path(&root))
+                .unwrap()
+                .len();
         assert_eq!(stats["total_bytes"].as_u64(), Some(expected));
         config::set_train_output_dir(&root, &root.join("User_Data").to_string_lossy()).unwrap();
         let stats = storage_usage(&root);
@@ -1476,5 +1654,4 @@ mod tests {
         assert_eq!(bytes(&stats, "outputs"), 30);
         let _ = std::fs::remove_dir_all(root);
     }
-
 }

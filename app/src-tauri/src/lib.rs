@@ -7,57 +7,57 @@ mod asset_scope;
 mod autostart;
 pub mod catalog;
 mod characters;
-mod role_assets;
-mod model_versions;
-mod config;
 mod community_account;
 mod community_catalog;
 mod community_publish;
-mod publication_packs;
+mod config;
 mod crash;
-mod download;
 mod diagnostics;
+mod download;
+#[cfg(test)]
+#[path = "../tests/support/e2e_download.rs"]
+mod e2e_download;
 mod engine_assets;
 mod extra_assets;
-mod gsv_cpp;
 mod extract;
 mod gpu_pref;
+mod gsv_cpp;
 mod hf;
 mod i18n;
 mod known_issues;
+mod lan;
 mod legacy;
 mod link_check;
 mod local_api;
-mod lan;
-mod openai_api;
 mod logging;
 mod mirrors;
+mod model_versions;
+mod openai_api;
 pub mod paths;
 pub mod plaza;
 mod provision;
+mod publication_packs;
+mod role_assets;
 mod selfcheck;
 mod separate;
 mod shell_extras;
+mod signed_update;
 mod store;
 mod synth;
 mod telemetry;
 #[cfg(test)]
 mod testutil;
-#[cfg(test)]
-#[path = "../tests/support/e2e_download.rs"]
-mod e2e_download;
 mod tool_window;
 mod train;
 mod train_queue;
 mod ui_assets;
 pub mod update;
-mod signed_update;
 mod vcredist;
 mod wallpaper;
 mod window_watch;
 mod worker;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
@@ -75,16 +75,36 @@ fn lan_error(error: lan::Error) -> diagnostics::CommandError {
 fn lan_status(app: AppHandle) -> Value {
     match lan::get(&app) {
         Ok(lan) => lan.status(),
-        Err(e) => json!({"enabled":false,"address":"","port":lan::DEFAULT_PORT,"addresses":lan::addresses(),"error":e.to_string()}),
+        Err(e) => {
+            json!({
+                "enabled": false,
+                "address": "",
+                "port": lan::DEFAULT_PORT,
+                "addresses": lan::addresses(),
+                "error": e.to_string(),
+            })
+        }
     }
 }
 #[tauri::command]
-async fn lan_set(app: AppHandle, enabled: bool, address: Option<String>, port: Option<u16>) -> Result<Value, diagnostics::CommandError> {
-    lan::get(&app).map_err(lan_error)?.set(enabled,address,port).await.map_err(lan_error)
+async fn lan_set(
+    app: AppHandle,
+    enabled: bool,
+    address: Option<String>,
+    port: Option<u16>,
+) -> Result<Value, diagnostics::CommandError> {
+    lan::get(&app)
+        .map_err(lan_error)?
+        .set(enabled, address, port)
+        .await
+        .map_err(lan_error)
 }
 #[tauri::command]
 fn lan_invite(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
-    lan::get(&app).map_err(lan_error)?.invite().map_err(lan_error)
+    lan::get(&app)
+        .map_err(lan_error)?
+        .invite()
+        .map_err(lan_error)
 }
 #[tauri::command]
 fn lan_devices(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
@@ -92,7 +112,11 @@ fn lan_devices(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
 }
 #[tauri::command]
 async fn lan_revoke(app: AppHandle, id: String) -> Result<(), diagnostics::CommandError> {
-    lan::get(&app).map_err(lan_error)?.revoke(&id).await.map_err(lan_error)
+    lan::get(&app)
+        .map_err(lan_error)?
+        .revoke(&id)
+        .await
+        .map_err(lan_error)
 }
 #[tauri::command]
 fn lan_control(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
@@ -100,8 +124,8 @@ fn lan_control(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
 }
 #[tauri::command]
 async fn lan_control_take(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
-    let lan=lan::get(&app).map_err(lan_error)?;
-    let _gate=lan.execute.lock().await;
+    let lan = lan::get(&app).map_err(lan_error)?;
+    let _gate = lan.execute.lock().await;
     lan.leases.revoke_remote();
     lan.local_changed();
     Ok(lan.control(None))
@@ -126,12 +150,14 @@ fn root_clone(state: &State<'_, Mutex<AppState>>) -> Result<PathBuf, String> {
 #[tauri::command]
 fn assets_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = (|| {
-    let root = root_clone(&state)?;
-    let mut status = engine_assets::assets_status(&root);
-    if let (Some(status), Some(vulkan)) = (status.as_object_mut(), gsv_cpp::status(&root).as_object()) {
-        status.extend(vulkan.clone());
-    }
-    Ok(status)
+        let root = root_clone(&state)?;
+        let mut status = engine_assets::assets_status(&root);
+        if let (Some(status), Some(vulkan)) =
+            (status.as_object_mut(), gsv_cpp::status(&root).as_object())
+        {
+            status.extend(vulkan.clone());
+        }
+        Ok(status)
     })();
     result.map_err(|error| diagnostics::CommandError::new("assets_status", error))
 }
@@ -141,18 +167,23 @@ async fn assets_ensure_gsv_cpp(
     app: AppHandle,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let progress: download::ProgressFn = Arc::new(move |done, total, _| {
-            let percent = (done as f64 / total.max(1) as f64 * 100.0).clamp(0.0, 100.0);
-            let _ = app.emit("provision-progress", json!({
+    let result: Result<Value, String> =
+        async {
+            let root = root_clone(&state)?;
+            tauri::async_runtime::spawn_blocking(move || {
+                let progress: download::ProgressFn =
+                    Arc::new(move |done, total, _| {
+                        let percent = (done as f64 / total.max(1) as f64 * 100.0).clamp(0.0, 100.0);
+                        let _ = app.emit("provision-progress", json!({
                 "phase": "gsv-cpp", "done": done, "total": total, "percent": percent,
             }));
-        });
-        gsv_cpp::ensure(&root, progress)
-    }).await.map_err(|error| error.to_string())?
-    }.await;
+                    });
+                gsv_cpp::ensure(&root, progress)
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        .await;
     result.map_err(|error| diagnostics::CommandError::new("assets_ensure_gsv_cpp", error))
 }
 
@@ -185,37 +216,38 @@ async fn assets_ensure_engine_core(
     state: State<'_, Mutex<AppState>>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let cb: download::ProgressFn = Arc::new(move |done, total, phase| {
-            let pct = ((done as f64 / total.max(1) as f64) * 100.0).clamp(0.0, 100.0);
-            let m = match phase {
-                "verify" => crate::i18n::t("s.34e863a12e"),
-                other if other.starts_with("connecting:") => {
-                    crate::i18n::te("s.727e8c1993", &(fmt_size(total)))
-                }
-                _ if done == 0 => crate::i18n::t("s.6bde20da46"),
-                _ => crate::i18n::tn(
-                    "s.1342ffb704",
-                    &[&fmt_size(done), &fmt_size(total), &format!("{:.1}", pct)],
-                ),
-            };
-            let _ = app.emit(
-                "provision-progress",
-                json!({
-                    "phase": "engine-core",
-                    "done": done,
-                    "total": total.max(1),
-                    "percent": pct,
-                    "message": m,
-                }),
-            );
-        });
-        engine_assets::ensure_engine_core(&root, Some(cb)).map(|_| json!({"ok": true}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let cb: download::ProgressFn = Arc::new(move |done, total, phase| {
+                let pct = ((done as f64 / total.max(1) as f64) * 100.0).clamp(0.0, 100.0);
+                let m = match phase {
+                    "verify" => crate::i18n::t("s.34e863a12e"),
+                    other if other.starts_with("connecting:") => {
+                        crate::i18n::te("s.727e8c1993", &(fmt_size(total)))
+                    }
+                    _ if done == 0 => crate::i18n::t("s.6bde20da46"),
+                    _ => crate::i18n::tn(
+                        "s.1342ffb704",
+                        &[&fmt_size(done), &fmt_size(total), &format!("{:.1}", pct)],
+                    ),
+                };
+                let _ = app.emit(
+                    "provision-progress",
+                    json!({
+                        "phase": "engine-core",
+                        "done": done,
+                        "total": total.max(1),
+                        "percent": pct,
+                        "message": m,
+                    }),
+                );
+            });
+            engine_assets::ensure_engine_core(&root, Some(cb)).map(|_| json!({"ok": true}))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("assets_ensure_engine_core", error))
 }
 
@@ -237,61 +269,64 @@ async fn assets_ensure_vcredist(
     state: State<'_, Mutex<AppState>>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    tauri::async_runtime::spawn_blocking(move || {
-        let cb: download::ProgressFn = Arc::new(move |done, total, phase| {
-            let pct = ((done as f64 / total.max(1) as f64) * 100.0).clamp(0.0, 100.0);
-            let m = match phase {
-                "verify" => crate::i18n::t("s.3b227dfa30"),
-                other if other.starts_with("connecting:") => {
-                    crate::i18n::te("s.c86b0f4fc1", &(fmt_size(total)))
-                }
-                _ if done == 0 => crate::i18n::t("s.3a05d4d51e"),
-                _ => crate::i18n::tn(
-                    "s.350261fb86",
-                    &[&fmt_size(done), &fmt_size(total), &format!("{:.1}", pct)],
-                ),
-            };
-            let _ = app.emit(
-                "provision-progress",
-                json!({
-                    "phase": "vcredist",
-                    "done": done,
-                    "total": total.max(1),
-                    "percent": pct,
-                    "message": m,
-                }),
-            );
-        });
-        vcredist::ensure_pack(&root, cancel, Some(cb)).map(|_| json!({"ok": true}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        tauri::async_runtime::spawn_blocking(move || {
+            let cb: download::ProgressFn = Arc::new(move |done, total, phase| {
+                let pct = ((done as f64 / total.max(1) as f64) * 100.0).clamp(0.0, 100.0);
+                let m = match phase {
+                    "verify" => crate::i18n::t("s.3b227dfa30"),
+                    other if other.starts_with("connecting:") => {
+                        crate::i18n::te("s.c86b0f4fc1", &(fmt_size(total)))
+                    }
+                    _ if done == 0 => crate::i18n::t("s.3a05d4d51e"),
+                    _ => crate::i18n::tn(
+                        "s.350261fb86",
+                        &[&fmt_size(done), &fmt_size(total), &format!("{:.1}", pct)],
+                    ),
+                };
+                let _ = app.emit(
+                    "provision-progress",
+                    json!({
+                        "phase": "vcredist",
+                        "done": done,
+                        "total": total.max(1),
+                        "percent": pct,
+                        "message": m,
+                    }),
+                );
+            });
+            vcredist::ensure_pack(&root, cancel, Some(cb)).map(|_| json!({"ok": true}))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("assets_ensure_vcredist", error))
 }
 
 /// 静默安装 VC++ 运行库。要 UAC，用户点了才走到这里。
 #[tauri::command]
-async fn vcredist_install(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn vcredist_install(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        vcredist::install(&root).map(|m| json!({"ok": true, "message": m}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            vcredist::install(&root).map(|m| json!({"ok": true, "message": m}))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("vcredist_install", error))
 }
 
 /// Full effective settings (defaults overlaid with saved values).
 #[tauri::command]
 fn config_get(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    Ok(Value::Object(config::read(&root_clone(&state)?)))
-    })();
+    let result: Result<Value, String> =
+        (|| Ok(Value::Object(config::read(&root_clone(&state)?))))();
     result.map_err(|error| diagnostics::CommandError::new("config_get", error))
 }
 
@@ -299,11 +334,11 @@ fn config_get(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::C
 #[tauri::command]
 fn i18n_set_locale(locale: String) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = (|| {
-    if !i18n::supported(&locale) {
-        return Err(format!("unsupported locale: {locale}"));
-    }
-    i18n::set_locale(&locale);
-    Ok(json!({"ok": true, "locale": locale}))
+        if !i18n::supported(&locale) {
+            return Err(format!("unsupported locale: {locale}"));
+        }
+        i18n::set_locale(&locale);
+        Ok(json!({"ok": true, "locale": locale}))
     })();
     result.map_err(|error| diagnostics::CommandError::new("i18n_set_locale", error))
 }
@@ -328,17 +363,17 @@ fn config_set(
     patch: Map<String, Value>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = (|| {
-    let root = root_clone(&state)?;
-    let out = config::update(&root, patch.clone())?;
-    // 壁纸路径也可能由导入配置档案写进来（不是走选择框），同样要放行。
-    if let Some(Value::String(p)) = patch.get("wallpaper_path") {
-        asset_scope::grant_file(&app, p);
-    }
-    // 这里以前还会把补丁同步进「音色参数档案」（voices::persist_profile_patch）。
-    // 那是 RVC 的按音色存一套变声参数的机制，这个产品没有档案这回事 ——
-    // 角色的推荐参数在角色包自己的 config.json 里。
-    let _ = app.emit("config-changed", &out);
-    Ok(out)
+        let root = root_clone(&state)?;
+        let out = config::update(&root, patch.clone())?;
+        // 壁纸路径也可能由导入配置档案写进来（不是走选择框），同样要放行。
+        if let Some(Value::String(p)) = patch.get("wallpaper_path") {
+            asset_scope::grant_file(&app, p);
+        }
+        // 这里以前还会把补丁同步进「音色参数档案」（voices::persist_profile_patch）。
+        // 那是 RVC 的按音色存一套变声参数的机制，这个产品没有档案这回事 ——
+        // 角色的推荐参数在角色包自己的 config.json 里。
+        let _ = app.emit("config-changed", &out);
+        Ok(out)
     })();
     result.map_err(|error| diagnostics::CommandError::new("config_set", error))
 }
@@ -364,13 +399,14 @@ async fn cover_resolve_many(
     urls: Vec<String>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        Ok::<Value, String>(Value::Object(store::resolve_covers(&root, &urls)))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            Ok::<Value, String>(Value::Object(store::resolve_covers(&root, &urls)))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("cover_resolve_many", error))
 }
 
@@ -400,19 +436,25 @@ fn pick_wallpaper(window: tauri::WebviewWindow) -> Option<String> {
 async fn update_check() -> Result<Value, diagnostics::CommandError> {
     let result = tauri::async_runtime::spawn_blocking(|| update::check(12))
         .await
-        .map_err(|e| e.to_string()).and_then(|r| r);
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
     result.map_err(|error| diagnostics::CommandError::new("update_check", error))
 }
 
 #[tauri::command]
 fn diagnostic_navigate(app: AppHandle, target: String) -> Result<(), diagnostics::CommandError> {
     let result = (|| -> Result<(), String> {
-        if !matches!(target.as_str(), "community" | "runtime") { return Err("unsupported diagnostic destination".into()); }
-        let main = app.get_webview_window("main").ok_or("main window unavailable")?;
+        if !matches!(target.as_str(), "community" | "runtime") {
+            return Err("unsupported diagnostic destination".into());
+        }
+        let main = app
+            .get_webview_window("main")
+            .ok_or("main window unavailable")?;
         main.unminimize().map_err(|e| e.to_string())?;
         main.show().map_err(|e| e.to_string())?;
         main.set_focus().map_err(|e| e.to_string())?;
-        main.emit("diagnostic-navigate", &target).map_err(|e| e.to_string())
+        main.emit("diagnostic-navigate", &target)
+            .map_err(|e| e.to_string())
     })();
     result.map_err(|error| diagnostics::CommandError::new("diagnostic_navigate", error))
 }
@@ -420,22 +462,33 @@ fn diagnostic_navigate(app: AppHandle, target: String) -> Result<(), diagnostics
 #[tauri::command]
 fn diagnostic_system_action(action: String) -> Result<(), diagnostics::CommandError> {
     let result = (|| -> Result<(), String> {
-        #[cfg(windows)] {
+        #[cfg(windows)]
+        {
             use std::os::windows::process::CommandExt;
             let windows = std::env::var_os("SystemRoot").ok_or("Windows directory unavailable")?;
             let system = std::path::PathBuf::from(windows).join("System32");
             let mut command = match action.as_str() {
-                "open_performance_options" => std::process::Command::new(system.join("SystemPropertiesPerformance.exe")),
+                "open_performance_options" => {
+                    std::process::Command::new(system.join("SystemPropertiesPerformance.exe"))
+                }
                 "open_storage_cleanup" => {
                     let mut cmd = std::process::Command::new(system.join("cmd.exe"));
-                    cmd.args(["/C", "start", "", "ms-settings:storagesense"]); cmd
+                    cmd.args(["/C", "start", "", "ms-settings:storagesense"]);
+                    cmd
                 }
                 _ => return Err("unsupported system action".into()),
             };
-            command.creation_flags(0x08000000).spawn().map_err(|e| e.to_string())?;
+            command
+                .creation_flags(0x08000000)
+                .spawn()
+                .map_err(|e| e.to_string())?;
             Ok(())
         }
-        #[cfg(not(windows))] { let _ = action; Err("system action unavailable".into()) }
+        #[cfg(not(windows))]
+        {
+            let _ = action;
+            Err("system action unavailable".into())
+        }
     })();
     result.map_err(|error| diagnostics::CommandError::new("diagnostic_system_action", error))
 }
@@ -448,15 +501,16 @@ async fn update_apply(
     sha256: String,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    tauri::async_runtime::spawn_blocking(move || {
-        update::apply_gui_patch(&root, &url, &sha256, cancel)
-            .map(|p| json!({"ok": true, "path": p.to_string_lossy(), "restart_required": true}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        tauri::async_runtime::spawn_blocking(move || {
+            update::apply_gui_patch(&root, &url, &sha256, cancel)
+                .map(|p| json!({"ok": true, "path": p.to_string_lossy(), "restart_required": true}))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("update_apply", error))
 }
 
@@ -475,13 +529,16 @@ fn hotkeys_apply(app: AppHandle, enabled: bool) -> Value {
 /// 支援收到的包里，相当一部分结论用户自己就能得出（选错模型、数据集没读进去、
 /// 上次训练是被显存不足带走的）。这条命令只读盘，不改任何东西。
 #[tauri::command]
-async fn diagnostics_self_check(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn diagnostics_self_check(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || json!(selfcheck::run(&root)))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || json!(selfcheck::run(&root)))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("diagnostics_self_check", error))
 }
 
@@ -493,25 +550,29 @@ async fn train_inspect_dataset(
     path: String,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        train::inspect_dataset(&root, std::path::Path::new(&path))
-    })
-    .await
-    .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            train::inspect_dataset(&root, std::path::Path::new(&path))
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_inspect_dataset", error))
 }
 
 /// 每个实验、每一类可清理的产物各占多少。只扫不删。
 #[tauri::command]
-async fn train_cleanup_scan(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn train_cleanup_scan(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || train::cleanup_scan(&root))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || train::cleanup_scan(&root))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_cleanup_scan", error))
 }
 
@@ -523,41 +584,48 @@ async fn train_cleanup_apply(
     kinds: Vec<String>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        train::cleanup_apply(&root, &exp, &kinds).map(|freed| {
-            json!({
-                "freed_bytes": freed,
-                "freed_mb": format!("{:.1}", freed as f64 / (1024.0 * 1024.0)),
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            train::cleanup_apply(&root, &exp, &kinds).map(|freed| {
+                json!({
+                    "freed_bytes": freed,
+                    "freed_mb": format!("{:.1}", freed as f64 / (1024.0 * 1024.0)),
+                })
             })
         })
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_cleanup_apply", error))
 }
 
 /// 各个目录各占多少磁盘。
 #[tauri::command]
-async fn storage_usage(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn storage_usage(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || shell_extras::storage_usage(&root))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || shell_extras::storage_usage(&root))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("storage_usage", error))
 }
 
 #[tauri::command]
-async fn gsv_cpp_clear_cache(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn gsv_cpp_clear_cache(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || shell_extras::clear_gsv_cpp_cache(&root))
-        .await
-        .map_err(|err| err.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || shell_extras::clear_gsv_cpp_cache(&root))
+            .await
+            .map_err(|err| err.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("gsv_cpp_clear_cache", error))
 }
 
@@ -565,22 +633,28 @@ async fn gsv_cpp_clear_cache(state: State<'_, Mutex<AppState>>) -> Result<Value,
 #[tauri::command]
 async fn train_scan_dataset(path: String) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    tauri::async_runtime::spawn_blocking(move || train::scan_dataset(std::path::Path::new(&path)))
+        tauri::async_runtime::spawn_blocking(move || {
+            train::scan_dataset(std::path::Path::new(&path))
+        })
         .await
         .map_err(|e| e.to_string())
-    }.await;
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_scan_dataset", error))
 }
 
 /// 这台机器踩到哪些我们已经知道的坑。开机后台校验一次，命中就在底栏上方提示。
 #[tauri::command]
-async fn known_issues_check(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn known_issues_check(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || json!(known_issues::hits(&root)))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || json!(known_issues::hits(&root)))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("known_issues_check", error))
 }
 
@@ -594,22 +668,25 @@ fn api_mcp_path() -> Option<String> {
 
 /// 一段可以直接粘进群里的环境信息。
 #[tauri::command]
-async fn diagnostics_summary_text(state: State<'_, Mutex<AppState>>) -> Result<String, diagnostics::CommandError> {
+async fn diagnostics_summary_text(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<String, diagnostics::CommandError> {
     let result: Result<String, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || shell_extras::summary_text(&root))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || shell_extras::summary_text(&root))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("diagnostics_summary_text", error))
 }
 
 /// 新手进度的三步状态（见 link_check.rs 的 onboarding）。
 #[tauri::command(async)]
-fn onboarding_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    Ok(link_check::onboarding(&root_clone(&state)?))
-    })();
+fn onboarding_status(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
+    let result: Result<Value, String> = (|| Ok(link_check::onboarding(&root_clone(&state)?)))();
     result.map_err(|error| diagnostics::CommandError::new("onboarding_status", error))
 }
 
@@ -618,13 +695,16 @@ fn onboarding_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnos
 /// 用户是拿这个包去群里求助的。「里面只有日志和配置」是一句承诺，这份清单是
 /// 这句承诺的凭据。
 #[tauri::command]
-async fn diagnostics_preview(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn diagnostics_preview(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || shell_extras::diagnostics_preview(&root))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || shell_extras::diagnostics_preview(&root))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("diagnostics_preview", error))
 }
 
@@ -639,38 +719,43 @@ async fn diagnostics_build(
     report: Option<shell_extras::UserReport>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let report = report.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || {
-        shell_extras::build_diagnostics(&root, &report).map(|(p, perf_note)| {
-            let _ = shell_extras::reveal(&p);
-            json!({
-                "ok": true,
-                "path": p.to_string_lossy(),
-                "perf_note": perf_note,
+        let root = root_clone(&state)?;
+        let report = report.unwrap_or_default();
+        tauri::async_runtime::spawn_blocking(move || {
+            shell_extras::build_diagnostics(&root, &report).map(|(p, perf_note)| {
+                let _ = shell_extras::reveal(&p);
+                json!({
+                    "ok": true,
+                    "path": p.to_string_lossy(),
+                    "perf_note": perf_note,
+                })
             })
         })
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("diagnostics_build", error))
 }
 
 /// Bundle the current voice's config + profiles for paid tuning.
 #[tauri::command]
-async fn consult_build(state: State<'_, Mutex<AppState>>, note: String) -> Result<Value, diagnostics::CommandError> {
+async fn consult_build(
+    state: State<'_, Mutex<AppState>>,
+    note: String,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        shell_extras::build_consult_pack(&root, &note).map(|p| {
-            let _ = shell_extras::reveal(&p);
-            json!({"ok": true, "path": p.to_string_lossy()})
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            shell_extras::build_consult_pack(&root, &note).map(|p| {
+                let _ = shell_extras::reveal(&p);
+                json!({"ok": true, "path": p.to_string_lossy()})
+            })
         })
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("consult_build", error))
 }
 
@@ -681,12 +766,12 @@ async fn consult_build(state: State<'_, Mutex<AppState>>, note: String) -> Resul
 #[tauri::command(async)]
 fn cache_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = (|| {
-    let root = root_clone(&state)?;
-    let bytes = paths::cache_footprint(&root);
-    Ok(json!({
-        "bytes": bytes,
-        "mb": format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)),
-    }))
+        let root = root_clone(&state)?;
+        let bytes = paths::cache_footprint(&root);
+        Ok(json!({
+            "bytes": bytes,
+            "mb": format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)),
+        }))
     })();
     result.map_err(|error| diagnostics::CommandError::new("cache_status", error))
 }
@@ -697,45 +782,51 @@ fn cache_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics:
 #[tauri::command(async)]
 fn cache_clear(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = (|| {
-    let root = root_clone(&state)?;
-    let stats = paths::clear_user_cache(&root);
-    paths::log_clean_stats(&crate::i18n::t("s.cacheClear"), &root, &stats);
-    Ok(json!({
-        "ok": true,
-        "removed_files": stats.removed_files,
-        "removed_dirs": stats.removed_dirs,
-        "failed": stats.failed,
-        "freed_bytes": stats.freed_bytes,
-        "freed_mb": format!("{:.1}", stats.freed_bytes as f64 / (1024.0 * 1024.0)),
-    }))
+        let root = root_clone(&state)?;
+        let stats = paths::clear_user_cache(&root);
+        paths::log_clean_stats(&crate::i18n::t("s.cacheClear"), &root, &stats);
+        Ok(json!({
+            "ok": true,
+            "removed_files": stats.removed_files,
+            "removed_dirs": stats.removed_dirs,
+            "failed": stats.failed,
+            "freed_bytes": stats.freed_bytes,
+            "freed_mb": format!("{:.1}", stats.freed_bytes as f64 / (1024.0 * 1024.0)),
+        }))
     })();
     result.map_err(|error| diagnostics::CommandError::new("cache_clear", error))
 }
 
 /// Open a folder under User_Data in the file manager.
 #[tauri::command]
-fn reveal_user_dir(state: State<'_, Mutex<AppState>>, name: String) -> Result<(), diagnostics::CommandError> {
+fn reveal_user_dir(
+    state: State<'_, Mutex<AppState>>,
+    name: String,
+) -> Result<(), diagnostics::CommandError> {
     let result: Result<(), String> = (|| {
-    let root = root_clone(&state)?;
-    let dir = paths::user_data(&root).join(name);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    shell_extras::reveal(&dir.join("x"))
+        let root = root_clone(&state)?;
+        let dir = paths::user_data(&root).join(name);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        shell_extras::reveal(&dir.join("x"))
     })();
     result.map_err(|error| diagnostics::CommandError::new("reveal_user_dir", error))
 }
 
 /// Opt-in daily ping. No-op when the user has not agreed.
 #[tauri::command]
-async fn telemetry_tick(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn telemetry_tick(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let accel = provision::read_package_meta_variant(&root).unwrap_or_else(|| "unknown".into());
-    tauri::async_runtime::spawn_blocking(move || {
-        Ok(telemetry::tick(&root, update::APP_VERSION, &accel))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let accel = provision::read_package_meta_variant(&root).unwrap_or_else(|| "unknown".into());
+        tauri::async_runtime::spawn_blocking(move || {
+            Ok(telemetry::tick(&root, update::APP_VERSION, &accel))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("telemetry_tick", error))
 }
 
@@ -748,9 +839,7 @@ fn close_finish(app: AppHandle, to_tray: bool) {
 /// Strategy B: replace the exe through the signed updater feed.
 #[tauri::command]
 async fn update_app(app: AppHandle) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = async {
-    update::run_app_updater(&app).await
-    }.await;
+    let result: Result<Value, String> = async { update::run_app_updater(&app).await }.await;
     result.map_err(|error| diagnostics::CommandError::new("update_app", error))
 }
 
@@ -763,9 +852,7 @@ async fn update_app(app: AppHandle) -> Result<Value, diagnostics::CommandError> 
 /// tokio 线程上，建窗经事件循环顶层派发，回调能正常送达。
 #[tauri::command]
 async fn tools_open(app: AppHandle, kind: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = async {
-    tool_window::open(&app, &kind)
-    }.await;
+    let result: Result<(), String> = async { tool_window::open(&app, &kind) }.await;
     result.map_err(|error| diagnostics::CommandError::new("tools_open", error))
 }
 
@@ -820,66 +907,71 @@ fn ui_log(line: String) {
 /// cards and a stale 1.2.4 changelog while the parser, the cnb.cool image
 /// restriction and the placement rules all sat unused.
 #[tauri::command]
-async fn plaza_fetch(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn plaza_fetch(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let (items, changelog, errors) = plaza::fetch(12);
-        let today = plaza::today_yymmdd();
-        let dismissed = config::dismissed_ads(&root);
-        // Plaza placements are never dismissible — that rule lives in the
-        // parser, so an empty `dismissed` list here would be equivalent. Pass
-        // it anyway so the two placements go through one code path.
-        let feed = plaza::visible_items(
-            &items,
-            plaza::PLACEMENT_PLAZA,
-            update::APP_VERSION,
-            &today,
-            &dismissed,
-        );
-        let banner = plaza::pick_models_banner(&items, update::APP_VERSION, &today, &dismissed);
-        // Newest dated row decides the tab dot. Undated rows carry no "new"
-        // signal — otherwise an evergreen sponsor slot would keep the dot lit
-        // forever, which is exactly the old hardcoded behaviour.
-        let newest = feed
-            .iter()
-            .map(|it| it.date.as_str())
-            .filter(|d| !d.is_empty())
-            .max()
-            .unwrap_or("")
-            .to_string();
-        let unread = !newest.is_empty() && newest > config::plaza_seen(&root);
-        Ok(json!({
-            "items": feed,
-            "banner": banner,
-            "changelog": changelog,
-            "errors": errors,
-            "app_version": update::APP_VERSION,
-            "newest": newest,
-            "unread": unread,
-        }))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let (items, changelog, errors) = plaza::fetch(12);
+            let today = plaza::today_yymmdd();
+            let dismissed = config::dismissed_ads(&root);
+            // Plaza placements are never dismissible — that rule lives in the
+            // parser, so an empty `dismissed` list here would be equivalent. Pass
+            // it anyway so the two placements go through one code path.
+            let feed = plaza::visible_items(
+                &items,
+                plaza::PLACEMENT_PLAZA,
+                update::APP_VERSION,
+                &today,
+                &dismissed,
+            );
+            let banner = plaza::pick_models_banner(&items, update::APP_VERSION, &today, &dismissed);
+            // Newest dated row decides the tab dot. Undated rows carry no "new"
+            // signal — otherwise an evergreen sponsor slot would keep the dot lit
+            // forever, which is exactly the old hardcoded behaviour.
+            let newest = feed
+                .iter()
+                .map(|it| it.date.as_str())
+                .filter(|d| !d.is_empty())
+                .max()
+                .unwrap_or("")
+                .to_string();
+            let unread = !newest.is_empty() && newest > config::plaza_seen(&root);
+            Ok(json!({
+                "items": feed,
+                "banner": banner,
+                "changelog": changelog,
+                "errors": errors,
+                "app_version": update::APP_VERSION,
+                "newest": newest,
+                "unread": unread,
+            }))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("plaza_fetch", error))
 }
 
 /// The user opened the plaza — clear the tab dot up to `newest`.
 #[tauri::command]
-fn plaza_mark_seen(state: State<'_, Mutex<AppState>>, newest: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    config::set_plaza_seen(&root_clone(&state)?, &newest)
-    })();
+fn plaza_mark_seen(
+    state: State<'_, Mutex<AppState>>,
+    newest: String,
+) -> Result<(), diagnostics::CommandError> {
+    let result: Result<(), String> = (|| config::set_plaza_seen(&root_clone(&state)?, &newest))();
     result.map_err(|error| diagnostics::CommandError::new("plaza_mark_seen", error))
 }
 
 /// Remember a dismissed models-page banner so it stays gone across restarts.
 #[tauri::command]
-fn plaza_dismiss(state: State<'_, Mutex<AppState>>, id: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    config::dismiss_ad(&root_clone(&state)?, &id)
-    })();
+fn plaza_dismiss(
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+) -> Result<(), diagnostics::CommandError> {
+    let result: Result<(), String> = (|| config::dismiss_ad(&root_clone(&state)?, &id))();
     result.map_err(|error| diagnostics::CommandError::new("plaza_dismiss", error))
 }
 
@@ -888,39 +980,45 @@ fn plaza_dismiss(state: State<'_, Mutex<AppState>>, id: String) -> Result<(), di
 #[tauri::command]
 fn open_external(app: AppHandle, url: String) -> Result<(), diagnostics::CommandError> {
     let result: Result<(), String> = (|| {
-    let ok = url.starts_with("https://") || url.starts_with("http://");
-    if !ok {
-        return Err(crate::i18n::t("s.88d3b1cad9"));
-    }
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| e.to_string())
+        let ok = url.starts_with("https://") || url.starts_with("http://");
+        if !ok {
+            return Err(crate::i18n::t("s.88d3b1cad9"));
+        }
+        use tauri_plugin_opener::OpenerExt;
+        app.opener()
+            .open_url(url, None::<&str>)
+            .map_err(|e| e.to_string())
     })();
     result.map_err(|error| diagnostics::CommandError::new("open_external", error))
 }
 
 /// 「其他」page → 打开原版推理界面（inference_webui.py）。
 #[tauri::command]
-async fn legacy_open_panel(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn legacy_open_panel(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || legacy::open_infer_webui(&root))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || legacy::open_infer_webui(&root))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("legacy_open_panel", error))
 }
 
 /// 「其他」page → 打开原版 WebUI（webui.py）。
 #[tauri::command]
-async fn legacy_open_webui(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn legacy_open_webui(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || legacy::open_webui(&root))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || legacy::open_webui(&root))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("legacy_open_webui", error))
 }
 
@@ -932,9 +1030,8 @@ fn log_path() -> Option<String> {
 
 #[tauri::command]
 fn product_root(state: State<'_, Mutex<AppState>>) -> Result<String, diagnostics::CommandError> {
-    let result: Result<String, String> = (|| {
-    Ok(root_clone(&state)?.to_string_lossy().into_owned())
-    })();
+    let result: Result<String, String> =
+        (|| Ok(root_clone(&state)?.to_string_lossy().into_owned()))();
     result.map_err(|error| diagnostics::CommandError::new("product_root", error))
 }
 
@@ -947,25 +1044,23 @@ fn product_root(state: State<'_, Mutex<AppState>>) -> Result<String, diagnostics
 #[tauri::command]
 fn engine_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = (|| {
-    let root = root_clone(&state)?;
-    let busy = synth::is_busy() || train::busy() || separate::busy();
-    // worker 的 ready 报的是 "cuda:0" / "mps" / "cpu"；界面分节只要家族名。
-    let device = synth::last_device();
-    let backend = device.split(':').next().unwrap_or("");
-    Ok(json!({
-        "runtime_ready": paths::runtime_ready(&root),
-        "state": if busy { "busy" } else { "idle" },
-        "compute_backend": backend,
-    }))
+        let root = root_clone(&state)?;
+        let busy = synth::is_busy() || train::busy() || separate::busy();
+        // worker 的 ready 报的是 "cuda:0" / "mps" / "cpu"；界面分节只要家族名。
+        let device = synth::last_device();
+        let backend = device.split(':').next().unwrap_or("");
+        Ok(json!({
+            "runtime_ready": paths::runtime_ready(&root),
+            "state": if busy { "busy" } else { "idle" },
+            "compute_backend": backend,
+        }))
     })();
     result.map_err(|error| diagnostics::CommandError::new("engine_status", error))
 }
 
 #[tauri::command]
 fn separate_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    Ok(separate::status(&root_clone(&state)?))
-    })();
+    let result: Result<Value, String> = (|| Ok(separate::status(&root_clone(&state)?)))();
     result.map_err(|error| diagnostics::CommandError::new("separate_status", error))
 }
 
@@ -1012,16 +1107,17 @@ async fn separate_start(
     aggression: Option<u32>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let format = format.unwrap_or_else(|| "wav".into());
-    let aggression = aggression.unwrap_or(10).min(20);
-    // 一次分离是几十秒到几分钟，绝不能占着 IPC 线程 —— 那就是窗口全程卡死。
-    tauri::async_runtime::spawn_blocking(move || {
-        separate::run(&app, &root, &input, &output, &model, &format, aggression)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let format = format.unwrap_or_else(|| "wav".into());
+        let aggression = aggression.unwrap_or(10).min(20);
+        // 一次分离是几十秒到几分钟，绝不能占着 IPC 线程 —— 那就是窗口全程卡死。
+        tauri::async_runtime::spawn_blocking(move || {
+            separate::run(&app, &root, &input, &output, &model, &format, aggression)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("separate_start", error))
 }
 
@@ -1033,14 +1129,14 @@ fn separate_cancel() {
 #[tauri::command]
 fn separate_reveal(path: String) -> Result<(), diagnostics::CommandError> {
     let result: Result<(), String> = (|| {
-    let p = std::path::PathBuf::from(path.trim());
-    if p.is_file() {
-        return crate::shell_extras::reveal(&p);
-    }
-    if p.is_dir() {
-        return crate::shell_extras::reveal(&p.join("x"));
-    }
-    Ok(())
+        let p = std::path::PathBuf::from(path.trim());
+        if p.is_file() {
+            return crate::shell_extras::reveal(&p);
+        }
+        if p.is_dir() {
+            return crate::shell_extras::reveal(&p.join("x"));
+        }
+        Ok(())
     })();
     result.map_err(|error| diagnostics::CommandError::new("separate_reveal", error))
 }
@@ -1064,8 +1160,12 @@ fn tools_open_downloads(
 
 /// 工具窗口点「查看说明」：主窗口跳到说明页对应段。
 #[tauri::command]
-fn tools_open_help(app: AppHandle, section: Option<String>) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = tool_window::focus_main_help(&app, section.as_deref().unwrap_or("train"));
+fn tools_open_help(
+    app: AppHandle,
+    section: Option<String>,
+) -> Result<(), diagnostics::CommandError> {
+    let result: Result<(), String> =
+        tool_window::focus_main_help(&app, section.as_deref().unwrap_or("train"));
     result.map_err(|error| diagnostics::CommandError::new("tools_open_help", error))
 }
 
@@ -1078,15 +1178,19 @@ fn tools_open_train(app: AppHandle, path: String) -> Result<(), diagnostics::Com
 // --- 合成台（GPT-SoVITS 的核心功能）------------------------------------------
 
 #[tauri::command]
-async fn synth_characters(window: tauri::WebviewWindow, state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn synth_characters(
+    window: tauri::WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let value = tauri::async_runtime::spawn_blocking(move || synth::list_characters(&root))
-        .await
-        .map_err(|e| e.to_string())?;
-    asset_scope::grant_row_dirs(window.app_handle(), &value);
-    Ok(value)
-    }.await;
+        let root = root_clone(&state)?;
+        let value = tauri::async_runtime::spawn_blocking(move || synth::list_characters(&root))
+            .await
+            .map_err(|e| e.to_string())?;
+        asset_scope::grant_row_dirs(window.app_handle(), &value);
+        Ok(value)
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("synth_characters", error))
 }
 
@@ -1107,27 +1211,28 @@ async fn synth_start(
     opts: Option<Value>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let role_dir = PathBuf::from(role_dir.trim());
-    tauri::async_runtime::spawn_blocking(move || {
-        synth::synthesize(
-            &app,
-            &root,
-            role_id.trim(),
-            &role_dir,
-            version.as_deref().unwrap_or("v2ProPlus"),
-            text.trim(),
-            ref_wav.trim(),
-            ref_text.trim(),
-            ref_lang.as_deref().unwrap_or("zh"),
-            params.as_ref().unwrap_or(&json!({})),
-            streaming.unwrap_or(true),
-            opts.as_ref().unwrap_or(&json!({})),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let role_dir = PathBuf::from(role_dir.trim());
+        tauri::async_runtime::spawn_blocking(move || {
+            synth::synthesize(
+                &app,
+                &root,
+                role_id.trim(),
+                &role_dir,
+                version.as_deref().unwrap_or("v2ProPlus"),
+                text.trim(),
+                ref_wav.trim(),
+                ref_text.trim(),
+                ref_lang.as_deref().unwrap_or("zh"),
+                params.as_ref().unwrap_or(&json!({})),
+                streaming.unwrap_or(true),
+                opts.as_ref().unwrap_or(&json!({})),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("synth_start", error))
 }
 
@@ -1139,10 +1244,10 @@ fn synth_cancel() {
 #[tauri::command]
 fn synth_reveal_output(state: State<'_, Mutex<AppState>>) -> Result<(), diagnostics::CommandError> {
     let result: Result<(), String> = (|| {
-    let root = root_clone(&state)?;
-    let dir = synth::out_dir(&root);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    crate::shell_extras::reveal(&dir.join("x"))
+        let root = root_clone(&state)?;
+        let dir = synth::out_dir(&root);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        crate::shell_extras::reveal(&dir.join("x"))
     })();
     result.map_err(|error| diagnostics::CommandError::new("synth_reveal_output", error))
 }
@@ -1154,12 +1259,13 @@ async fn synth_recent(
     limit: Option<usize>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let limit = limit.unwrap_or(8).min(500);
-    tauri::async_runtime::spawn_blocking(move || synth::recent_outputs(&root, limit))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        let limit = limit.unwrap_or(8).min(500);
+        tauri::async_runtime::spawn_blocking(move || synth::recent_outputs(&root, limit))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("synth_recent", error))
 }
 
@@ -1171,18 +1277,21 @@ fn synth_rename(
     name: String,
 ) -> Result<String, diagnostics::CommandError> {
     let result: Result<String, String> = (|| {
-    let root = root_clone(&state)?;
-    synth::rename_output(&root, &path, &name)
+        let root = root_clone(&state)?;
+        synth::rename_output(&root, &path, &name)
     })();
     result.map_err(|error| diagnostics::CommandError::new("synth_rename", error))
 }
 
 /// 合成页右栏：删除（移入回收站）。
 #[tauri::command]
-fn synth_delete(state: State<'_, Mutex<AppState>>, path: String) -> Result<(), diagnostics::CommandError> {
+fn synth_delete(
+    state: State<'_, Mutex<AppState>>,
+    path: String,
+) -> Result<(), diagnostics::CommandError> {
     let result: Result<(), String> = (|| {
-    let root = root_clone(&state)?;
-    synth::delete_output(&root, &path)
+        let root = root_clone(&state)?;
+        synth::delete_output(&root, &path)
     })();
     result.map_err(|error| diagnostics::CommandError::new("synth_delete", error))
 }
@@ -1191,11 +1300,11 @@ fn synth_delete(state: State<'_, Mutex<AppState>>, path: String) -> Result<(), d
 #[tauri::command]
 fn synth_reveal_file(path: String) -> Result<(), diagnostics::CommandError> {
     let result: Result<(), String> = (|| {
-    let p = std::path::PathBuf::from(path.trim());
-    if p.is_file() {
-        return crate::shell_extras::reveal(&p);
-    }
-    Ok(())
+        let p = std::path::PathBuf::from(path.trim());
+        if p.is_file() {
+            return crate::shell_extras::reveal(&p);
+        }
+        Ok(())
     })();
     result.map_err(|error| diagnostics::CommandError::new("synth_reveal_file", error))
 }
@@ -1224,19 +1333,20 @@ async fn annot_generate(
     lang: Option<String>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        annot::generate(
-            &root,
-            std::path::Path::new(&source),
-            speaker.as_deref(),
-            lang.as_deref(),
-            &window,
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            annot::generate(
+                &root,
+                std::path::Path::new(&source),
+                speaker.as_deref(),
+                lang.as_deref(),
+                &window,
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("annot_generate", error))
 }
 
@@ -1246,38 +1356,54 @@ fn annot_generate_cancel() {
 }
 
 #[tauri::command]
-async fn annot_load(window: tauri::WebviewWindow, path: String) -> Result<Value, diagnostics::CommandError> {
+async fn annot_load(
+    window: tauri::WebviewWindow,
+    path: String,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let value = tauri::async_runtime::spawn_blocking(move || annot::load(&path))
-        .await
-        .map_err(|e| e.to_string())??;
-    asset_scope::grant_row_dirs(window.app_handle(), &value);
-    Ok(value)
-    }.await;
+        let value = tauri::async_runtime::spawn_blocking(move || annot::load(&path))
+            .await
+            .map_err(|e| e.to_string())??;
+        asset_scope::grant_row_dirs(window.app_handle(), &value);
+        Ok(value)
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("annot_load", error))
 }
 
 /// 选一个音频目录，在里面按文件名找回标注里缺失的音频。取消选择时返回 None。
 #[tauri::command]
-async fn annot_relocate(window: tauri::WebviewWindow, path: String, rows: Vec<annot::Row>) -> Result<Option<Value>, diagnostics::CommandError> {
+async fn annot_relocate(
+    window: tauri::WebviewWindow,
+    path: String,
+    rows: Vec<annot::Row>,
+) -> Result<Option<Value>, diagnostics::CommandError> {
     let result: Result<Option<Value>, String> = async {
-    let Some(dir) = annot::pick_audio_dir(Some(&window)) else { return Ok(None) };
-    let value = tauri::async_runtime::spawn_blocking(move || annot::relocate_in(&path, rows, &dir))
-        .await
-        .map_err(|e| e.to_string())??;
-    asset_scope::grant_row_dirs(window.app_handle(), &value);
-    Ok(Some(value))
-    }.await;
+        let Some(dir) = annot::pick_audio_dir(Some(&window)) else {
+            return Ok(None);
+        };
+        let value =
+            tauri::async_runtime::spawn_blocking(move || annot::relocate_in(&path, rows, &dir))
+                .await
+                .map_err(|e| e.to_string())??;
+        asset_scope::grant_row_dirs(window.app_handle(), &value);
+        Ok(Some(value))
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("annot_relocate", error))
 }
 
 #[tauri::command]
-async fn annot_save(path: String, rows: Vec<annot::Row>) -> Result<Value, diagnostics::CommandError> {
+async fn annot_save(
+    path: String,
+    rows: Vec<annot::Row>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    tauri::async_runtime::spawn_blocking(move || annot::save(&path, &rows))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        tauri::async_runtime::spawn_blocking(move || annot::save(&path, &rows))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("annot_save", error))
 }
 
@@ -1292,66 +1418,101 @@ async fn role_import_pack(
     path: Option<String>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let zip = match path.filter(|p| !p.trim().is_empty()) {
-        Some(p) => std::path::PathBuf::from(p),
-        None => characters::pick_pack(Some(&window))
-            .into_iter()
-            .next()
-            .ok_or_else(|| crate::i18n::t("s.rolePackCancelled"))?,
-    };
-    tauri::async_runtime::spawn_blocking(move || characters::install_zip(&root, &zip))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let zip = match path.filter(|p| !p.trim().is_empty()) {
+            Some(p) => std::path::PathBuf::from(p),
+            None => characters::pick_pack(Some(&window))
+                .into_iter()
+                .next()
+                .ok_or_else(|| crate::i18n::t("s.rolePackCancelled"))?,
+        };
+        tauri::async_runtime::spawn_blocking(move || characters::install_zip(&root, &zip))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_import_pack", error))
 }
 
 #[tauri::command]
-fn role_assets_get(state: State<'_, Mutex<AppState>>, id: String) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    role_assets::details(&root_clone(&state)?, &id)
-    })();
+fn role_assets_get(
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+) -> Result<Value, diagnostics::CommandError> {
+    let result: Result<Value, String> = (|| role_assets::details(&root_clone(&state)?, &id))();
     result.map_err(|error| diagnostics::CommandError::new("role_assets_get", error))
 }
 
 #[tauri::command]
-async fn model_versions_list(state: State<'_, Mutex<AppState>>, target: String) -> Result<model_versions::ModelVersions, diagnostics::CommandError> {
+async fn model_versions_list(
+    state: State<'_, Mutex<AppState>>,
+    target: String,
+) -> Result<model_versions::ModelVersions, diagnostics::CommandError> {
     let result: Result<model_versions::ModelVersions, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || model_versions::list(&root, &target))
-        .await.map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || model_versions::list(&root, &target))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("model_versions_list", error))
 }
 
 #[tauri::command]
-async fn model_version_apply(app: tauri::AppHandle, state: State<'_, Mutex<AppState>>, target: String, kind: String, file: String) -> Result<model_versions::ModelVersions, diagnostics::CommandError> {
+async fn model_version_apply(
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    target: String,
+    kind: String,
+    file: String,
+) -> Result<model_versions::ModelVersions, diagnostics::CommandError> {
     let result: Result<model_versions::ModelVersions, String> = async {
-    let root = root_clone(&state)?;
-    let result = tauri::async_runtime::spawn_blocking(move || model_versions::apply(&root, &target, &kind, &file))
-        .await.map_err(|e| e.to_string())??;
-    let _ = app.emit("roles-changed", ());
-    Ok(result)
-    }.await;
+        let root = root_clone(&state)?;
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            model_versions::apply(&root, &target, &kind, &file)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let _ = app.emit("roles-changed", ());
+        Ok(result)
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("model_version_apply", error))
 }
 
 #[tauri::command]
-async fn role_weight_replace(window: tauri::WebviewWindow, app: tauri::AppHandle, state: State<'_, Mutex<AppState>>, id: String, kind: String, src: Option<String>, version: Option<String>) -> Result<Option<Value>, diagnostics::CommandError> {
+async fn role_weight_replace(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+    kind: String,
+    src: Option<String>,
+    version: Option<String>,
+) -> Result<Option<Value>, diagnostics::CommandError> {
     let result: Result<Option<Value>, String> = async {
-    let root = root_clone(&state)?;
-    let ext = role_assets::weight_extension(&kind)?;
-    let source = match src.filter(|p| !p.trim().is_empty()) {
-        Some(p) => PathBuf::from(p),
-        None => match crate::shell_extras::dialog_on(Some(&window)).set_title(crate::i18n::t("s.roleWeightPickTitle")).add_filter(&kind, &[ext]).pick_file() {
-            Some(p) => p, None => return Ok(None),
-        },
-    };
-    let result = tauri::async_runtime::spawn_blocking(move || role_assets::replace_weight(&root,&id,&kind,&source,version.as_deref())).await.map_err(|e|e.to_string())??;
-    let _ = app.emit("roles-changed", ());
-    Ok(Some(result))
-    }.await;
+        let root = root_clone(&state)?;
+        let ext = role_assets::weight_extension(&kind)?;
+        let source = match src.filter(|p| !p.trim().is_empty()) {
+            Some(p) => PathBuf::from(p),
+            None => match crate::shell_extras::dialog_on(Some(&window))
+                .set_title(crate::i18n::t("s.roleWeightPickTitle"))
+                .add_filter(&kind, &[ext])
+                .pick_file()
+            {
+                Some(p) => p,
+                None => return Ok(None),
+            },
+        };
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            role_assets::replace_weight(&root, &id, &kind, &source, version.as_deref())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let _ = app.emit("roles-changed", ());
+        Ok(Some(result))
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_weight_replace", error))
 }
 
@@ -1360,12 +1521,18 @@ async fn role_weight_replace(window: tauri::WebviewWindow, app: tauri::AppHandle
 fn role_import_pick(window: tauri::WebviewWindow, kind: String) -> Option<String> {
     let dialog = crate::shell_extras::dialog_on(Some(&window));
     let dialog = match kind.as_str() {
-        "gpt" => dialog.set_title(crate::i18n::t("s.roleImportPickGpt")).add_filter("GPT", &["ckpt"]),
-        "sovits" => dialog.set_title(crate::i18n::t("s.roleImportPickSovits")).add_filter("SoVITS", &["pth"]),
+        "gpt" => dialog
+            .set_title(crate::i18n::t("s.roleImportPickGpt"))
+            .add_filter("GPT", &["ckpt"]),
+        "sovits" => dialog
+            .set_title(crate::i18n::t("s.roleImportPickSovits"))
+            .add_filter("SoVITS", &["pth"]),
         _ => {
             let mut exts = role_assets::REFERENCE_AUDIO.to_vec();
             exts.push("list");
-            dialog.set_title(crate::i18n::t("s.roleImportPickReference")).add_filter(crate::i18n::t("s.roleImportReference"), &exts)
+            dialog
+                .set_title(crate::i18n::t("s.roleImportPickReference"))
+                .add_filter(crate::i18n::t("s.roleImportReference"), &exts)
         }
     };
     dialog.pick_file().map(|p| p.to_string_lossy().into_owned())
@@ -1407,30 +1574,57 @@ async fn role_import_weights(
 }
 
 #[tauri::command]
-async fn role_list_associate(window: tauri::WebviewWindow, app: tauri::AppHandle, state: State<'_, Mutex<AppState>>, id: String, src: Option<String>) -> Result<Option<Value>, diagnostics::CommandError> {
+async fn role_list_associate(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+    src: Option<String>,
+) -> Result<Option<Value>, diagnostics::CommandError> {
     let result: Result<Option<Value>, String> = async {
-    let root = root_clone(&state)?;
-    let source = match src.filter(|p| !p.trim().is_empty()) {
-        Some(p) => PathBuf::from(p),
-        None => match crate::shell_extras::dialog_on(Some(&window)).set_title(crate::i18n::t("s.roleListPickTitle")).add_filter(".list", &["list"]).pick_file() {
-            Some(p) => p, None => return Ok(None),
-        },
-    };
-    let result = tauri::async_runtime::spawn_blocking(move || role_assets::associate(&root,&id,&source)).await.map_err(|e|e.to_string())??;
-    let _ = app.emit("roles-changed", ());
-    Ok(Some(result))
-    }.await;
+        let root = root_clone(&state)?;
+        let source = match src.filter(|p| !p.trim().is_empty()) {
+            Some(p) => PathBuf::from(p),
+            None => match crate::shell_extras::dialog_on(Some(&window))
+                .set_title(crate::i18n::t("s.roleListPickTitle"))
+                .add_filter(".list", &["list"])
+                .pick_file()
+            {
+                Some(p) => p,
+                None => return Ok(None),
+            },
+        };
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            role_assets::associate(&root, &id, &source)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let _ = app.emit("roles-changed", ());
+        Ok(Some(result))
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_list_associate", error))
 }
 
 #[tauri::command]
-async fn role_list_unlink(app: tauri::AppHandle, state: State<'_, Mutex<AppState>>, id: String, index: usize, file: Option<String>) -> Result<Value, diagnostics::CommandError> {
+async fn role_list_unlink(
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+    index: usize,
+    file: Option<String>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let result = tauri::async_runtime::spawn_blocking(move || role_assets::unlink(&root,&id,index,file.as_deref())).await.map_err(|e|e.to_string())??;
-    let _ = app.emit("roles-changed", ());
-    Ok(result)
-    }.await;
+        let root = root_clone(&state)?;
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            role_assets::unlink(&root, &id, index, file.as_deref())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let _ = app.emit("roles-changed", ());
+        Ok(result)
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_list_unlink", error))
 }
 
@@ -1441,17 +1635,17 @@ fn role_update(
     name: String,
     author: String,
 ) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    characters::update_meta(&root_clone(&state)?, &id, &name, &author)
-    })();
+    let result: Result<Value, String> =
+        (|| characters::update_meta(&root_clone(&state)?, &id, &name, &author))();
     result.map_err(|error| diagnostics::CommandError::new("role_update", error))
 }
 
 #[tauri::command]
-fn role_delete(state: State<'_, Mutex<AppState>>, id: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    characters::delete(&root_clone(&state)?, &id)
-    })();
+fn role_delete(
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+) -> Result<(), diagnostics::CommandError> {
+    let result: Result<(), String> = (|| characters::delete(&root_clone(&state)?, &id))();
     result.map_err(|error| diagnostics::CommandError::new("role_delete", error))
 }
 
@@ -1464,52 +1658,70 @@ async fn role_set_cover(
     path: Option<String>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let src = match path.filter(|p| !p.trim().is_empty()) {
-        Some(p) => std::path::PathBuf::from(p),
-        None => match characters::pick_cover(Some(&window)) {
-            Some(p) => p,
-            None => return Ok(Value::Null),
-        },
-    };
-    characters::set_cover(&root, &id, &src)
-    }.await;
+        let root = root_clone(&state)?;
+        let src = match path.filter(|p| !p.trim().is_empty()) {
+            Some(p) => std::path::PathBuf::from(p),
+            None => match characters::pick_cover(Some(&window)) {
+                Some(p) => p,
+                None => return Ok(Value::Null),
+            },
+        };
+        characters::set_cover(&root, &id, &src)
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_set_cover", error))
 }
 
 #[tauri::command]
 async fn role_cover_data_url(src: String) -> Result<String, diagnostics::CommandError> {
     let result: Result<String, String> = async {
-    tauri::async_runtime::spawn_blocking(move || characters::cover_data_url(&src))
-        .await.map_err(|e| e.to_string())?
-    }.await;
+        tauri::async_runtime::spawn_blocking(move || characters::cover_data_url(&src))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_cover_data_url", error))
 }
 
 #[tauri::command]
-async fn role_cover_pick(window: tauri::WebviewWindow) -> Result<Option<String>, diagnostics::CommandError> {
+async fn role_cover_pick(
+    window: tauri::WebviewWindow,
+) -> Result<Option<String>, diagnostics::CommandError> {
     let result: Result<Option<String>, String> = async {
-    let Some(path) = characters::pick_cover(Some(&window)) else { return Ok(None); };
-    role_cover_data_url(path.to_string_lossy().into_owned()).await.map(Some).map_err(|error| diagnostics::encode(&error.diagnostic))
-    }.await;
+        let Some(path) = characters::pick_cover(Some(&window)) else {
+            return Ok(None);
+        };
+        role_cover_data_url(path.to_string_lossy().into_owned())
+            .await
+            .map(Some)
+            .map_err(|error| diagnostics::encode(&error.diagnostic))
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_cover_pick", error))
 }
 
 #[tauri::command]
-async fn role_cover_save(state: State<'_, Mutex<AppState>>, id: String, data_url: String) -> Result<Value, diagnostics::CommandError> {
+async fn role_cover_save(
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+    data_url: String,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || characters::save_cover(&root, &id, &data_url))
-        .await.map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || characters::save_cover(&root, &id, &data_url))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_cover_save", error))
 }
 
 #[tauri::command]
-fn role_cover_reset(state: State<'_, Mutex<AppState>>, id: String) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    characters::reset_cover(&root_clone(&state)?, &id)
-    })();
+fn role_cover_reset(
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+) -> Result<Value, diagnostics::CommandError> {
+    let result: Result<Value, String> = (|| characters::reset_cover(&root_clone(&state)?, &id))();
     result.map_err(|error| diagnostics::CommandError::new("role_cover_reset", error))
 }
 
@@ -1521,14 +1733,15 @@ async fn role_export(
     id: String,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let Some(dest) = characters::pick_export(Some(&window), &id) else {
-        return Ok(Value::Null);
-    };
-    tauri::async_runtime::spawn_blocking(move || characters::export_zip(&root, &id, &dest))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let Some(dest) = characters::pick_export(Some(&window), &id) else {
+            return Ok(Value::Null);
+        };
+        tauri::async_runtime::spawn_blocking(move || characters::export_zip(&root, &id, &dest))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("role_export", error))
 }
 
@@ -1543,12 +1756,13 @@ fn annot_reveal(path: String) -> Result<(), diagnostics::CommandError> {
 #[tauri::command]
 async fn extra_list(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    // 要拉线上清单，可能等十几秒。同步命令会把 IPC 线程堵死。
-    tauri::async_runtime::spawn_blocking(move || extra_assets::list(&root))
-        .await
-        .map_err(|e| e.to_string())
-    }.await;
+        let root = root_clone(&state)?;
+        // 要拉线上清单，可能等十几秒。同步命令会把 IPC 线程堵死。
+        tauri::async_runtime::spawn_blocking(move || extra_assets::list(&root))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("extra_list", error))
 }
 
@@ -1559,11 +1773,12 @@ async fn extra_download(
     key: String,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || extra_assets::download(&app, &root, &key))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || extra_assets::download(&app, &root, &key))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("extra_download", error))
 }
 
@@ -1578,16 +1793,20 @@ fn extra_cancel(key: Option<String>) {
 /// Windows 上占用中的文件根本删不掉（报一句看不懂的 os error 32），
 /// Linux 上删得掉、但任务会在某个中途步骤炸 —— 两种都不如当场拦下来。
 #[tauri::command]
-async fn extra_remove(state: State<'_, Mutex<AppState>>, key: String) -> Result<Value, diagnostics::CommandError> {
+async fn extra_remove(
+    state: State<'_, Mutex<AppState>>,
+    key: String,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    // 哪一类归哪个任务管，由清单里的 group 说了算，所以判断放在 extra_assets
-    // 里做 —— 这里只负责把「谁正在跑」这两件事实递进去。
-    let (sep, train) = (separate::busy(), train::busy());
-    tauri::async_runtime::spawn_blocking(move || extra_assets::remove(&root, &key, sep, train))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        // 哪一类归哪个任务管，由清单里的 group 说了算，所以判断放在 extra_assets
+        // 里做 —— 这里只负责把「谁正在跑」这两件事实递进去。
+        let (sep, train) = (separate::busy(), train::busy());
+        tauri::async_runtime::spawn_blocking(move || extra_assets::remove(&root, &key, sep, train))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("extra_remove", error))
 }
 
@@ -1595,9 +1814,7 @@ async fn extra_remove(state: State<'_, Mutex<AppState>>, key: String) -> Result<
 
 #[tauri::command]
 fn train_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    Ok(train::status(&root_clone(&state)?))
-    })();
+    let result: Result<Value, String> = (|| Ok(train::status(&root_clone(&state)?)))();
     result.map_err(|error| diagnostics::CommandError::new("train_status", error))
 }
 
@@ -1609,7 +1826,10 @@ fn train_pick_dataset(window: tauri::WebviewWindow) -> Option<String> {
         .add_filter(crate::i18n::t("s.annot.pickFilter"), &["list"])
         .pick_file()
         .map(|p| p.to_string_lossy().into_owned());
-    if let Some(dir) = picked.as_ref().and_then(|p| std::path::Path::new(p).parent()) {
+    if let Some(dir) = picked
+        .as_ref()
+        .and_then(|p| std::path::Path::new(p).parent())
+    {
         asset_scope::grant_dir(window.app_handle(), dir);
     }
     picked
@@ -1631,10 +1851,10 @@ fn train_pick_output_dir(window: tauri::WebviewWindow) -> Option<String> {
 
 /// 上次选择的训练权重目录。空值使用实验目录下的 `weights`。
 #[tauri::command]
-fn train_output_dir(state: State<'_, Mutex<AppState>>) -> Result<String, diagnostics::CommandError> {
-    let result: Result<String, String> = (|| {
-    Ok(config::train_output_dir(&root_clone(&state)?))
-    })();
+fn train_output_dir(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<String, diagnostics::CommandError> {
+    let result: Result<String, String> = (|| Ok(config::train_output_dir(&root_clone(&state)?)))();
     result.map_err(|error| diagnostics::CommandError::new("train_output_dir", error))
 }
 
@@ -1645,42 +1865,60 @@ async fn train_start(
     req: train::TrainReq,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    // 训练动辄几小时。放 IPC 线程上等于窗口从此不动。
-    tauri::async_runtime::spawn_blocking(move || train::run(&app, &root, req))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        // 训练动辄几小时。放 IPC 线程上等于窗口从此不动。
+        tauri::async_runtime::spawn_blocking(move || train::run(&app, &root, req))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_start", error))
 }
 
 #[tauri::command]
-async fn train_queue_list(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn train_queue_list(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || train_queue::list(&root))
-        .await.map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || train_queue::list(&root))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_queue_list", error))
 }
 
 #[tauri::command]
-async fn train_queue_add(app: AppHandle, state: State<'_, Mutex<AppState>>, req: train::TrainReq) -> Result<Value, diagnostics::CommandError> {
+async fn train_queue_add(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    req: train::TrainReq,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || train_queue::enqueue(app, root, req))
-        .await.map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || train_queue::enqueue(app, root, req))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_queue_add", error))
 }
 
 #[tauri::command]
-async fn train_queue_action(app: AppHandle, state: State<'_, Mutex<AppState>>, id: String, action: String) -> Result<Value, diagnostics::CommandError> {
+async fn train_queue_action(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: String,
+    action: String,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || train_queue::action(app, root, id, action))
-        .await.map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || train_queue::action(app, root, id, action))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("train_queue_action", error))
 }
 
@@ -1690,51 +1928,57 @@ fn train_cancel() {
 }
 
 #[tauri::command]
-async fn engine_force_kill(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn engine_force_kill(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        // 先把合成收掉。
-        //
-        // 走正常的取消路径而不是直接杀：合成那边收到取消会自己收尾，
-        // 输出文件不会写到一半。收不掉才让后面的强杀兜底。
-        //
-        // 界面在按之前会问一句（App.tsx 的 killAsk），不闷声吃掉长任务。
-        synth::cancel();
-        synth::shutdown();
-        worker::kill_runtime_pythons(&root, true);
-        // 这里以前会 resync「当前音色」的路径（RVC 在配置里存的是一个
-        // .pth 的绝对路径，强杀时可能写到一半）。这个产品存的是角色 id
-        // （`synth_role`），一个短字符串，不存在写到一半的半截路径。
-        Ok(json!({"ok": true, "state": "idle"}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            // 先把合成收掉。
+            //
+            // 走正常的取消路径而不是直接杀：合成那边收到取消会自己收尾，
+            // 输出文件不会写到一半。收不掉才让后面的强杀兜底。
+            //
+            // 界面在按之前会问一句（App.tsx 的 killAsk），不闷声吃掉长任务。
+            synth::cancel();
+            synth::shutdown();
+            worker::kill_runtime_pythons(&root, true);
+            // 这里以前会 resync「当前音色」的路径（RVC 在配置里存的是一个
+            // .pth 的绝对路径，强杀时可能写到一半）。这个产品存的是角色 id
+            // （`synth_role`），一个短字符串，不存在写到一半的半截路径。
+            Ok(json!({"ok": true, "state": "idle"}))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("engine_force_kill", error))
 }
 
 #[tauri::command]
-async fn provision_status(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
+async fn provision_status(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    // Async + spawn_blocking because this resolves a runtime spec, which can
-    // reach CNB. A sync command runs on the IPC thread, so an unreachable or
-    // slow host froze the window on startup for as long as the request took.
-    tauri::async_runtime::spawn_blocking(move || {
-        let t = std::time::Instant::now();
-        let v = provision::provision_status(&root);
-        // This is the first thing a fresh install calls and the gate cannot
-        // draw without it, so a slow answer looks exactly like a hang. Say so.
-        let ms = t.elapsed().as_millis();
-        if ms > 1500 {
-            logging::shell_log!(crate::i18n::te("s.7fdbc694cb", &(ms.to_string())));
-        }
-        Ok(v)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        // Async + spawn_blocking because this resolves a runtime spec, which can
+        // reach CNB. A sync command runs on the IPC thread, so an unreachable or
+        // slow host froze the window on startup for as long as the request took.
+        tauri::async_runtime::spawn_blocking(move || {
+            let t = std::time::Instant::now();
+            let v = provision::provision_status(&root);
+            // This is the first thing a fresh install calls and the gate cannot
+            // draw without it, so a slow answer looks exactly like a hang. Say so.
+            let ms = t.elapsed().as_millis();
+            if ms > 1500 {
+                logging::shell_log!(crate::i18n::te("s.7fdbc694cb", &(ms.to_string())));
+            }
+            Ok(v)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("provision_status", error))
 }
 
@@ -1746,16 +1990,19 @@ async fn provision_start(
     force: Option<bool>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let f = force.unwrap_or(false);
-    // This downloads and extracts several GB. Run inline it occupied the IPC
-    // path for the whole transfer, which meant the 取消 button's own invoke
-    // could not be delivered — the user could watch the progress bar but not
-    // stop it.
-    tauri::async_runtime::spawn_blocking(move || provision::run_provision(app, root, variant, f))
+        let root = root_clone(&state)?;
+        let f = force.unwrap_or(false);
+        // This downloads and extracts several GB. Run inline it occupied the IPC
+        // path for the whole transfer, which meant the 取消 button's own invoke
+        // could not be delivered — the user could watch the progress bar but not
+        // stop it.
+        tauri::async_runtime::spawn_blocking(move || {
+            provision::run_provision(app, root, variant, f)
+        })
         .await
         .map_err(|e| e.to_string())?
-    }.await;
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("provision_start", error))
 }
 
@@ -1769,9 +2016,7 @@ fn provision_cancel() -> Result<(), String> {
 
 #[tauri::command]
 fn community_links(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    Ok(community_catalog::links(&root_clone(&state)?))
-    })();
+    let result: Result<Value, String> = (|| Ok(community_catalog::links(&root_clone(&state)?)))();
     result.map_err(|error| diagnostics::CommandError::new("community_links", error))
 }
 
@@ -1781,13 +2026,14 @@ async fn store_catalog(
     prefer_remote: Option<bool>,
 ) -> Result<Value, diagnostics::CommandError> {
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    let remote = prefer_remote.unwrap_or(true);
-    // Network fetch — never on the IPC thread.
-    tauri::async_runtime::spawn_blocking(move || Ok(store::fetch_store_catalog(&root, remote)))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        let remote = prefer_remote.unwrap_or(true);
+        // Network fetch — never on the IPC thread.
+        tauri::async_runtime::spawn_blocking(move || Ok(store::fetch_store_catalog(&root, remote)))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("store_catalog", error))
 }
 
@@ -1800,16 +2046,25 @@ async fn store_install(
     let event_app = app.clone();
     let event_id = entry["id"].clone();
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    // Downloads and unpacks a voice pack. Same reason as provision_start: the
-    // per-voice 取消 is its own invoke and has to be able to get through.
-    tauri::async_runtime::spawn_blocking(move || store::install_voice_entry(app, root, entry))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        // Downloads and unpacks a voice pack. Same reason as provision_start: the
+        // per-voice 取消 is its own invoke and has to be able to get through.
+        tauri::async_runtime::spawn_blocking(move || store::install_voice_entry(app, root, entry))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| {
         let error = diagnostics::CommandError::new("store_install", error);
-        let _ = event_app.emit("store-progress", json!({"voice_id": event_id, "phase": "error", "message": error.message, "diagnostic": error.diagnostic}));
+        let _ = event_app.emit(
+            "store-progress",
+            json!({
+                "voice_id": event_id,
+                "phase": "error",
+                "message": error.message,
+                "diagnostic": error.diagnostic,
+            }),
+        );
         error
     })
 }
@@ -1817,9 +2072,9 @@ async fn store_install(
 #[tauri::command]
 fn store_cancel(voice_id: Option<String>) -> Result<(), diagnostics::CommandError> {
     let result: Result<(), String> = {
-    // Empty / omitted id cancels everything in flight.
-    store::cancel_store_download(voice_id.as_deref().unwrap_or(""));
-    Ok(())
+        // Empty / omitted id cancels everything in flight.
+        store::cancel_store_download(voice_id.as_deref().unwrap_or(""));
+        Ok(())
     };
     result.map_err(|error| diagnostics::CommandError::new("store_cancel", error))
 }
@@ -1827,26 +2082,26 @@ fn store_cancel(voice_id: Option<String>) -> Result<(), diagnostics::CommandErro
 /// 已下载但还没装的第三方音色。商店据此把按钮换成「查看 / 安装」。
 #[tauri::command]
 fn store_staged(state: State<'_, Mutex<AppState>>) -> Result<Value, diagnostics::CommandError> {
-    let result: Result<Value, String> = (|| {
-    Ok(store::staged_status(&root_clone(&state)?))
-    })();
+    let result: Result<Value, String> = (|| Ok(store::staged_status(&root_clone(&state)?)))();
     result.map_err(|error| diagnostics::CommandError::new("store_staged", error))
 }
 
 /// 在资源管理器里打开暂存目录，用户自己看文件、自己删。
 #[tauri::command]
-fn store_reveal_staged(state: State<'_, Mutex<AppState>>, voice_id: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    store::reveal_staged(&root_clone(&state)?, &voice_id)
-    })();
+fn store_reveal_staged(
+    state: State<'_, Mutex<AppState>>,
+    voice_id: String,
+) -> Result<(), diagnostics::CommandError> {
+    let result: Result<(), String> = (|| store::reveal_staged(&root_clone(&state)?, &voice_id))();
     result.map_err(|error| diagnostics::CommandError::new("store_reveal_staged", error))
 }
 
 #[tauri::command]
-fn store_discard_staged(state: State<'_, Mutex<AppState>>, voice_id: String) -> Result<(), diagnostics::CommandError> {
-    let result: Result<(), String> = (|| {
-    store::discard_staged(&root_clone(&state)?, &voice_id)
-    })();
+fn store_discard_staged(
+    state: State<'_, Mutex<AppState>>,
+    voice_id: String,
+) -> Result<(), diagnostics::CommandError> {
+    let result: Result<(), String> = (|| store::discard_staged(&root_clone(&state)?, &voice_id))();
     result.map_err(|error| diagnostics::CommandError::new("store_discard_staged", error))
 }
 
@@ -1859,15 +2114,24 @@ async fn store_install_staged(
     let event_app = app.clone();
     let event_id = entry["id"].clone();
     let result: Result<Value, String> = async {
-    let root = root_clone(&state)?;
-    // 解压几百 MB 的包，同样不能占 IPC 线程。
-    tauri::async_runtime::spawn_blocking(move || store::install_staged(app, root, entry))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        let root = root_clone(&state)?;
+        // 解压几百 MB 的包，同样不能占 IPC 线程。
+        tauri::async_runtime::spawn_blocking(move || store::install_staged(app, root, entry))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| {
         let error = diagnostics::CommandError::new("store_install_staged", error);
-        let _ = event_app.emit("store-progress", json!({"voice_id": event_id, "phase": "error", "message": error.message, "diagnostic": error.diagnostic}));
+        let _ = event_app.emit(
+            "store-progress",
+            json!({
+                "voice_id": event_id,
+                "phase": "error",
+                "message": error.message,
+                "diagnostic": error.diagnostic,
+            }),
+        );
         error
     })
 }
@@ -1907,11 +2171,206 @@ fn apply_webview_compat_flag(root: &std::path::Path) {
 #[tauri::command]
 async fn wallpaper_data_url(path: String) -> Result<String, diagnostics::CommandError> {
     let result: Result<String, String> = async {
-    tauri::async_runtime::spawn_blocking(move || wallpaper::data_url(&path))
-        .await
-        .map_err(|e| e.to_string())?
-    }.await;
+        tauri::async_runtime::spawn_blocking(move || wallpaper::data_url(&path))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
     result.map_err(|error| diagnostics::CommandError::new("wallpaper_data_url", error))
+}
+
+/// Opens the asset protocol to the folders this app reads media from.
+///
+/// asset 协议白名单：tauri.conf.json 的静态 scope 为空，全部放行
+/// 在这里按运行时解析出的路径来（见 asset_scope.rs）。封面缓存、
+/// 音色库、转换输出都住在这两棵树下；壁纸等用户自选路径在选择
+/// 命令里单放。
+fn grant_saved_paths(app: &AppHandle, root: &Path) {
+    asset_scope::grant_dir(app, root);
+    asset_scope::grant_dir(app, &paths::user_data(root));
+    let cfg = config::read(root);
+    if let Some(wp) = cfg.get("wallpaper_path").and_then(|v| v.as_str()) {
+        asset_scope::grant_file(app, wp);
+    }
+    // 上次会话自选的输出目录也要续放行。选择命令里的放行只在当次会话
+    // 活着 —— 不补这笔的话，重启后上次合成出来的音频一按播放就静默
+    // 404，用户只会看到「播放失败」。
+    let output = cfg
+        .get(synth::OUT_DIR_KEY)
+        .and_then(|v| v.as_str())
+        .map(str::trim);
+    if let Some(dir) = output.filter(|dir| !dir.is_empty()) {
+        asset_scope::grant_dir(app, Path::new(dir));
+    }
+}
+
+/// Builds the frameless main window. Headless runs keep it hidden on a blank page.
+fn create_main_window(app: &mut tauri::App) -> Result<(), tauri::Error> {
+    // Window URL 一律走自定义协议，由 exe 旁的 frontend/ 目录供 UI（与 RVC Fabric
+    // 一致）。开发版也一样：改完界面 vite build 后拷进 target/debug/frontend，
+    // 不依赖 vite dev server 是否开着。
+    let headless = local_api::headless();
+    let url = if headless {
+        tauri::WebviewUrl::External("about:blank".parse().unwrap())
+    } else {
+        tauri::WebviewUrl::CustomProtocol(local_api::main_url().parse().expect("fabric url"))
+    };
+    logging::shell_log!("window url: {url:?}");
+    let main_window = tauri::WebviewWindowBuilder::new(app, "main", url)
+        .title("GPT-SoVITS Fabric")
+        .visible(!headless)
+        .inner_size(1180.0, 780.0)
+        .min_inner_size(880.0, 640.0)
+        .resizable(true)
+        .decorations(false)
+        // 无边框 + shadow=true 在 Windows 上会强制 1px 系统白边（Aero 描边）。
+        // 最大化时更明显。投影宁可不要，边必须干净。
+        .shadow(false)
+        .center()
+        .build()?;
+    // `.center()` 只认主显示器。多显示器的人主屏未必是他正在看的那
+    // 块，窗口连同任务栏按钮一起去了另一块屏，这头看起来就跟没启动
+    // 一样。摆到光标所在的屏上。
+    if !headless {
+        window_watch::place_on_active_monitor(&main_window);
+    }
+    // 无边框窗口默认是直角的，Win11 上跟系统其他窗口格格不入。
+    window_watch::round_corners(&main_window);
+    if !headless {
+        window_watch::report_and_rescue(&main_window, &crate::i18n::t("s.ad667e5e16"));
+    }
+    Ok(())
+}
+
+/// Runs once the Tauri app exists: permissions, the main window, background services and watchdogs.
+fn setup_app(app: &mut tauri::App, root: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+    // Only the owning process may clean temporary engine files.
+    let stats = paths::clean_temps(&root);
+    paths::log_clean_stats(&crate::i18n::t("s.ebd26da421"), &root, &stats);
+    // 原生对话框要认父窗口，先把句柄存下来（见 shell_extras::dialog）。
+    shell_extras::remember_app(app.handle());
+    grant_saved_paths(app.handle(), &root);
+    create_main_window(app)?;
+    local_api::start(app.handle(), root.clone()).map_err(std::io::Error::other)?;
+    openai_api::start(app.handle(), root.clone());
+    lan::init(app.handle(), root.clone());
+    store::start_role_cover_migration(app.handle(), root.clone());
+
+    watch_blank_window(app.handle().clone());
+
+    watch_event_loop(app.handle().clone());
+
+    config::persist_perf_caps(&root);
+
+    // 混合显卡笔记本：把界面钉在集显上，独显整张留给推理和训练。
+    // 不这么做的话训练一吃满显存，WebView2 拿不到合成表面，整个
+    // 窗口会变纯黑 —— 用户看到的就是「打开就卡死」。
+    gpu_pref::apply_once();
+
+    // setup 末尾再清一次：中间步骤若又写下临时文件，这里兜底。
+    {
+        let stats = paths::clean_temps(&root);
+        paths::log_clean_stats("setup", &root, &stats);
+    }
+
+    shell_extras::install_close_handler(app.handle());
+    // Tray always exists: closing to tray is what keeps conversion
+    // running while the window is away.
+    if let Err(e) = shell_extras::install_tray(app.handle()) {
+        logging::shell_log!("tray unavailable: {e}");
+    }
+    // Restore the saved hotkey preference.
+    let want_hotkeys = config::read(&root)
+        .get("hotkeys_enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let _ = shell_extras::apply_hotkeys(app.handle(), want_hotkeys);
+
+    let root_bg = root.clone();
+    std::thread::spawn(move || {
+        if paths::runtime_ready(&root_bg) {
+            // 训练 / 分离 / 合成的 python 上次要是被强杀的，这会儿
+            // 可能还活着、还攥着显存 —— 界面这边却是「空闲」，
+            // 用户再点一次就是两个进程抢同一张卡。开机收一次孤儿。
+            //
+            // 不再预热常驻 worker：那是实时链路的做法，这个产品的
+            // 合成是一次一个进程，起不起得来当场就知道。
+            worker::reap_orphan_tool_pythons(&root_bg);
+        }
+    });
+    Ok(())
+}
+
+// A blank window is the one failure the user cannot describe and we
+// cannot see. If the UI never reports back, say so in the log with
+// everything needed to tell "assets missing" from "script threw".
+//
+// The window state goes in unconditionally, not just on failure:
+// "界面已挂载" plus "看不见窗口" is a real combination — the HWND
+// exists and WebView2 is painting into it, it is just somewhere the
+// user cannot see. Guessing between "no window" and "window off
+// screen" from the outside is impossible, so let the window say.
+fn watch_blank_window(h: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(12));
+        if !ui_assets::ui_reported_ready() {
+            logging::shell_log!(
+                "警告：12 秒内界面没有挂载（白屏）。UI 来源 {} · 已处理 {} 个资源请求 · 404 {} 次",
+                ui_assets::source_label(),
+                ui_assets::served_count(),
+                ui_assets::not_found_count(),
+            );
+            let _ = h.emit("app://ui-stalled", ());
+        }
+        if let Some(w) = h.get_webview_window("main") {
+            // 只记录，不动窗口 —— 除非界面根本没挂起来。
+            //
+            // 这条 12 秒后的体检本来是给白屏用的：窗口在、但用户
+            // 看不见，救回来。可它以前无条件执行，而救援里含
+            // `show()` —— 用户在这 12 秒里点 X 选了「最小化到托盘」，
+            // 12 秒一到窗口自己又蹦出来。用户报的「已经最小化的主界面
+            // 跳出」就是这个。
+            //
+            // 界面报到了就说明它活着、看得见，用户把它收哪儿是他的事。
+            window_watch::report(&w, &crate::i18n::t("s.6c0434f6f2"));
+            if !local_api::headless() && !ui_assets::ui_reported_ready() {
+                window_watch::rescue(&w);
+            }
+        }
+    });
+}
+
+// "打开就未响应" is the one report that carries no information: the
+// window is frozen, so the UI cannot say anything and neither can
+// any command it would have called. Ping the event loop from a
+// plain thread instead. If these lines are absent from a log that
+// ends mid-session, the loop stopped pumping and the cause is on
+// the Rust side; if they keep appearing, the shell is alive and the
+// webview is what wedged. Either way the next report starts from a
+// fact instead of a guess.
+fn watch_event_loop(h: AppHandle) {
+    std::thread::spawn(move || {
+        let mut stalled = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            let (tx, rx) = std::sync::mpsc::channel();
+            if h.run_on_main_thread(move || {
+                let _ = tx.send(());
+            })
+            .is_err()
+            {
+                return; // app is shutting down
+            }
+            let ok = rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok();
+            if !ok && !stalled {
+                logging::shell_log!(crate::i18n::t("s.03b08ed8b0"));
+                stalled = true;
+            } else if ok && stalled {
+                logging::shell_log!(crate::i18n::t("s.4df93f64ef"));
+                stalled = false;
+            }
+        }
+    });
 }
 
 pub fn run() {
@@ -1995,9 +2454,13 @@ pub fn run() {
         // 第二个进程在插件里直接退出，它自己的日志只会留下一行启动横幅然后没有
         // 下文，看起来很像白屏。真正的说明在这里由第一个进程写出来。
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            if argv.iter().any(|arg|arg == "--headless") {return;}
+            if argv.iter().any(|arg| arg == "--headless") {
+                return;
+            }
             logging::shell_log!("检测到重复启动（argv={argv:?} cwd={cwd}），聚焦现有窗口");
-            if app.get_webview_window("main").is_none(){return;}
+            if app.get_webview_window("main").is_none() {
+                return;
+            }
             // rescue 的注释写着「只在有理由相信窗口不见了不是用户的意思时调用」。
             // 用户刚刚又点了一次图标，那就是他要看到这扇窗 —— 关到托盘里、最小化
             // 了、被拖到屏幕外，这里都该拉回来。
@@ -2154,204 +2617,20 @@ pub fn run() {
             role_export,
             annot_reveal,
         ])
-        .setup(move |app| {
-            // Only the owning process may clean temporary engine files.
-            let stats = paths::clean_temps(&root);
-            paths::log_clean_stats(&crate::i18n::t("s.ebd26da421"), &root, &stats);
-            // 原生对话框要认父窗口，先把句柄存下来（见 shell_extras::dialog）。
-            shell_extras::remember_app(app.handle());
-            // asset 协议白名单：tauri.conf.json 的静态 scope 为空，全部放行
-            // 在这里按运行时解析出的路径来（见 asset_scope.rs）。封面缓存、
-            // 音色库、转换输出都住在这两棵树下；壁纸等用户自选路径在选择
-            // 命令里单放。
-            asset_scope::grant_dir(app.handle(), &root);
-            asset_scope::grant_dir(app.handle(), &paths::user_data(&root));
-            if let Some(wp) = config::read(&root)
-                .get("wallpaper_path")
-                .and_then(|v| v.as_str())
-            {
-                asset_scope::grant_file(app.handle(), wp);
-            }
-            // 上次会话自选的输出目录也要续放行。选择命令里的放行只在当次会话
-            // 活着 —— 不补这笔的话，重启后上次合成出来的音频一按播放就静默
-            // 404，用户只会看到「播放失败」。
-            //
-            // 这里以前放行的是 RVC 那两个 TTS 目录（朗读 / 变声），而这个产品
-            // 的合成输出走 `synth_out_dir` —— 也就是说这一笔从来没放行到正确的
-            // 目录上，改过输出目录的用户重启之后一按播放就是 404。
-            {
-                let cfg = config::read(&root);
-                for key in [synth::OUT_DIR_KEY] {
-                    if let Some(dir) = cfg.get(key).and_then(|v| v.as_str()) {
-                        let dir = dir.trim();
-                        if !dir.is_empty() {
-                            asset_scope::grant_dir(app.handle(), std::path::Path::new(dir));
-                        }
-                    }
-                }
-            }
-            // Window URL 一律走自定义协议，由 exe 旁的 frontend/ 目录供 UI（与 RVC Fabric
-            // 一致）。开发版也一样：改完界面 vite build 后拷进 target/debug/frontend，
-            // 不依赖 vite dev server 是否开着。
-            // WebView2 cannot register non-standard schemes at all, so wry
-            // rewrites `fabric://localhost/x` to `http://fabric.localhost/x`
-            // and intercepts that; Windows is spelled out here to match what
-            // the webview will actually report as its origin.
-            let url = {
-                #[cfg(windows)]
-                let u = format!("http://{}.localhost/index.html", ui_assets::SCHEME);
-                #[cfg(not(windows))]
-                let u = format!("{}://localhost/index.html", ui_assets::SCHEME);
-                if local_api::headless(){tauri::WebviewUrl::External("about:blank".parse().unwrap())}else{tauri::WebviewUrl::CustomProtocol(u.parse().expect("fabric url"))}
-            };
-            logging::shell_log!("window url: {url:?}");
-            let main_window = tauri::WebviewWindowBuilder::new(app, "main", url)
-            .title("GPT-SoVITS Fabric")
-            .visible(!local_api::headless())
-            .inner_size(1180.0, 780.0)
-            .min_inner_size(880.0, 640.0)
-            .resizable(true)
-            .decorations(false)
-            // 无边框 + shadow=true 在 Windows 上会强制 1px 系统白边（Aero 描边）。
-            // 最大化时更明显。投影宁可不要，边必须干净。
-            .shadow(false)
-            .center()
-            .build()?;
-            // `.center()` 只认主显示器。多显示器的人主屏未必是他正在看的那
-            // 块，窗口连同任务栏按钮一起去了另一块屏，这头看起来就跟没启动
-            // 一样。摆到光标所在的屏上。
-            if !local_api::headless() {window_watch::place_on_active_monitor(&main_window); }
-            // 无边框窗口默认是直角的，Win11 上跟系统其他窗口格格不入。
-            window_watch::round_corners(&main_window);
-            if !local_api::headless() {window_watch::report_and_rescue(&main_window, &crate::i18n::t("s.ad667e5e16"));}
-            local_api::start(app.handle(),root.clone()).map_err(std::io::Error::other)?;
-            openai_api::start(app.handle(), root.clone());
-            lan::init(app.handle(), root.clone());
-            store::start_role_cover_migration(app.handle(), root.clone());
-
-            // A blank window is the one failure the user cannot describe and we
-            // cannot see. If the UI never reports back, say so in the log with
-            // everything needed to tell "assets missing" from "script threw".
-            //
-            // The window state goes in unconditionally, not just on failure:
-            // "界面已挂载" plus "看不见窗口" is a real combination — the HWND
-            // exists and WebView2 is painting into it, it is just somewhere the
-            // user cannot see. Guessing between "no window" and "window off
-            // screen" from the outside is impossible, so let the window say.
-            {
-                let h = app.handle().clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(12));
-                    if !ui_assets::ui_reported_ready() {
-                        logging::shell_log!("警告：12 秒内界面没有挂载（白屏）。UI 来源 {} · 已处理 {} 个资源请求 · 404 {} 次",
-                            ui_assets::source_label(),
-                            ui_assets::served_count(),
-                            ui_assets::not_found_count(),
-                        );
-                        let _ = h.emit("app://ui-stalled", ());
-                    }
-                    if let Some(w) = h.get_webview_window("main") {
-                        // 只记录，不动窗口 —— 除非界面根本没挂起来。
-                        //
-                        // 这条 12 秒后的体检本来是给白屏用的：窗口在、但用户
-                        // 看不见，救回来。可它以前无条件执行，而救援里含
-                        // `show()` —— 用户在这 12 秒里点 X 选了「最小化到托盘」，
-                        // 12 秒一到窗口自己又蹦出来。用户报的「已经最小化的主界面
-                        // 跳出」就是这个。
-                        //
-                        // 界面报到了就说明它活着、看得见，用户把它收哪儿是他的事。
-                        window_watch::report(&w, &crate::i18n::t("s.6c0434f6f2"));
-                        if !local_api::headless() && !ui_assets::ui_reported_ready() {
-                            window_watch::rescue(&w);
-                        }
-                    }
-                });
-            }
-
-            // "打开就未响应" is the one report that carries no information: the
-            // window is frozen, so the UI cannot say anything and neither can
-            // any command it would have called. Ping the event loop from a
-            // plain thread instead. If these lines are absent from a log that
-            // ends mid-session, the loop stopped pumping and the cause is on
-            // the Rust side; if they keep appearing, the shell is alive and the
-            // webview is what wedged. Either way the next report starts from a
-            // fact instead of a guess.
-            {
-                let h = app.handle().clone();
-                std::thread::spawn(move || {
-                    let mut stalled = false;
-                    loop {
-                        std::thread::sleep(std::time::Duration::from_secs(15));
-                        let (tx, rx) = std::sync::mpsc::channel();
-                        if h.run_on_main_thread(move || {
-                            let _ = tx.send(());
-                        })
-                        .is_err()
-                        {
-                            return; // app is shutting down
-                        }
-                        let ok = rx
-                            .recv_timeout(std::time::Duration::from_secs(10))
-                            .is_ok();
-                        if !ok && !stalled {
-                            logging::shell_log!(crate::i18n::t("s.03b08ed8b0"));
-                            stalled = true;
-                        } else if ok && stalled {
-                            logging::shell_log!(crate::i18n::t("s.4df93f64ef"));
-                            stalled = false;
-                        }
-                    }
-                });
-            }
-
-            config::persist_perf_caps(&root);
-
-            // 混合显卡笔记本：把界面钉在集显上，独显整张留给推理和训练。
-            // 不这么做的话训练一吃满显存，WebView2 拿不到合成表面，整个
-            // 窗口会变纯黑 —— 用户看到的就是「打开就卡死」。
-            gpu_pref::apply_once();
-
-            // setup 末尾再清一次：中间步骤若又写下临时文件，这里兜底。
-            {
-                let stats = paths::clean_temps(&root);
-                paths::log_clean_stats("setup", &root, &stats);
-            }
-
-            shell_extras::install_close_handler(app.handle());
-            // Tray always exists: closing to tray is what keeps conversion
-            // running while the window is away.
-            if let Err(e) = shell_extras::install_tray(app.handle()) {
-                logging::shell_log!("tray unavailable: {e}");
-            }
-            // Restore the saved hotkey preference.
-            let want_hotkeys = config::read(&root)
-                .get("hotkeys_enabled")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            let _ = shell_extras::apply_hotkeys(app.handle(), want_hotkeys);
-
-            let root_bg = root.clone();
-            std::thread::spawn(move || {
-                if paths::runtime_ready(&root_bg) {
-                    // 训练 / 分离 / 合成的 python 上次要是被强杀的，这会儿
-                    // 可能还活着、还攥着显存 —— 界面这边却是「空闲」，
-                    // 用户再点一次就是两个进程抢同一张卡。开机收一次孤儿。
-                    //
-                    // 不再预热常驻 worker：那是实时链路的做法，这个产品的
-                    // 合成是一次一个进程，起不起得来当场就知道。
-                    worker::reap_orphan_tool_pythons(&root_bg);
-                }
-            });
-            Ok(())
-        })
+        .setup(move |app| setup_app(app, root))
         .build(context)
         .expect("error while running GPT-SoVITS Fabric")
         .run(|app, event| {
             // 退出时再清一遍，把本会话分离/下载留下的中间文件收掉。
             if let tauri::RunEvent::Exit = event {
-                if let Ok(lan) = lan::get(app) { tauri::async_runtime::block_on(lan.shutdown()); }
+                if let Ok(lan) = lan::get(app) {
+                    tauri::async_runtime::block_on(lan.shutdown());
+                }
                 openai_api::stop();
-                if let Some(service)=app.try_state::<std::sync::Arc<trm_app_protocol::Service>>() {service.remove_running_record();}
+                if let Some(service) = app.try_state::<std::sync::Arc<trm_app_protocol::Service>>()
+                {
+                    service.remove_running_record();
+                }
                 if let Ok(g) = app.state::<Mutex<AppState>>().lock() {
                     synth::shutdown();
                     worker::kill_runtime_pythons(&g.root, false);

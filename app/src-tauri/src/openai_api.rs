@@ -36,9 +36,20 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 static SYNTHESIS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CONTROL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn max_body() -> usize { config::positive_limit("GSV_OPENAI_MAX_BODY_BYTES", MAX_BODY as u64).min(usize::MAX as u64) as usize }
-fn max_input() -> usize { config::positive_limit("GSV_OPENAI_MAX_INPUT_CHARS", MAX_INPUT as u64).min(usize::MAX as u64) as usize }
-fn busy_timeout() -> Duration { Duration::from_secs(config::positive_limit("GSV_OPENAI_BUSY_TIMEOUT_SECS", DEFAULT_BUSY_TIMEOUT_SECS)) }
+fn max_body() -> usize {
+    config::positive_limit("GSV_OPENAI_MAX_BODY_BYTES", MAX_BODY as u64).min(usize::MAX as u64)
+        as usize
+}
+fn max_input() -> usize {
+    config::positive_limit("GSV_OPENAI_MAX_INPUT_CHARS", MAX_INPUT as u64).min(usize::MAX as u64)
+        as usize
+}
+fn busy_timeout() -> Duration {
+    Duration::from_secs(config::positive_limit(
+        "GSV_OPENAI_BUSY_TIMEOUT_SECS",
+        DEFAULT_BUSY_TIMEOUT_SECS,
+    ))
+}
 static API: OnceLock<Arc<Api>> = OnceLock::new();
 static STATE: Mutex<ServiceState> = Mutex::new(ServiceState {
     enabled: false,
@@ -100,7 +111,11 @@ impl ApiError {
     }
 
     fn response(self) -> HttpResponse {
-        let message = if self.message.starts_with("s.") { crate::i18n::t(self.message) } else { self.message.to_owned() };
+        let message = if self.message.starts_with("s.") {
+            crate::i18n::t(self.message)
+        } else {
+            self.message.to_owned()
+        };
         json_response(
             self.status,
             json!({"error": {
@@ -195,10 +210,7 @@ impl SpeechRequest {
                 ApiError::invalid("invalid_input", "The input must be a nonempty string.")
             })?;
         if input.chars().count() > max_input() {
-            return Err(ApiError::invalid(
-                "input_too_long",
-                "s.openaiInputTooLong",
-            ));
+            return Err(ApiError::invalid("input_too_long", "s.openaiInputTooLong"));
         }
         let voice = value["voice"]
             .as_str()
@@ -636,9 +648,13 @@ const LEGACY_KEY_SERVICE: &str = "TuringMirror.GPTSoVITSFabric.OpenAI";
 
 fn legacy_key_account(root: &Path) -> Result<String, &'static str> {
     use sha2::{Digest, Sha256};
-    let root = root.canonicalize().map_err(|_| "legacy_key_path_unavailable")?;
+    let root = root
+        .canonicalize()
+        .map_err(|_| "legacy_key_path_unavailable")?;
     // Match the exact account derivation used by v1b; never enumerate credentials.
-    Ok(hex::encode(Sha256::digest(root.to_string_lossy().to_lowercase().as_bytes())))
+    Ok(hex::encode(Sha256::digest(
+        root.to_string_lossy().to_lowercase().as_bytes(),
+    )))
 }
 
 fn credential_removed(result: Result<(), keyring::Error>) -> Result<(), &'static str> {
@@ -650,22 +666,37 @@ fn credential_removed(result: Result<(), keyring::Error>) -> Result<(), &'static
 
 fn remove_legacy_api_key(root: &Path) -> Result<(), &'static str> {
     let account = legacy_key_account(root)?;
-    credential_removed(keyring::Entry::new(LEGACY_KEY_SERVICE, &account).and_then(|entry| entry.delete_credential()))
+    credential_removed(
+        keyring::Entry::new(LEGACY_KEY_SERVICE, &account)
+            .and_then(|entry| entry.delete_credential()),
+    )
 }
 
 fn loopback_host(headers: &hyper::HeaderMap) -> bool {
     let mut values = headers.get_all(header::HOST).iter();
-    let Some(value) = values.next().and_then(|v| v.to_str().ok()) else { return false; };
-    if values.next().is_some() || value.contains('@') { return false; }
-    let Ok(authority) = value.parse::<hyper::http::uri::Authority>() else { return false; };
+    let Some(value) = values.next().and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    if values.next().is_some() || value.contains('@') {
+        return false;
+    }
+    let Ok(authority) = value.parse::<hyper::http::uri::Authority>() else {
+        return false;
+    };
     let host = authority.host();
     host.eq_ignore_ascii_case("localhost")
-        || host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        || host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 impl Api {
     async fn speech(self: &Arc<Self>, request: SpeechRequest) -> ApiResult<HttpResponse> {
-        let deadline = Instant::now().checked_add(busy_timeout()).ok_or_else(ApiError::busy)?;
+        let deadline = Instant::now()
+            .checked_add(busy_timeout())
+            .ok_or_else(ApiError::busy)?;
         let job = prepare(&self.root, request)?;
         let format = job.request.format;
         let cancel = Arc::new(Cancellation::new());
@@ -734,7 +765,11 @@ impl Api {
     async fn route(self: &Arc<Self>, request: Request<Incoming>) -> ApiResult<HttpResponse> {
         let (parts, body) = request.into_parts();
         if !loopback_host(&parts.headers) {
-            return Err(ApiError { status: StatusCode::FORBIDDEN, code: "host_rejected", message: "s.openaiHostRejected" });
+            return Err(ApiError {
+                status: StatusCode::FORBIDDEN,
+                code: "host_rejected",
+                message: "s.openaiHostRejected",
+            });
         }
         let path = parts.uri.path();
         let known = matches!(path, "/v1/models" | "/v1/audio/voices" | "/v1/audio/speech");
@@ -747,14 +782,25 @@ impl Api {
         // Authorization is optional compatibility metadata, as in the original API.
         if parts.method == Method::POST && path == "/v1/audio/speech" {
             let mut types = parts.headers.get_all(header::CONTENT_TYPE).iter();
-            let json = types.next().and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"));
+            let json = types.next().and_then(|v| v.to_str().ok()).is_some_and(|v| {
+                v.split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .eq_ignore_ascii_case("application/json")
+            });
             if !json || types.next().is_some() {
-                return Err(ApiError { status: StatusCode::UNSUPPORTED_MEDIA_TYPE, code: "content_type_rejected", message: "s.openaiJsonRequired" });
+                return Err(ApiError {
+                    status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    code: "content_type_rejected",
+                    message: "s.openaiJsonRequired",
+                });
             }
         }
-        let body = Limited::new(body, max_body()).collect().await.map_err(|_| {
-            ApiError::invalid("invalid_body", "s.openaiBodyTooLarge")
-        })?;
+        let body = Limited::new(body, max_body())
+            .collect()
+            .await
+            .map_err(|_| ApiError::invalid("invalid_body", "s.openaiBodyTooLarge"))?;
         match (&parts.method, path) {
             (&Method::GET, "/v1/models") => Ok(json_response(StatusCode::OK, models())),
             (&Method::GET, "/v1/audio/voices") => {
@@ -784,7 +830,11 @@ impl Api {
     ) -> Result<HttpResponse, Infallible> {
         let mut origins = request.headers().get_all(header::ORIGIN).iter();
         let origin = origins.next().cloned();
-        let origin = if origins.next().is_none() { origin } else { None };
+        let origin = if origins.next().is_none() {
+            origin
+        } else {
+            None
+        };
         let mut response = self.route(request).await.unwrap_or_else(ApiError::response);
         add_cors(&mut response, origin.as_ref());
         Ok(response)
@@ -792,7 +842,10 @@ impl Api {
 }
 
 fn models() -> Value {
-    json!({"object":"list","data":[{"id":"gpt-sovits","object":"model","created":0,"owned_by":"gpt-sovits-fabric"}]})
+    json!({
+        "object": "list",
+        "data": [{ "id": "gpt-sovits", "object": "model", "created": 0, "owned_by": "gpt-sovits-fabric" }],
+    })
 }
 
 fn json_response(status: StatusCode, value: Value) -> HttpResponse {
@@ -807,19 +860,21 @@ fn add_cors(response: &mut HttpResponse, origin: Option<&HeaderValue>) {
     let Some(origin) = origin else {
         return;
     };
-    let allowed = origin
-        .to_str()
-        .ok()
-        .is_some_and(|value| {
-            let Ok(url) = url::Url::parse(value) else { return false; };
-            matches!(url.scheme(), "http" | "https")
-                && url.origin().ascii_serialization() == value
-                && url.username().is_empty() && url.password().is_none()
-                && url.path() == "/" && url.query().is_none() && url.fragment().is_none()
-                && (matches!(url.host(), Some(url::Host::Domain("localhost")))
-                    || url.host() == Some(url::Host::Ipv4(Ipv4Addr::LOCALHOST))
-                    || url.host() == Some(url::Host::Ipv6(std::net::Ipv6Addr::LOCALHOST)))
-        });
+    let allowed = origin.to_str().ok().is_some_and(|value| {
+        let Ok(url) = url::Url::parse(value) else {
+            return false;
+        };
+        matches!(url.scheme(), "http" | "https")
+            && url.origin().ascii_serialization() == value
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.path() == "/"
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && (matches!(url.host(), Some(url::Host::Domain("localhost")))
+                || url.host() == Some(url::Host::Ipv4(Ipv4Addr::LOCALHOST))
+                || url.host() == Some(url::Host::Ipv6(std::net::Ipv6Addr::LOCALHOST)))
+    });
     if allowed {
         let headers = response.headers_mut();
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
@@ -866,9 +921,11 @@ impl Server {
                         let api = api.clone();
                         connections.spawn(async move {
                             // half_close(false) lets EOF drop the in-flight service future.
-                            let _ = http1::Builder::new().half_close(false).serve_connection(
-                                TokioIo::new(stream), service_fn(move |request| api.clone().handle(request)),
-                            ).await;
+                            let service = service_fn(move |request| api.clone().handle(request));
+                            let _ = http1::Builder::new()
+                                .half_close(false)
+                                .serve_connection(TokioIo::new(stream), service)
+                                .await;
                         });
                     }
                 }
@@ -1027,7 +1084,10 @@ mod tests {
     fn legacy_key_cleanup_tolerates_missing_entries_and_reports_storage_failure() {
         assert!(credential_removed(Ok(())).is_ok());
         assert!(credential_removed(Err(keyring::Error::NoEntry)).is_ok());
-        assert_eq!(credential_removed(Err(keyring::Error::NoDefaultStore)), Err("legacy_key_cleanup_failed"));
+        assert_eq!(
+            credential_removed(Err(keyring::Error::NoDefaultStore)),
+            Err("legacy_key_cleanup_failed")
+        );
     }
 
     #[cfg(windows)]
@@ -1036,12 +1096,24 @@ mod tests {
         use sha2::{Digest, Sha256};
         struct CredentialFixture(keyring::Entry);
         impl Drop for CredentialFixture {
-            fn drop(&mut self) { let _ = self.0.delete_credential(); }
+            fn drop(&mut self) {
+                let _ = self.0.delete_credential();
+            }
         }
         // Seed the old namespace and account formula independently of migration.
         let old_entry = |root: &Path| {
-            let canonical = root.canonicalize().unwrap().to_string_lossy().to_lowercase();
-            CredentialFixture(keyring::Entry::new("TuringMirror.GPTSoVITSFabric.OpenAI", &hex::encode(Sha256::digest(canonical.as_bytes()))).unwrap())
+            let canonical = root
+                .canonicalize()
+                .unwrap()
+                .to_string_lossy()
+                .to_lowercase();
+            CredentialFixture(
+                keyring::Entry::new(
+                    "TuringMirror.GPTSoVITSFabric.OpenAI",
+                    &hex::encode(Sha256::digest(canonical.as_bytes())),
+                )
+                .unwrap(),
+            )
         };
         let fixture = Fixture::new();
         let other = Fixture::new();
@@ -1050,19 +1122,39 @@ mod tests {
         saved.0.set_password("migration-test-fixture").unwrap();
         unrelated.0.set_password("other-instance-fixture").unwrap();
         remove_legacy_api_key(&fixture.0).unwrap();
-        assert!(matches!(saved.0.get_password(), Err(keyring::Error::NoEntry)));
-        assert_eq!(unrelated.0.get_password().unwrap(), "other-instance-fixture");
+        assert!(matches!(
+            saved.0.get_password(),
+            Err(keyring::Error::NoEntry)
+        ));
+        assert_eq!(
+            unrelated.0.get_password().unwrap(),
+            "other-instance-fixture"
+        );
         remove_legacy_api_key(&fixture.0).unwrap();
     }
 
     #[test]
     fn only_single_loopback_hosts_are_accepted() {
-        for host in ["localhost", "LOCALHOST:9881", "127.0.0.1:9881", "127.2.3.4", "[::1]:9881"] {
+        for host in [
+            "localhost",
+            "LOCALHOST:9881",
+            "127.0.0.1:9881",
+            "127.2.3.4",
+            "[::1]:9881",
+        ] {
             let mut headers = hyper::HeaderMap::new();
             headers.insert(header::HOST, host.parse().unwrap());
             assert!(loopback_host(&headers), "{host}");
         }
-        for host in ["evil.invalid", "localhost.evil.invalid", "192.168.1.2:9881", "0.0.0.0", "127.0.0.1@evil.invalid", "localhost/path", "localhost,evil.invalid"] {
+        for host in [
+            "evil.invalid",
+            "localhost.evil.invalid",
+            "192.168.1.2:9881",
+            "0.0.0.0",
+            "127.0.0.1@evil.invalid",
+            "localhost/path",
+            "localhost,evil.invalid",
+        ] {
             let mut headers = hyper::HeaderMap::new();
             headers.insert(header::HOST, host.parse().unwrap());
             assert!(!loopback_host(&headers), "{host}");
@@ -1086,17 +1178,33 @@ mod tests {
             assert_eq!(response.status(), StatusCode::OK);
         }
         let body = json!({"input":"Hello","voice":"test-role","response_format":"wav"}).to_string();
-        for authorization in [None, Some(""), Some("Bearer arbitrary-client-value"), Some("Basic ignored"), Some("not-a-bearer-token")] {
-            let mut request = client.post(format!("{base}/v1/audio/speech"))
-                .header("Content-Type", "application/json; charset=utf-8").body(body.clone());
-            if let Some(value) = authorization { request = request.header(header::AUTHORIZATION, value); }
+        for authorization in [
+            None,
+            Some(""),
+            Some("Bearer arbitrary-client-value"),
+            Some("Basic ignored"),
+            Some("not-a-bearer-token"),
+        ] {
+            let mut request = client
+                .post(format!("{base}/v1/audio/speech"))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .body(body.clone());
+            if let Some(value) = authorization {
+                request = request.header(header::AUTHORIZATION, value);
+            }
             let response = request.send().await.unwrap();
             assert_eq!(response.status(), StatusCode::OK);
             assert_eq!(response.bytes().await.unwrap(), "fake audio");
         }
-        let response = client.post(format!("{base}/v1/audio/speech"))
-            .header(header::AUTHORIZATION, "Bearer old-value").header(header::AUTHORIZATION, "anything")
-            .header("Content-Type", "application/json").body(body).send().await.unwrap();
+        let response = client
+            .post(format!("{base}/v1/audio/speech"))
+            .header(header::AUTHORIZATION, "Bearer old-value")
+            .header(header::AUTHORIZATION, "anything")
+            .header("Content-Type", "application/json")
+            .body(body)
+            .send()
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert!(status().get("api_key").is_none());
         assert_eq!(fixture.output_count(), 0);
@@ -1107,45 +1215,106 @@ mod tests {
     async fn http_guards_reject_before_body_and_foreign_preflights_expose_no_data() {
         let fixture = Fixture::new();
         fixture.runtime();
-        let server = Server::bind(0, fixture.api(|_, _, _| panic!("guards and preflights must not synthesize"))).await.unwrap();
+        let server = Server::bind(
+            0,
+            fixture.api(|_, _, _| panic!("guards and preflights must not synthesize")),
+        )
+        .await
+        .unwrap();
         let client = reqwest::Client::new();
         let base = format!("http://{}", server.address);
-        let response = client.get(format!("{base}/v1/models")).header("Host", "rebound.invalid").send().await.unwrap();
+        let response = client
+            .get(format!("{base}/v1/models"))
+            .header("Host", "rebound.invalid")
+            .send()
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         let body = json!({"input":"Hello","voice":"test-role","response_format":"wav"}).to_string();
-        for content_type in [None, Some("text/plain"), Some("application/x-www-form-urlencoded")] {
-            let mut request = client.post(format!("{base}/v1/audio/speech")).body(body.clone());
-            if let Some(value) = content_type { request = request.header("Content-Type", value); }
+        for content_type in [
+            None,
+            Some("text/plain"),
+            Some("application/x-www-form-urlencoded"),
+        ] {
+            let mut request = client
+                .post(format!("{base}/v1/audio/speech"))
+                .body(body.clone());
+            if let Some(value) = content_type {
+                request = request.header("Content-Type", value);
+            }
             let response = request.send().await.unwrap();
             assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
         }
         assert_eq!(fixture.output_count(), 0);
-        let response = client.request(Method::OPTIONS, format!("{base}/v1/audio/speech"))
-            .header("Origin", "http://localhost:3000").header("Access-Control-Request-Method", "POST")
-            .header("Access-Control-Request-Headers", "authorization,content-type").send().await.unwrap();
+        let response = client
+            .request(Method::OPTIONS, format!("{base}/v1/audio/speech"))
+            .header("Origin", "http://localhost:3000")
+            .header("Access-Control-Request-Method", "POST")
+            .header(
+                "Access-Control-Request-Headers",
+                "authorization,content-type",
+            )
+            .send()
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
-        assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS], "Authorization, Content-Type");
-        for origin in ["https://attacker.invalid", "http://localhost.attacker.invalid", "http://192.168.1.20", "null"] {
-            let response = client.request(Method::OPTIONS, format!("{base}/v1/audio/speech"))
-                .header("Origin", origin).header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "content-type").send().await.unwrap();
+        assert_eq!(
+            response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
+            "Authorization, Content-Type"
+        );
+        for origin in [
+            "https://attacker.invalid",
+            "http://localhost.attacker.invalid",
+            "http://192.168.1.20",
+            "null",
+        ] {
+            let response = client
+                .request(Method::OPTIONS, format!("{base}/v1/audio/speech"))
+                .header("Origin", origin)
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type")
+                .send()
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::NO_CONTENT);
-            assert!(!response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
-            assert!(!response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_HEADERS));
+            assert!(!response
+                .headers()
+                .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+            assert!(!response
+                .headers()
+                .contains_key(header::ACCESS_CONTROL_ALLOW_HEADERS));
             assert!(response.bytes().await.unwrap().is_empty());
         }
-        let response = client.request(Method::OPTIONS, format!("{base}/v1/audio/speech"))
-            .header("Origin", "http://localhost:3000").header("Origin", "https://attacker.invalid").send().await.unwrap();
-        assert!(!response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+        let response = client
+            .request(Method::OPTIONS, format!("{base}/v1/audio/speech"))
+            .header("Origin", "http://localhost:3000")
+            .header("Origin", "https://attacker.invalid")
+            .send()
+            .await
+            .unwrap();
+        assert!(!response
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
         // Both guards reject without waiting for the claimed request body.
         use tokio::io::AsyncReadExt;
-        for (headers, expected) in [("Host: rebound.invalid\r\nContent-Type: application/json", "403"),
-                                    ("Host: localhost\r\nContent-Type: text/plain", "415")] {
-            let mut stream = tokio::net::TcpStream::connect(server.address).await.unwrap();
+        for (headers, expected) in [
+            (
+                "Host: rebound.invalid\r\nContent-Type: application/json",
+                "403",
+            ),
+            ("Host: localhost\r\nContent-Type: text/plain", "415"),
+        ] {
+            let mut stream = tokio::net::TcpStream::connect(server.address)
+                .await
+                .unwrap();
             stream.write_all(format!("POST /v1/audio/speech HTTP/1.1\r\n{headers}\r\nContent-Length: 1000\r\n\r\n").as_bytes()).await.unwrap();
             let mut response = [0; 1024];
-            let n = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut response)).await.unwrap().unwrap();
-            assert!(String::from_utf8_lossy(&response[..n]).starts_with(&format!("HTTP/1.1 {expected}")));
+            let n = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut response))
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(String::from_utf8_lossy(&response[..n])
+                .starts_with(&format!("HTTP/1.1 {expected}")));
         }
         server.stop().await;
     }
@@ -1524,7 +1693,9 @@ mod tests {
         let api = fixture.api(fake_audio);
         let server = Server::bind(0, api.clone()).await.unwrap();
         assert_eq!(server.address.ip(), Ipv4Addr::LOCALHOST);
-        let response = reqwest::Client::new().get(format!("http://{}/v1/models", server.address)).send()
+        let response = reqwest::Client::new()
+            .get(format!("http://{}/v1/models", server.address))
+            .send()
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);

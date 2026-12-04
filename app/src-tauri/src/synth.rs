@@ -361,8 +361,12 @@ fn read_line_with_deadline(r: &mut Resident, timeout: Duration) -> Result<String
     if n == 0 {
         let status = r.child.try_wait().ok().flatten();
         return Err(if timed_out.load(Ordering::SeqCst) {
-            format!("resident worker response deadline exceeded after {timeout:?}; status={status:?}")
-        } else { format!("resident worker stdout closed; status={status:?}") });
+            format!(
+                "resident worker response deadline exceeded after {timeout:?}; status={status:?}"
+            )
+        } else {
+            format!("resident worker stdout closed; status={status:?}")
+        });
     }
     Ok(line.trim_end().to_string())
 }
@@ -400,9 +404,7 @@ fn send(g: &mut Resident, req: &Value) -> Result<(), String> {
     g.stdin
         .write_all(line.as_bytes())
         .map_err(|error| error.to_string())?;
-    g.stdin
-        .flush()
-        .map_err(|error| error.to_string())
+    g.stdin.flush().map_err(|error| error.to_string())
 }
 
 /// 杀掉常驻 worker（引擎强杀、设置变更时调用方决定要不要重建）。
@@ -416,7 +418,10 @@ pub(crate) fn shutdown_vulkan() {
 
 fn shutdown_matching(backend: Option<Backend>) {
     let mut resident = RESIDENT.lock().unwrap_or_else(|e| e.into_inner());
-    if resident.as_ref().is_some_and(|r| backend.is_none_or(|b| r.backend == b)) {
+    if resident
+        .as_ref()
+        .is_some_and(|r| backend.is_none_or(|b| r.backend == b))
+    {
         stop_resident(resident.take().unwrap());
     }
 }
@@ -439,9 +444,14 @@ pub(crate) fn while_idle<T>(edit: impl FnOnce() -> Result<T, String>) -> Result<
     edit_when_idle(&BUSY, edit)
 }
 
-fn edit_when_idle<T>(admission: &Mutex<bool>, edit: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+fn edit_when_idle<T>(
+    admission: &Mutex<bool>,
+    edit: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
     let busy = admission.lock().unwrap_or_else(|e| e.into_inner());
-    if *busy { return Err(crate::i18n::t("s.synthErrBusy")); }
+    if *busy {
+        return Err(crate::i18n::t("s.synthErrBusy"));
+    }
     edit()
 }
 
@@ -486,7 +496,8 @@ fn read_character_config(dir: &Path) -> Option<Value> {
 }
 
 pub(crate) fn has_characters(root: &Path) -> bool {
-    character_dirs(&characters_dir(root)).any(|entry| read_character_config(&entry.path()).is_some())
+    character_dirs(&characters_dir(root))
+        .any(|entry| read_character_config(&entry.path()).is_some())
 }
 
 /// 由目录枚举中的原始名称匹配已安装角色，保留目录大小写与旧角色 ID。
@@ -594,23 +605,51 @@ pub fn synthesize(
             opts["owner"].as_str().map(str::to_owned);
         cancel_flag().store(false, Ordering::SeqCst);
     }
-    let job = opts["job_id"].as_str().map(str::to_owned).unwrap_or_else(crate::diagnostics::id);
-    let mut slice = crate::diagnostics::LogSlice::start(&crate::logging::daily_path(root, crate::logging::CH_SYNTH));
+    let job = opts["job_id"]
+        .as_str()
+        .map(str::to_owned)
+        .unwrap_or_else(crate::diagnostics::id);
+    let mut slice = crate::diagnostics::LogSlice::start(&crate::logging::daily_path(
+        root,
+        crate::logging::CH_SYNTH,
+    ));
     let mut evidence = crate::diagnostics::evidence(fabric_diagnostics::Feature::Synthesis, false);
     evidence.job_id = Some(job.clone());
     evidence.stage = Some("load".into());
     evidence.context.operation = Some(fabric_diagnostics::Operation::ModelLoad);
-    evidence.context.backend = Backend::from_options(opts).ok().and_then(|b| serde_json::from_value(json!(b.id())).ok());
+    evidence.context.backend = Backend::from_options(opts)
+        .ok()
+        .and_then(|b| serde_json::from_value(json!(b.id())).ok());
     let out = synthesize_inner(
-        app, root, role_id, role_dir, version, text, ref_wav, ref_text, ref_lang, params,
-        streaming, opts, &job, &mut evidence, &mut slice,
-    ).map_err(|error| {
-        if evidence.text.is_empty() { evidence.text = error; }
+        app,
+        root,
+        role_id,
+        role_dir,
+        version,
+        text,
+        ref_wav,
+        ref_text,
+        ref_lang,
+        params,
+        streaming,
+        opts,
+        &job,
+        &mut evidence,
+        &mut slice,
+    )
+    .map_err(|error| {
+        if evidence.text.is_empty() {
+            evidence.text = error;
+        }
         slice.append(&mut evidence);
         let d = crate::diagnostics::finish(&evidence);
         let encoded = crate::diagnostics::encode(&d);
-        emit_progress(app, "synth-error", json!({"job": job, "message": crate::i18n::t(&d.title.key),
-            "code": d.source_code, "message_params": evidence.source_params, "diagnostic": d}));
+        emit_progress(
+            app,
+            "synth-error",
+            json!({"job": job, "message": crate::i18n::t(&d.title.key),
+            "code": d.source_code, "message_params": evidence.source_params, "diagnostic": d}),
+        );
         encoded
     });
     {
@@ -721,7 +760,9 @@ fn synthesize_inner(
         let Some(v) = parse_event(&line) else {
             continue;
         };
-        if v["request_id"].as_str().is_some_and(|id| id != job) { continue; }
+        if v["request_id"].as_str().is_some_and(|id| id != job) {
+            continue;
+        }
         match v.get("event").and_then(|x| x.as_str()).unwrap_or("") {
             "ready" => {
                 if let Some(d) = v.get("device").and_then(|x| x.as_str()) {
@@ -744,7 +785,10 @@ fn synthesize_inner(
     evidence.stage = Some("synth".into());
     evidence.context.operation = None;
     // Successful load/fallback evidence must not classify a later inference failure.
-    *slice = crate::diagnostics::LogSlice::start(&crate::logging::daily_path(root, crate::logging::CH_SYNTH));
+    *slice = crate::diagnostics::LogSlice::start(&crate::logging::daily_path(
+        root,
+        crate::logging::CH_SYNTH,
+    ));
     // 2) synth：分片经事件转发，done/error 收尾。
     let format = opts.get("format").and_then(|x| x.as_str()).unwrap_or("wav");
     let out_path = output.join(format!("{job}.{format}"));
@@ -798,7 +842,9 @@ fn synthesize_inner(
         let Some(v) = parse_event(&line) else {
             continue;
         };
-        if v["request_id"].as_str().is_some_and(|id| id != job) { continue; }
+        if v["request_id"].as_str().is_some_and(|id| id != job) {
+            continue;
+        }
         match v.get("event").and_then(|x| x.as_str()).unwrap_or("") {
             "chunk" => {
                 emit_progress(app, "synth-chunk", v);
@@ -856,12 +902,19 @@ mod tests {
     #[test]
     fn role_edits_require_idle_synthesis_and_hold_admission() {
         let admission = std::sync::Mutex::new(true);
-        assert!(super::edit_when_idle(&admission, || -> Result<(),String> { panic!("busy engine must not edit weights"); }).is_err());
+        assert!(super::edit_when_idle(&admission, || -> Result<(), String> {
+            panic!("busy engine must not edit weights");
+        })
+        .is_err());
         *admission.lock().unwrap() = false;
         super::edit_when_idle(&admission, || {
-            assert!(admission.try_lock().is_err(), "synthesis cannot enter during a file edit");
+            assert!(
+                admission.try_lock().is_err(),
+                "synthesis cannot enter during a file edit"
+            );
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
         assert!(admission.try_lock().is_ok());
     }
 

@@ -49,7 +49,10 @@ fn worker_script(root: &Path) -> PathBuf {
 /// `pymss_core`，缺任意一半都是同样的崩溃。这里只查后半 —— 前半缺了
 /// 会在 import 时报错，但报的是另一条链路；后半缺失时给用户能读懂的提示。
 fn core_present(root: &Path) -> bool {
-    root.join("tools").join("pymss_core").join("__init__.py").is_file()
+    root.join("tools")
+        .join("pymss_core")
+        .join("__init__.py")
+        .is_file()
 }
 
 /// 分离能不能用：要 Runtime、要 worker 脚本、要至少一个权重文件。
@@ -172,8 +175,12 @@ pub fn run(
         &mut evidence,
     );
     let result = result.map_err(|error| {
-        if error == crate::i18n::t("s.a5ffdc95ee") { return error; }
-        if evidence.text.is_empty() { evidence.text = error; }
+        if error == crate::i18n::t("s.a5ffdc95ee") {
+            return error;
+        }
+        if evidence.text.is_empty() {
+            evidence.text = error;
+        }
         slice.append(&mut evidence);
         crate::diagnostics::encode(&crate::diagnostics::finish(&evidence))
     });
@@ -276,8 +283,11 @@ fn run_inner(
         "format": fmt,
         "aggression": agg,
     });
-    std::fs::write(&req, serde_json::to_string_pretty(&payload).unwrap_or_default())
-        .map_err(|e| crate::i18n::te("s.5ee0565f28", &(e)))?;
+    std::fs::write(
+        &req,
+        serde_json::to_string_pretty(&payload).unwrap_or_default(),
+    )
+    .map_err(|e| crate::i18n::te("s.5ee0565f28", &(e)))?;
 
     // python.exe 而不是 pythonw：我们要读它的 stdout。窗口用 CREATE_NO_WINDOW
     // 压掉，不然每次分离都会闪一个黑框。
@@ -305,7 +315,9 @@ fn run_inner(
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
 
-    let mut child = cmd.spawn().map_err(|e| crate::i18n::te("s.c727da1f5b", &(e)))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| crate::i18n::te("s.c727da1f5b", &(e)))?;
     let _keep = crate::worker::ToolPidGuard::new(child.id());
     let stdout = child.stdout.take().ok_or(crate::i18n::t("s.1a66c860cd"))?;
     let mut files: Vec<String> = Vec::new();
@@ -314,7 +326,11 @@ fn run_inner(
     for line in BufReader::new(stdout).lines() {
         let line = match line {
             Ok(line) => line,
-            Err(error) => { fail = Some(error.to_string()); let _ = child.kill(); break; }
+            Err(error) => {
+                fail = Some(error.to_string());
+                let _ = child.kill();
+                break;
+            }
         };
         if cancel_flag().load(Ordering::SeqCst) {
             let _ = child.kill();
@@ -327,7 +343,9 @@ fn run_inner(
         };
         let phase = v.get("phase").and_then(|x| x.as_str()).unwrap_or("");
         // worker 的中文原样转发 = 非中文用户看中文。有 code 走语言包。
-        if phase == "error" { crate::diagnostics::worker(evidence, &v); }
+        if phase == "error" {
+            crate::diagnostics::worker(evidence, &v);
+        }
         let msg_owned = crate::i18n::t_worker_msg(&v);
         let msg = msg_owned.as_str();
         let detail = v.get("detail").and_then(|x| x.as_str()).unwrap_or("");
@@ -342,20 +360,13 @@ fn run_inner(
             "run" => {
                 let fallback = crate::i18n::t("s.2282c91c77");
                 // worker 已按百分比去重，这里再按 2 秒节流，避免长音频刷盘。
-                trace.progress(
-                    "run",
-                    &format!("progress run {done}/{total} {msg}"),
-                );
+                trace.progress("run", &format!("progress run {done}/{total} {msg}"));
                 emit(
                     app,
                     "run",
                     done,
                     total,
-                    if msg.is_empty() {
-                        &fallback
-                    } else {
-                        msg
-                    },
+                    if msg.is_empty() { &fallback } else { msg },
                 );
             }
             "done" => {
@@ -386,7 +397,9 @@ fn run_inner(
         }
     }
 
-    let st = child.wait().map_err(|e| crate::i18n::te("s.a4abecd0fe", &(e)))?;
+    let st = child
+        .wait()
+        .map_err(|e| crate::i18n::te("s.a4abecd0fe", &(e)))?;
     evidence.exit_code = st.code();
     if let Some(e) = fail {
         return Err(e);
@@ -412,9 +425,11 @@ mod tests {
     /// 才看得出来。
     #[test]
     fn the_separation_stack_ships_with_the_payload() {
-        let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("engine-payload/tools");
-        assert!(tools.join("separate_worker.py").is_file(), "separate_worker.py 不在");
+        let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("engine-payload/tools");
+        assert!(
+            tools.join("separate_worker.py").is_file(),
+            "separate_worker.py 不在"
+        );
         // core_present() 查的就是这一份；缺了会在 import 上崩，预检要认得出来。
         assert!(
             tools.join("pymss_core").join("__init__.py").is_file(),

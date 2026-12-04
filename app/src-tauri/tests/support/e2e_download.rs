@@ -206,9 +206,11 @@ fn live_download_chain() {
         .iter()
         .find(|blob| blob["name"] == "vocoder.pth")
         .unwrap();
-    let requests = [("cpu", cpu.clone()),
+    let requests = [
+        ("cpu", cpu.clone()),
         ("smallest_core", request(core, &root, DownloadKind::Generic)),
-        ("vocoder", request(extra, &root, DownloadKind::Generic))];
+        ("vocoder", request(extra, &root, DownloadKind::Generic)),
+    ];
     let mut results = std::thread::scope(|scope| {
         let handles: Vec<_> = requests
             .iter()

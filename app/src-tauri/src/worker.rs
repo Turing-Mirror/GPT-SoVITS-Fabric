@@ -353,10 +353,7 @@ impl Drop for ToolPidGuard {
 }
 
 fn protected_tool_pids() -> Vec<u32> {
-    TOOL_PIDS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
+    TOOL_PIDS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Kill Runtime python processes.

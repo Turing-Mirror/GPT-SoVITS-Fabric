@@ -59,11 +59,7 @@ pub fn init_from_config(root: &Path) {
         .get("ui_locale")
         .and_then(|v| v.as_str())
         .unwrap_or("zh-CN");
-    set_locale(if supported(code) {
-        code
-    } else {
-        "zh-CN"
-    });
+    set_locale(if supported(code) { code } else { "zh-CN" });
 }
 
 pub fn set_locale(code: &str) {
@@ -260,10 +256,9 @@ pub fn locale_candidates(locale: &str) -> Vec<String> {
                     out.push("fr-FR".into());
                 }
             }
-            "ru"
-                if !out.iter().any(|x| x == "ru-RU") => {
-                    out.push("ru-RU".into());
-                }
+            "ru" if !out.iter().any(|x| x == "ru-RU") => {
+                out.push("ru-RU".into());
+            }
             _ => {}
         }
     }
@@ -472,7 +467,10 @@ mod tests {
             "message": "模型、输入路径与输出路径均不能为空",
             "message_code": "sep.empty_fields",
         });
-        assert_eq!(t_worker_msg(&line), "Model, input path, and output path cannot be empty.");
+        assert_eq!(
+            t_worker_msg(&line),
+            "Model, input path, and output path cannot be empty."
+        );
     }
 
     #[test]
@@ -523,7 +521,9 @@ mod tests {
         set_locale("en-US");
         assert_eq!(t("tray.show"), "Open main window");
         assert!(
-            t_msg("train.train_failed").to_ascii_lowercase().contains("train"),
+            t_msg("train.train_failed")
+                .to_ascii_lowercase()
+                .contains("train"),
             "got {:?}",
             t_msg("train.train_failed")
         );
@@ -551,7 +551,10 @@ mod tests {
             "highlights_i18n": { "en-US": ["English bullet"] }
         });
         assert_eq!(pick_str(&obj, "title"), "English title");
-        assert_eq!(pick_str_list(&obj, "highlights"), vec!["English bullet".to_string()]);
+        assert_eq!(
+            pick_str_list(&obj, "highlights"),
+            vec!["English bullet".to_string()]
+        );
         set_locale("zh-CN");
         assert_eq!(pick_str(&obj, "title"), "中文标题");
     }
@@ -588,5 +591,4 @@ mod tests {
         assert!(help.contains("1077458748"), "got {help}");
         assert!(t("s.dlGaveUp").contains("{v0}") || te("s.dlGaveUp", &5).contains("5"));
     }
-
 }

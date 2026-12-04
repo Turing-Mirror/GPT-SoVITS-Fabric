@@ -80,19 +80,27 @@ pub(crate) fn cancel_engine_core() {
 }
 
 fn core_install_paths(root: &Path) -> Vec<PathBuf> {
-    let mut paths: Vec<_> = engine_core_files().into_iter().map(|(path, _)| root.join(path)).collect();
+    let mut paths: Vec<_> = engine_core_files()
+        .into_iter()
+        .map(|(path, _)| root.join(path))
+        .collect();
     // These packs include configuration/tokenizer sidecars as well as weights.
     // Reserve their own subtrees, not the shared pretrained_models parent.
-    paths.extend([
-        "GPT_SoVITS/pretrained_models/chinese-hubert-base",
-        "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large",
-        "GPT_SoVITS/pretrained_models/v2Pro",
-        "GPT_SoVITS/pretrained_models/sv",
-        "GPT_SoVITS/pretrained_models/fast_langdetect",
-        "GPT_SoVITS/text/G2PWModel",
-    ].map(|path| root.join(path)));
+    paths.extend(
+        [
+            "GPT_SoVITS/pretrained_models/chinese-hubert-base",
+            "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large",
+            "GPT_SoVITS/pretrained_models/v2Pro",
+            "GPT_SoVITS/pretrained_models/sv",
+            "GPT_SoVITS/pretrained_models/fast_langdetect",
+            "GPT_SoVITS/text/G2PWModel",
+        ]
+        .map(|path| root.join(path)),
+    );
     for (file, _) in BASE_MODEL_PACKS {
-        paths.extend(download::download_paths(&paths::update_cache(root).join(file)));
+        paths.extend(download::download_paths(
+            &paths::update_cache(root).join(file),
+        ));
         paths.push(engine_core_dest(root).join(file.trim_end_matches(".zip")));
     }
     paths
@@ -110,7 +118,9 @@ fn artifact_entry<'a>(node: &'a Value, name: &str) -> Option<&'a Value> {
         return Some(node);
     }
     match node {
-        Value::Object(entries) => entries.values().find_map(|entry| artifact_entry(entry, name)),
+        Value::Object(entries) => entries
+            .values()
+            .find_map(|entry| artifact_entry(entry, name)),
         Value::Array(entries) => entries.iter().find_map(|entry| artifact_entry(entry, name)),
         _ => None,
     }
@@ -132,7 +142,9 @@ fn pack_download_spec(
 ) -> (Vec<String>, u64) {
     let entry = [remote, local].into_iter().find_map(|data| {
         artifact_entry(data, name).filter(|entry| {
-            entry["sha256"].as_str().is_some_and(|value| value.eq_ignore_ascii_case(sha))
+            entry["sha256"]
+                .as_str()
+                .is_some_and(|value| value.eq_ignore_ascii_case(sha))
         })
     });
     let entry = entry.unwrap_or(&Value::Null);
@@ -244,7 +256,10 @@ fn engine_core_files() -> Vec<(&'static str, u64)> {
         ("GPT_SoVITS/text/G2PWModel/config.py", MIN_SIDECAR_BYTES),
         // G2PWPinyin 构造时无条件读这两份字表（onnx_api.py:113-114），
         // 缺了 g2pw 静默失效或当场崩 —— 不能只看 onnx 在不在。
-        ("GPT_SoVITS/text/G2PWModel/POLYPHONIC_CHARS.txt", MIN_SIDECAR_BYTES),
+        (
+            "GPT_SoVITS/text/G2PWModel/POLYPHONIC_CHARS.txt",
+            MIN_SIDECAR_BYTES,
+        ),
         (
             "GPT_SoVITS/text/G2PWModel/MONOPHONIC_CHARS.txt",
             MIN_SIDECAR_BYTES,
@@ -366,7 +381,8 @@ fn fetch_base_pack(
     let cached_ok =
         !sha.is_empty() && archive.is_file() && download::verify_sha256(&archive, sha).is_ok();
     if !cached_ok {
-        let (urls, size) = download_spec(root, file, sha, release_urls(root, BASE_MODELS_TAG, file));
+        let (urls, size) =
+            download_spec(root, file, sha, release_urls(root, BASE_MODELS_TAG, file));
         // Passing progress through is what keeps the first-run gate honest:
         // without it the bar sits still while the NIC is busy for minutes.
         download::download_request(
@@ -385,7 +401,9 @@ fn fetch_base_pack(
         .map_err(|e| crate::i18n::te("s.04c4e3b2b3", &(e)))?;
     }
 
-    if cancel.load(Ordering::SeqCst) { return Err(crate::i18n::t("s.a5ffdc95ee")); }
+    if cancel.load(Ordering::SeqCst) {
+        return Err(crate::i18n::t("s.a5ffdc95ee"));
+    }
     extract::extract_zip(&archive, dest_root).map_err(|e| crate::i18n::te("s.0707e8af4e", &(e)))?;
     let _ = std::fs::remove_file(&archive);
     Ok(())
@@ -515,14 +533,28 @@ mod tests {
         let root = crate::testutil::scratch("core-extra-paths");
         let core = jobs.begin("core").unwrap();
         core.reserve(core_install_paths(&root)).unwrap();
-        let catalog: Value = serde_json::from_str(include_str!("../engine-payload/configs/online_catalog.json")).unwrap();
+        let catalog: Value = serde_json::from_str(include_str!(
+            "../engine-payload/configs/online_catalog.json"
+        ))
+        .unwrap();
         for (key, value) in catalog["extras"].as_object().unwrap() {
             let spec = crate::extra_assets::parse_spec(key, value).unwrap();
             let extra = jobs.begin(&format!("extra:{key}")).unwrap();
-            extra.reserve(spec.files.iter().map(|file| root.join(&spec.dest).join(&file.name)).collect()).unwrap();
+            extra
+                .reserve(
+                    spec.files
+                        .iter()
+                        .map(|file| root.join(&spec.dest).join(&file.name))
+                        .collect(),
+                )
+                .unwrap();
         }
         let conflict = jobs.begin("extra:core-sidecar").unwrap();
-        assert!(conflict.reserve(vec![root.join("GPT_SoVITS/pretrained_models/chinese-hubert-base/config.json")]).is_err());
+        assert!(conflict
+            .reserve(vec![root.join(
+                "GPT_SoVITS/pretrained_models/chinese-hubert-base/config.json"
+            )])
+            .is_err());
     }
 
     #[test]
@@ -530,14 +562,18 @@ mod tests {
         let root = crate::testutil::scratch("core-hoist-neighbor");
         let base = engine_core_dest(&root);
         let neighbor = base.join("pretrained_models/gsv-v5-pretrained/s2Gv5turbo.pth");
-        let incoming = base.join("base-hubert-bert/pretrained_models/chinese-hubert-base/config.json");
+        let incoming =
+            base.join("base-hubert-bert/pretrained_models/chinese-hubert-base/config.json");
         std::fs::create_dir_all(neighbor.parent().unwrap()).unwrap();
         std::fs::create_dir_all(incoming.parent().unwrap()).unwrap();
         std::fs::write(&neighbor, b"installed extra").unwrap();
         std::fs::write(&incoming, b"core config").unwrap();
         hoist_nested(&base, "base-hubert-bert");
         assert_eq!(std::fs::read(&neighbor).unwrap(), b"installed extra");
-        assert_eq!(std::fs::read(base.join("pretrained_models/chinese-hubert-base/config.json")).unwrap(), b"core config");
+        assert_eq!(
+            std::fs::read(base.join("pretrained_models/chinese-hubert-base/config.json")).unwrap(),
+            b"core config"
+        );
         assert!(!base.join("base-hubert-bert").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -551,11 +587,21 @@ mod tests {
             let remote = json!({section: {"files": [{
                 "name": "pack.zip", "sha256": sha, "size_bytes": 12, "urls": [mirror, cnb]
             }]}});
-            let spec = pack_download_spec(&remote, &Value::Null, "pack.zip", &sha, vec![cnb.clone()]);
+            let spec =
+                pack_download_spec(&remote, &Value::Null, "pack.zip", &sha, vec![cnb.clone()]);
             assert_eq!(spec, (vec![mirror.to_string(), cnb.clone()], 12));
-            assert_eq!(pack_download_spec(&Value::Null, &remote, "pack.zip", &sha, vec![cnb.clone()]), spec);
             assert_eq!(
-                pack_download_spec(&remote, &Value::Null, "pack.zip", &"b".repeat(64), vec![cnb.clone()]),
+                pack_download_spec(&Value::Null, &remote, "pack.zip", &sha, vec![cnb.clone()]),
+                spec
+            );
+            assert_eq!(
+                pack_download_spec(
+                    &remote,
+                    &Value::Null,
+                    "pack.zip",
+                    &"b".repeat(64),
+                    vec![cnb.clone()]
+                ),
                 (vec![cnb.clone()], 0)
             );
         }
@@ -581,7 +627,13 @@ mod tests {
         let status = assets_status(&root);
         let packs = status["engine_core_packs"].as_array().unwrap();
         assert_eq!(packs.len(), BASE_MODEL_PACKS.len());
-        assert_eq!(packs.iter().find(|p| p["name"] == "base-v2proplus.zip").unwrap()["size_bytes"], 209_715_200);
+        assert_eq!(
+            packs
+                .iter()
+                .find(|p| p["name"] == "base-v2proplus.zip")
+                .unwrap()["size_bytes"],
+            209_715_200
+        );
         assert_eq!(status["engine_core_ready"], false);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -607,9 +659,12 @@ mod tests {
     fn base_pack_sha_is_empty_or_a_full_digest() {
         // M0 待回填：现在必须是空串（不伪造校验值）；回填后必须是完整摘要。
         for (name, sha) in BASE_MODEL_PACKS {
-            let ok = sha.is_empty()
-                || (sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()));
-            assert!(ok, "{name}: sha256 must be empty or a full digest, got {sha:?}");
+            let ok =
+                sha.is_empty() || (sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()));
+            assert!(
+                ok,
+                "{name}: sha256 must be empty or a full digest, got {sha:?}"
+            );
         }
     }
 
@@ -620,8 +675,7 @@ mod tests {
     #[test]
     fn the_release_tags_match_the_catalog_builder() {
         let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../scripts/build_catalog.py"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/build_catalog.py"),
         )
         .expect("scripts/build_catalog.py 必须在");
         for (rs, py) in [
@@ -655,8 +709,14 @@ mod tests {
         // Uncompressed lengths in the SHA-256 verified GSV-engine-core packages.
         let published = [
             ("GPT_SoVITS/pretrained_models/s1v3.ckpt", 155_284_856),
-            ("GPT_SoVITS/pretrained_models/v2Pro/s2Gv2ProPlus.pth", 200_125_741),
-            ("GPT_SoVITS/pretrained_models/v2Pro/s2Dv2ProPlus.pth", 126_432_639),
+            (
+                "GPT_SoVITS/pretrained_models/v2Pro/s2Gv2ProPlus.pth",
+                200_125_741,
+            ),
+            (
+                "GPT_SoVITS/pretrained_models/v2Pro/s2Dv2ProPlus.pth",
+                126_432_639,
+            ),
         ];
         for (rel, size) in published {
             let path = root.join(rel);
@@ -665,9 +725,18 @@ mod tests {
         }
         let missing = engine_core_missing(&root);
         for (rel, _) in published {
-            assert!(!missing.iter().any(|item| item == rel), "complete model rejected: {rel}");
-            std::fs::File::create(root.join(rel)).unwrap().set_len(1024).unwrap();
-            assert!(engine_core_missing(&root).iter().any(|item| item == rel), "truncated model accepted: {rel}");
+            assert!(
+                !missing.iter().any(|item| item == rel),
+                "complete model rejected: {rel}"
+            );
+            std::fs::File::create(root.join(rel))
+                .unwrap()
+                .set_len(1024)
+                .unwrap();
+            assert!(
+                engine_core_missing(&root).iter().any(|item| item == rel),
+                "truncated model accepted: {rel}"
+            );
         }
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -750,7 +819,11 @@ mod tests {
         let u = release_urls(&root, "vcredist", "vcredist-x64.zip");
         assert_eq!(u.len(), 2, "{u:?}");
         assert!(u[0].starts_with(CNB_REPO), "官方仓库必须还是第一个");
-        assert!(u[0].ends_with("/-/releases/download/vcredist/vcredist-x64.zip"), "{}", u[0]);
+        assert!(
+            u[0].ends_with("/-/releases/download/vcredist/vcredist-x64.zip"),
+            "{}",
+            u[0]
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

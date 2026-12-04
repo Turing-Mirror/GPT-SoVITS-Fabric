@@ -35,23 +35,58 @@ fn versions(root: &Path, cfg: &Value) -> Vec<String> {
 pub fn details(root: &Path, id: &str) -> Result<Value, String> {
     let dir = role_dir(root, id)?;
     let cfg = read_cfg(&dir)?;
-    let weights: Vec<Value> = [("gpt", "gpt.ckpt"), ("sovits", "sovits.pth")].iter().map(|(kind, name)| {
-        let path = dir.join("models").join(name);
-        json!({"kind":kind,"path":path,"exists":path.is_file(),"size":std::fs::metadata(&path).map(|m|m.len()).unwrap_or(0)})
-    }).collect();
-    let lists: Vec<Value> = cfg["lists"].as_array().into_iter().flatten().enumerate().map(|(index, l)| {
-        let file = l["file"].as_str().unwrap_or("");
-        let normalized = file.replace('\\', "/");
-        let safe = relative_file(&normalized);
-        let path = dir.join(&normalized);
-        let parsed = if safe { crate::annot::load(&path.to_string_lossy()).ok() } else { None };
-        json!({"index":index,"file":file,"lang":l["lang"].as_str().unwrap_or(""),"note":l["note"].as_str().unwrap_or(""),
-            "path":if safe {path.to_string_lossy().into_owned()} else {String::new()},
-            "exists":safe && path.is_file(),"valid":parsed.is_some(),"rows":parsed.as_ref().and_then(|p|p["total"].as_u64()).unwrap_or(0)})
-    }).collect();
-    Ok(
-        json!({"id":id,"version":cfg["version"].as_str().unwrap_or("v2ProPlus"),"versions":versions(root,&cfg),"weights":weights,"weight_info":cfg["weight_info"],"lists":lists}),
-    )
+    let weights: Vec<Value> = [("gpt", "gpt.ckpt"), ("sovits", "sovits.pth")]
+        .iter()
+        .map(|(kind, name)| weight_details(&dir, kind, name))
+        .collect();
+    let lists: Vec<Value> = cfg["lists"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(index, list)| list_details(&dir, index, list))
+        .collect();
+    Ok(json!({
+        "id": id,
+        "version": cfg["version"].as_str().unwrap_or("v2ProPlus"),
+        "versions": versions(root, &cfg),
+        "weights": weights,
+        "weight_info": cfg["weight_info"],
+        "lists": lists,
+    }))
+}
+
+fn weight_details(dir: &Path, kind: &str, name: &str) -> Value {
+    let path = dir.join("models").join(name);
+    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    json!({ "kind": kind, "path": path, "exists": path.is_file(), "size": size })
+}
+
+/// One reference list. Paths that leave the character folder are reported but never read.
+fn list_details(dir: &Path, index: usize, list: &Value) -> Value {
+    let file = list["file"].as_str().unwrap_or("");
+    let normalized = file.replace('\\', "/");
+    let safe = relative_file(&normalized);
+    let path = dir.join(&normalized);
+    let parsed = if safe {
+        crate::annot::load(&path.to_string_lossy()).ok()
+    } else {
+        None
+    };
+    let rows = parsed
+        .as_ref()
+        .and_then(|p| p["total"].as_u64())
+        .unwrap_or(0);
+    json!({
+        "index": index,
+        "file": file,
+        "lang": list["lang"].as_str().unwrap_or(""),
+        "note": list["note"].as_str().unwrap_or(""),
+        "path": if safe { path.to_string_lossy().into_owned() } else { String::new() },
+        "exists": safe && path.is_file(),
+        "valid": parsed.is_some(),
+        "rows": rows,
+    })
 }
 
 pub fn weight_extension(kind: &str) -> Result<&'static str, String> {
@@ -111,10 +146,16 @@ pub(crate) fn inspect_replacement(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    let output = command
-        .output()
-        .map_err(|error| crate::diagnostics::failure(fabric_diagnostics::Feature::ImportExport,
-            &error.to_string(), fabric_diagnostics::Context { operation: Some(fabric_diagnostics::Operation::ModelLoad), ..Default::default() }))?;
+    let output = command.output().map_err(|error| {
+        crate::diagnostics::failure(
+            fabric_diagnostics::Feature::ImportExport,
+            &error.to_string(),
+            fabric_diagnostics::Context {
+                operation: Some(fabric_diagnostics::Operation::ModelLoad),
+                ..Default::default()
+            },
+        )
+    })?;
     let fail = |code: &str, raw: &str| {
         let mut e = crate::diagnostics::evidence(fabric_diagnostics::Feature::ImportExport, false);
         e.context.operation = Some(fabric_diagnostics::Operation::ModelLoad);
@@ -123,7 +164,10 @@ pub(crate) fn inspect_replacement(
         e.source_code = Some(code.into());
         e.text = format!("{raw}\n{}", String::from_utf8_lossy(&output.stderr));
         let mut d = crate::diagnostics::finish(&e);
-        d.detail.text.push_str(&format!("\n[worker response]\n{}", String::from_utf8_lossy(&output.stdout)));
+        d.detail.text.push_str(&format!(
+            "\n[worker response]\n{}",
+            String::from_utf8_lossy(&output.stdout)
+        ));
         crate::diagnostics::encode(&d)
     };
     let result: Value = serde_json::from_slice(&output.stdout)
@@ -218,7 +262,9 @@ pub(crate) fn replace_weight_and_record_with(
                 let mut selection = selection.clone();
                 // Record the staged bytes that were actually validated and installed.
                 selection["sha256"] = json!(crate::model_versions::sha256(&tmp)?);
-                if !cfg["training"].is_object() { cfg["training"] = json!({}); }
+                if !cfg["training"].is_object() {
+                    cfg["training"] = json!({});
+                }
                 if !cfg["training"]["selected"].is_object() {
                     cfg["training"]["selected"] = json!({});
                 }
@@ -307,7 +353,11 @@ pub fn associate(root: &Path, id: &str, src: &Path) -> Result<Value, String> {
             if !cfg["lists"].is_array() {
                 cfg["lists"] = json!([]);
             }
-            cfg["lists"].as_array_mut().unwrap().push(json!({"file":format!("dataset/{name}/annotations.list"),"lang":"","note":src.file_name().unwrap_or_default().to_string_lossy()}));
+            cfg["lists"].as_array_mut().unwrap().push(json!({
+                "file": format!("dataset/{name}/annotations.list"),
+                "lang": "",
+                "note": src.file_name().unwrap_or_default().to_string_lossy(),
+            }));
             write_cfg(&dir, &cfg)?;
             details(root, id)
         })();
@@ -336,7 +386,16 @@ pub fn import_weights(
     text: &str,
     lang: &str,
 ) -> Result<Value, String> {
-    import_weights_with(root, name, gpt, sovits, reference, text, lang, inspect_replacement)
+    import_weights_with(
+        root,
+        name,
+        gpt,
+        sovits,
+        reference,
+        text,
+        lang,
+        inspect_replacement,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -360,7 +419,9 @@ pub(crate) fn import_weights_with(
         }
     }
     let is_list = has_extension(reference, "list");
-    let is_audio = REFERENCE_AUDIO.iter().any(|ext| has_extension(reference, ext));
+    let is_audio = REFERENCE_AUDIO
+        .iter()
+        .any(|ext| has_extension(reference, ext));
     if !reference.is_file() || !(is_list || is_audio) {
         return Err(crate::i18n::t("s.roleImportErrReference"));
     }
@@ -370,7 +431,12 @@ pub(crate) fn import_weights_with(
     if is_audio && (text.is_empty() || lang.trim().is_empty()) {
         return Err(crate::i18n::t("s.roleImportErrReferenceText"));
     }
-    let stem = |p: &Path| p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let stem = |p: &Path| {
+        p.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
     let name = match name.trim() {
         "" => stem(gpt),
         given => given.to_owned(),
@@ -382,7 +448,13 @@ pub(crate) fn import_weights_with(
     std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
     let safe = crate::characters::safe_id(&name);
     let id = (1..)
-        .map(|n| if n == 1 { safe.clone() } else { format!("{safe}-{n}") })
+        .map(|n| {
+            if n == 1 {
+                safe.clone()
+            } else {
+                format!("{safe}-{n}")
+            }
+        })
         .find(|id| !base.join(id).exists())
         .unwrap_or_default();
     let stage = base.join(format!(".import-{}", unique()));
@@ -414,7 +486,13 @@ pub(crate) fn import_weights_with(
     let scratch = base.join(format!(".reference-{}", unique()));
     let list = if is_audio {
         let file = scratch.join(format!("{}.list", stem(reference)));
-        let line = format!("{}|{}|{}|{}\n", reference.to_string_lossy(), name, lang.trim(), text);
+        let line = format!(
+            "{}|{}|{}|{}\n",
+            reference.to_string_lossy(),
+            name,
+            lang.trim(),
+            text
+        );
         std::fs::create_dir_all(&scratch)
             .and_then(|_| std::fs::write(&file, line))
             .map_err(|e| e.to_string())
@@ -460,7 +538,13 @@ pub fn unlink(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn detected(_: &Path, _: &str, _: &Path, _: Option<&Path>, _: Option<&str>) -> Result<Value, String> {
+    fn detected(
+        _: &Path,
+        _: &str,
+        _: &Path,
+        _: Option<&Path>,
+        _: Option<&str>,
+    ) -> Result<Value, String> {
         Ok(json!({"version":"v2ProPlus","gpt":{"kind":"gpt"},"sovits":{"kind":"sovits"}}))
     }
     #[test]
@@ -471,14 +555,26 @@ mod tests {
         std::fs::write(src.join("alice-e15.ckpt"), b"gpt").unwrap();
         std::fs::write(src.join("alice_e8_s200.pth"), b"sovits").unwrap();
         std::fs::write(src.join("ref.wav"), b"audio").unwrap();
-        let made = import_weights_with(&root, "", &src.join("alice-e15.ckpt"), &src.join("alice_e8_s200.pth"),
-            &src.join("ref.wav"), "Hello|there
-", " en ", detected).unwrap();
+        let made = import_weights_with(
+            &root,
+            "",
+            &src.join("alice-e15.ckpt"),
+            &src.join("alice_e8_s200.pth"),
+            &src.join("ref.wav"),
+            "Hello|there
+",
+            " en ",
+            detected,
+        )
+        .unwrap();
         assert_eq!(made["id"], "alice-e15");
         assert_eq!(made["name"], "alice-e15");
         let dir = root.join("User_Data/characters/alice-e15");
         assert_eq!(std::fs::read(dir.join("models/gpt.ckpt")).unwrap(), b"gpt");
-        assert_eq!(std::fs::read(dir.join("models/sovits.pth")).unwrap(), b"sovits");
+        assert_eq!(
+            std::fs::read(dir.join("models/sovits.pth")).unwrap(),
+            b"sovits"
+        );
         let cfg = read_cfg(&dir).unwrap();
         assert_eq!(cfg["version"], "v2ProPlus");
         assert_eq!(cfg["source"], "imported");
@@ -488,12 +584,23 @@ mod tests {
         assert_eq!(list["rows"][0]["lang"], "en");
         assert_eq!(list["rows"][0]["exists"], true);
         // The same name again gets its own folder instead of replacing the first role.
-        let again = import_weights_with(&root, "alice-e15", &src.join("alice-e15.ckpt"), &src.join("alice_e8_s200.pth"),
-            &src.join("ref.wav"), "Hi", "en", detected).unwrap();
+        let again = import_weights_with(
+            &root,
+            "alice-e15",
+            &src.join("alice-e15.ckpt"),
+            &src.join("alice_e8_s200.pth"),
+            &src.join("ref.wav"),
+            "Hi",
+            "en",
+            detected,
+        )
+        .unwrap();
         assert_eq!(again["id"], "alice-e15-2");
         // No leftovers from staging.
-        let names: Vec<String> = std::fs::read_dir(root.join("User_Data/characters")).unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = std::fs::read_dir(root.join("User_Data/characters"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         assert!(names.iter().all(|n| !n.starts_with('.')), "{names:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -504,13 +611,49 @@ mod tests {
         std::fs::write(root.join("a.ckpt"), b"gpt").unwrap();
         std::fs::write(root.join("a.pth"), b"sovits").unwrap();
         std::fs::write(root.join("ref.wav"), b"audio").unwrap();
-        std::fs::write(root.join("broken.list"), "absent.wav|s|en|hi
-").unwrap();
-        assert!(import_weights_with(&root, "a", &root.join("a.ckpt"), &root.join("a.pth"), &root.join("ref.wav"), " ", "en", detected).is_err());
-        assert!(import_weights_with(&root, "a", &root.join("a.pth"), &root.join("a.ckpt"), &root.join("ref.wav"), "hi", "en", detected).is_err());
+        std::fs::write(
+            root.join("broken.list"),
+            "absent.wav|s|en|hi
+",
+        )
+        .unwrap();
+        assert!(import_weights_with(
+            &root,
+            "a",
+            &root.join("a.ckpt"),
+            &root.join("a.pth"),
+            &root.join("ref.wav"),
+            " ",
+            "en",
+            detected
+        )
+        .is_err());
+        assert!(import_weights_with(
+            &root,
+            "a",
+            &root.join("a.pth"),
+            &root.join("a.ckpt"),
+            &root.join("ref.wav"),
+            "hi",
+            "en",
+            detected
+        )
+        .is_err());
         // A .list whose audio is missing fails after the role folder was built; it must be removed again.
-        assert!(import_weights_with(&root, "a", &root.join("a.ckpt"), &root.join("a.pth"), &root.join("broken.list"), "", "", detected).is_err());
-        let left = std::fs::read_dir(root.join("User_Data/characters")).map(|d| d.count()).unwrap_or(0);
+        assert!(import_weights_with(
+            &root,
+            "a",
+            &root.join("a.ckpt"),
+            &root.join("a.pth"),
+            &root.join("broken.list"),
+            "",
+            "",
+            detected
+        )
+        .is_err());
+        let left = std::fs::read_dir(root.join("User_Data/characters"))
+            .map(|d| d.count())
+            .unwrap_or(0);
         assert_eq!(left, 0);
         std::fs::remove_dir_all(root).unwrap();
     }

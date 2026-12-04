@@ -21,8 +21,7 @@ use crate::download;
 /// 微软官方 VC_redist.x64.exe 打成的 zip。
 ///
 /// 2015–2022 是同一个 14.x 系列、向后兼容，一个包覆盖全部，不用按 VS 版本分。
-pub const PACK_SHA: &str =
-    "8070a3607eef0f8e24de95eef079426456ea7d30bfd25d722c23f77b1c3c6d60";
+pub const PACK_SHA: &str = "8070a3607eef0f8e24de95eef079426456ea7d30bfd25d722c23f77b1c3c6d60";
 pub const PACK_NAME: &str = "vcredist-x64.zip";
 /// 发布仓的 Release 标签，直连备用地址用它拼。
 /// 与发布仓的标签约定一致（`GSV-` 前缀那五条 + 这一条）。
@@ -130,7 +129,11 @@ pub fn ensure_pack(
     }
     // 清单里没有这一项时的备用源：与 RVC Fabric 是同一个文件（SHA-256 相同）。
     let mut extra = vec![RVC_PACK_URL.to_string()];
-    extra.extend(crate::engine_assets::release_urls(root, RELEASE_TAG, PACK_NAME));
+    extra.extend(crate::engine_assets::release_urls(
+        root,
+        RELEASE_TAG,
+        PACK_NAME,
+    ));
     crate::engine_assets::fetch_pack_with_fallback(
         PACK_NAME,
         PACK_SHA,

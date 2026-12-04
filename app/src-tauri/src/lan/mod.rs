@@ -247,7 +247,8 @@ impl Lan {
     pub fn control(&self, session: Option<&Session>) -> Value {
         let active = self.leases.current();
         let Some(active) = active else {
-            return json!({"holder":null,"mine":false,"generation":self.generation.load(Ordering::Relaxed)});
+            let generation = self.generation.load(Ordering::Relaxed);
+            return json!({ "holder": null, "mine": false, "generation": generation });
         };
         self.generation
             .fetch_max(active.lease.generation, Ordering::Relaxed);
@@ -496,12 +497,30 @@ async fn firewall_hint(port: u16) -> Option<String> {
         tokio::task::spawn_blocking(move || {
             use std::os::windows::process::CommandExt;
             let exe = std::env::current_exe().ok()?.to_string_lossy().replace('\'', "''");
-            let script = format!("$r=Get-NetFirewallRule -Enabled True -Direction Inbound -Action Allow -ErrorAction Stop; $ok=$false; foreach($v in $r){{$p=$v|Get-NetFirewallPortFilter;$a=$v|Get-NetFirewallApplicationFilter;if(($p.Protocol -eq 'TCP' -or $p.Protocol -eq 'Any') -and ($p.LocalPort -contains '{port}' -or $p.LocalPort -contains 'Any') -and ($a.Program -eq '{exe}' -or $a.Program -eq 'Any')){{$ok=$true;break}}}};if($ok){{'allowed'}}");
+            // Prints "allowed" when an enabled inbound rule admits TCP on this port for this program.
+            let script = [
+                "$r=Get-NetFirewallRule -Enabled True -Direction Inbound -Action Allow -ErrorAction Stop;",
+                "$ok=$false;",
+                "foreach($v in $r){",
+                "$p=$v|Get-NetFirewallPortFilter;",
+                "$a=$v|Get-NetFirewallApplicationFilter;",
+                "if(($p.Protocol -eq 'TCP' -or $p.Protocol -eq 'Any')",
+                &format!(" -and ($p.LocalPort -contains '{port}' -or $p.LocalPort -contains 'Any')"),
+                &format!(" -and ($a.Program -eq '{exe}' -or $a.Program -eq 'Any'))"),
+                "{$ok=$true;break}};",
+                "if($ok){'allowed'}",
+            ]
+            .concat();
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
             let out = std::process::Command::new("powershell.exe")
                 .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-                .creation_flags(0x08000000).output();
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+            let allowed = out
+                .as_ref()
+                .is_ok_and(|out| out.status.success() && String::from_utf8_lossy(&out.stdout).contains("allowed"));
             match out {
-                Ok(out) if out.status.success() && String::from_utf8_lossy(&out.stdout).contains("allowed") => None,
+                Ok(_) if allowed => None,
                 _ => Some(crate::i18n::t_vars(
                     "s.lanFirewallHint",
                     &HashMap::from([("port".into(), port.to_string())]),

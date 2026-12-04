@@ -56,8 +56,14 @@ fn base_path(root: &Path) -> PathBuf {
 
 fn install_paths(root: &Path) -> Vec<PathBuf> {
     let destination = base_path(root);
-    let mut paths = vec![asset_root(root).join("engine"), asset_root(root).join("shared"), destination.clone()];
-    paths.extend(download::download_paths(&destination.with_extension("pth.vulkan-part")));
+    let mut paths = vec![
+        asset_root(root).join("engine"),
+        asset_root(root).join("shared"),
+        destination.clone(),
+    ];
+    paths.extend(download::download_paths(
+        &destination.with_extension("pth.vulkan-part"),
+    ));
     paths
 }
 
@@ -344,7 +350,9 @@ pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Valu
     let total = missing_bytes(root, &data).max(1);
     for part in ["engine", "shared"] {
         if let Some(pack) = pack(&data, part) {
-            job.reserve(download::download_paths(&paths::update_cache(root).join(pack.name)))?;
+            job.reserve(download::download_paths(
+                &paths::update_cache(root).join(pack.name),
+            ))?;
         }
     }
     let result: Result<(), String> = (|| {
@@ -356,8 +364,7 @@ pub(crate) fn ensure(root: &Path, progress: download::ProgressFn) -> Result<Valu
             if missing_part(&asset_root(root).join(part), part).is_empty() {
                 continue;
             }
-            let pack = pack(&data, part)
-                .ok_or_else(|| message("vulkan_resources_missing"))?;
+            let pack = pack(&data, part).ok_or_else(|| message("vulkan_resources_missing"))?;
             install_pack(
                 root,
                 part,
@@ -397,17 +404,28 @@ mod tests {
         let root = crate::testutil::scratch("vulkan-admission");
         let vulkan = jobs.begin("vulkan").unwrap();
         vulkan.reserve(install_paths(&root)).unwrap();
-        let catalog: Value = serde_json::from_str(include_str!("../engine-payload/configs/online_catalog.json")).unwrap();
+        let catalog: Value = serde_json::from_str(include_str!(
+            "../engine-payload/configs/online_catalog.json"
+        ))
+        .unwrap();
         for (key, value) in catalog["extras"].as_object().unwrap() {
             let spec = extra_assets::parse_spec(key, value).unwrap();
             let extra = jobs.begin(&format!("extra:{key}")).unwrap();
-            let result = extra.reserve(spec.files.iter().map(|file| root.join(&spec.dest).join(&file.name)).collect());
+            let result = extra.reserve(
+                spec.files
+                    .iter()
+                    .map(|file| root.join(&spec.dest).join(&file.name))
+                    .collect(),
+            );
             assert_eq!(result.is_err(), key == "gsv-v5", "{key}");
         }
         let core = jobs.begin("core").unwrap();
-        core.reserve(vec![root.join("GPT_SoVITS/pretrained_models/s1v3.ckpt")]).unwrap();
+        core.reserve(vec![root.join("GPT_SoVITS/pretrained_models/s1v3.ckpt")])
+            .unwrap();
         let overwrite = jobs.begin("extra:engine-file").unwrap();
-        assert!(overwrite.reserve(vec![asset_root(&root).join("engine/bin/gsv_server.exe")]).is_err());
+        assert!(overwrite
+            .reserve(vec![asset_root(&root).join("engine/bin/gsv_server.exe")])
+            .is_err());
         jobs.cancel(Some("vulkan"), "");
         assert!(vulkan.cancel.load(Ordering::SeqCst));
         assert!(!core.cancel.load(Ordering::SeqCst));
@@ -416,7 +434,8 @@ mod tests {
     #[test]
     fn pack_keeps_modelscope_mirrors_and_checksum() {
         let sha = "a".repeat(64);
-        let mirror = "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/commit/engine.zip";
+        let mirror =
+            "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/commit/engine.zip";
         let data = json!({GROUP: {"engine": {
             "name": "engine.zip", "sha256": sha, "size_bytes": 12,
             "release_tag": "GSV-cpp", "urls": [mirror]

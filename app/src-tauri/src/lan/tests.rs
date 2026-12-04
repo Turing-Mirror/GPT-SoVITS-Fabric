@@ -5,8 +5,16 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 #[test]
 fn local_api_keys_and_legacy_launchers_are_not_lan_capabilities() {
     // Regression assertion only: these commands must stay OUT of the allowlist.
-    for command in ["openai_api_status", "openai_api_set", "legacy_open_panel", "legacy_open_webui"] {
-        assert_eq!(rpc::access(command).unwrap_err().code, "command_not_allowed");
+    for command in [
+        "openai_api_status",
+        "openai_api_set",
+        "legacy_open_panel",
+        "legacy_open_webui",
+    ] {
+        assert_eq!(
+            rpc::access(command).unwrap_err().code,
+            "command_not_allowed"
+        );
     }
 }
 
@@ -66,8 +74,11 @@ impl TestServer {
             .header("Content-Type", "application/json")
             .body(body.to_string())
     }
-    async fn websocket(&self, request: tokio_tungstenite::tungstenite::http::Request<()>)
-        -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+    async fn websocket(
+        &self,
+        request: tokio_tungstenite::tungstenite::http::Request<()>,
+    ) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>
+    {
         tokio_tungstenite::connect_async(request).await.unwrap().0
     }
     async fn pair(&self) -> (String, Value) {
@@ -85,7 +96,10 @@ impl TestServer {
         assert_eq!(response.status(), 200);
         let set = response.headers()["set-cookie"].to_str().unwrap();
         assert!(
-            set.contains("HttpOnly") && !set.contains("Secure") && set.contains("SameSite=Strict") && !set.contains("Domain=")
+            set.contains("HttpOnly")
+                && !set.contains("Secure")
+                && set.contains("SameSite=Strict")
+                && !set.contains("Domain=")
         );
         let cookie = set.split(';').next().unwrap().to_owned();
         let response = self
@@ -140,20 +154,50 @@ impl TestServer {
 #[tokio::test]
 async fn normal_browser_transport_probe() {
     let server = TestServer::start().await;
-    let normal = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(2)).build().unwrap();
+    let normal = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .unwrap();
     let http = server.base.replace("https:", "http:");
-    let http_status = normal.get(&http).send().await.ok().map(|r| r.status().as_u16());
+    let http_status = normal
+        .get(&http)
+        .send()
+        .await
+        .ok()
+        .map(|r| r.status().as_u16());
     let invite = server.lan.invite().unwrap();
-    let response = server.post("/lan/pair", "", "", json!({"code":invite["code"],"name":"Browser probe"})).send().await.unwrap();
+    let response = server
+        .post(
+            "/lan/pair",
+            "",
+            "",
+            json!({"code":invite["code"],"name":"Browser probe"}),
+        )
+        .send()
+        .await
+        .unwrap();
     let paired_status = response.status().as_u16();
-    let set_cookie = response.headers()["set-cookie"].to_str().unwrap().to_owned();
+    let set_cookie = response.headers()["set-cookie"]
+        .to_str()
+        .unwrap()
+        .to_owned();
     let cookie = set_cookie.split(';').next().unwrap();
-    let session_status = normal.get(format!("{}/lan/session", server.base)).header("Cookie", cookie).send().await.ok().map(|r| r.status().as_u16());
-    println!("{}", json!({"probe":"lan-transport", "http_status":http_status,
+    let session_status = normal
+        .get(format!("{}/lan/session", server.base))
+        .header("Cookie", cookie)
+        .send()
+        .await
+        .ok()
+        .map(|r| r.status().as_u16());
+    println!(
+        "{}",
+        json!({"probe":"lan-transport", "http_status":http_status,
         "pair_status":paired_status, "normal_session_status":session_status,
         "secure_cookie":set_cookie.split(';').any(|v| v.trim() == "Secure"),
         "tls_identity_created":crate::paths::user_data(&server.root).join("lan/tls-identity.json").exists(),
-        "invite_has_ca":invite.get("fingerprint").is_some()}));
+        "invite_has_ca":invite.get("fingerprint").is_some()})
+    );
     server.close().await;
     assert_eq!(http_status, Some(200));
     assert_eq!(session_status, Some(200));
@@ -163,7 +207,15 @@ async fn normal_browser_transport_probe() {
 async fn browser_pair_control_rpc_events_upload_revoke() {
     let server = TestServer::start().await;
     let ordinary_browser = reqwest::Client::builder().no_proxy().build().unwrap();
-    assert_eq!(ordinary_browser.get(&server.base).send().await.unwrap().status(), 200);
+    assert_eq!(
+        ordinary_browser
+            .get(&server.base)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     let invite = server.lan.invite().unwrap();
     assert!(invite.get("tls").is_none());
     assert!(invite.get("fingerprint").is_none());
@@ -521,7 +573,9 @@ fn persisted_identity_survives_restart_without_persisting_session_secrets() {
     drop(lan);
     let reopened = Lan::open(root.clone(), root.join("frontend"), None).unwrap();
     assert_eq!(reopened.devices.instance(), instance);
-    assert!(!crate::paths::user_data(&root).join("lan/tls-identity.json").exists());
+    assert!(!crate::paths::user_data(&root)
+        .join("lan/tls-identity.json")
+        .exists());
     assert_ne!(reopened.boot_id, boot);
     assert!(reopened.devices.authorize(&credential.token).is_some());
     assert_ne!(reopened.session("browser-test").unwrap().csrf.token(), csrf);

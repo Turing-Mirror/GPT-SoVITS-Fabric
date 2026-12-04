@@ -65,7 +65,10 @@ fn parse_version(s: &str) -> Option<Ver> {
     if it.next().is_some() {
         return None;
     }
-    Some(Ver { base: (a, b, c), tag })
+    Some(Ver {
+        base: (a, b, c),
+        tag,
+    })
 }
 
 /// <0 when `a` is older. Unparseable input compares as equal so a malformed
@@ -86,14 +89,26 @@ pub fn compare_versions(a: &str, b: &str) -> i32 {
 }
 
 pub(crate) fn valid_version(value: &str) -> bool {
-    let (base, tag) = value.split_once('-').map_or((value, None), |(b, t)| (b, Some(t)));
+    let (base, tag) = value
+        .split_once('-')
+        .map_or((value, None), |(b, t)| (b, Some(t)));
     let parts: Vec<_> = base.split('.').collect();
-    if parts.len() != 3 || parts.iter().any(|s| s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit())) {
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|s| s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()))
+    {
         return false;
     }
     if let Some(tag) = tag {
-        let n = tag.strip_prefix("hotfix").or_else(|| tag.strip_prefix("part"));
-        if !n.is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) && s.parse::<i64>().is_ok_and(|n| n > 0)) {
+        let n = tag
+            .strip_prefix("hotfix")
+            .or_else(|| tag.strip_prefix("part"));
+        if !n.is_some_and(|s| {
+            !s.is_empty()
+                && s.bytes().all(|c| c.is_ascii_digit())
+                && s.parse::<i64>().is_ok_and(|n| n > 0)
+        }) {
             return false;
         }
     }
@@ -101,8 +116,11 @@ pub(crate) fn valid_version(value: &str) -> bool {
 }
 
 fn metadata_timeout_secs() -> u64 {
-    std::env::var("GSV_UPDATE_METADATA_TIMEOUT_SECS").ok()
-        .and_then(|v| v.parse().ok()).filter(|v| *v > 0).unwrap_or(20)
+    std::env::var("GSV_UPDATE_METADATA_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(20)
 }
 
 fn field<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -125,7 +143,9 @@ fn applied_ui_version() -> String {
     let Ok(v) = serde_json::from_str::<Value>(&text) else {
         return String::new();
     };
-    crate::signed_update::verify(&v).map(|m| m.version).unwrap_or_default()
+    crate::signed_update::verify(&v)
+        .map(|m| m.version)
+        .unwrap_or_default()
 }
 
 /// 本机的「有效版本」：exe 和界面里更新的那一个。
@@ -229,7 +249,9 @@ fn decide(cat: &Value, local: &str, exe_version: &str) -> Value {
 pub fn check(timeout_secs: u64) -> Result<Value, String> {
     let cat = catalog::fetch_remote_catalog(timeout_secs)?;
     let entry = gui_entry(&cat);
-    if !entry.is_null() { crate::signed_update::verify(&entry)?; }
+    if !entry.is_null() {
+        crate::signed_update::verify(&entry)?;
+    }
     Ok(decide(&cat, &effective_version(), APP_VERSION))
 }
 
@@ -263,12 +285,14 @@ pub fn apply_gui_patch(
     let cat = catalog::fetch_remote_catalog(metadata_timeout_secs())?;
     let entry = gui_entry(&cat);
     let manifest = crate::signed_update::verify(&entry)?;
-    if manifest.package_type != "gui_patch" || field(&entry, "url") != url || manifest.sha256 != sha256 {
+    if manifest.package_type != "gui_patch"
+        || field(&entry, "url") != url
+        || manifest.sha256 != sha256
+    {
         return Err(crate::signed_update::invalid());
     }
     crate::signed_update::require_newer(&manifest, &effective_version(), APP_VERSION)?;
-    let target = ui_assets::external_dir()
-        .ok_or(crate::i18n::t("s.6462f5c407"))?;
+    let target = ui_assets::external_dir().ok_or(crate::i18n::t("s.6462f5c407"))?;
 
     let cache = paths::update_cache(root);
     std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
@@ -292,7 +316,10 @@ pub fn apply_gui_patch(
     }
     // Keep the signed receipt with the installed UI. Future downgrade checks
     // never trust the old, editable tm_package.json version.
-    if let Err(error) = std::fs::write(payload.join(crate::signed_update::RECEIPT), entry.to_string()) {
+    if let Err(error) = std::fs::write(
+        payload.join(crate::signed_update::RECEIPT),
+        entry.to_string(),
+    ) {
         let _ = std::fs::remove_dir_all(&stage);
         return Err(error.to_string());
     }
@@ -329,7 +356,6 @@ fn single_child_dir(dir: &Path) -> Option<PathBuf> {
     }
 }
 
-
 // ---------------------------------------------------------------------------
 // Strategy B — replace the executable via the Tauri updater
 // ---------------------------------------------------------------------------
@@ -346,15 +372,18 @@ pub async fn run_app_updater(app: &tauri::AppHandle) -> Result<Value, String> {
     // Without a signing key pair there is nothing to verify against, and
     // shipping an unverified exe replacement is worse than not having the
     // feature. Say so plainly instead of failing with a plugin error.
-    let catalog = tauri::async_runtime::spawn_blocking(|| catalog::fetch_remote_catalog(metadata_timeout_secs()))
-        .await.map_err(|e| e.to_string())??;
+    let catalog = tauri::async_runtime::spawn_blocking(|| {
+        catalog::fetch_remote_catalog(metadata_timeout_secs())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let entry = gui_entry(&catalog);
     let manifest = crate::signed_update::verify(&entry)?;
-    if manifest.package_type != "full_package" { return Err(crate::signed_update::invalid()); }
+    if manifest.package_type != "full_package" {
+        return Err(crate::signed_update::invalid());
+    }
     crate::signed_update::require_newer(&manifest, &effective_version(), APP_VERSION)?;
-    let updater = app
-        .updater()
-        .map_err(|_| crate::i18n::t("s.6a3b354477"))?;
+    let updater = app.updater().map_err(|_| crate::i18n::t("s.6a3b354477"))?;
     let Some(update) = updater
         .check()
         .await
@@ -366,14 +395,17 @@ pub async fn run_app_updater(app: &tauri::AppHandle) -> Result<Value, String> {
     if version != manifest.version || update.signature != field(&entry, "signature") {
         return Err(crate::signed_update::invalid());
     }
-    let bytes = update.download(|_chunk, _total| {}, || {})
+    let bytes = update
+        .download(|_chunk, _total| {}, || {})
         .await
         .map_err(|e| crate::download::plain_error(&e.to_string()))?;
     use sha2::{Digest, Sha256};
     if hex::encode(Sha256::digest(&bytes)) != manifest.sha256 {
         return Err(crate::signed_update::invalid());
     }
-    update.install(bytes).map_err(|e| crate::download::plain_error(&e.to_string()))?;
+    update
+        .install(bytes)
+        .map_err(|e| crate::download::plain_error(&e.to_string()))?;
     Ok(json!({
         "available": true,
         "installed": true,
@@ -495,9 +527,12 @@ mod tests {
         let root = std::env::temp_dir();
         let cancel = Arc::new(AtomicBool::new(false));
         for bad in ["", "abc", "not-a-hash"] {
-            let err = apply_gui_patch(&root, "https://x/y.zip", bad, cancel.clone())
-                .unwrap_err();
-            assert_eq!(err, crate::i18n::t("s.a6af760282"), "expected checksum refusal, got {err}");
+            let err = apply_gui_patch(&root, "https://x/y.zip", bad, cancel.clone()).unwrap_err();
+            assert_eq!(
+                err,
+                crate::i18n::t("s.a6af760282"),
+                "expected checksum refusal, got {err}"
+            );
         }
     }
 

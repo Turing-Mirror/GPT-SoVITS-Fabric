@@ -99,7 +99,9 @@ pub fn logs_dir(root: &Path) -> PathBuf {
 }
 
 pub fn runtime_variant_dir(root: &Path, variant: &str) -> PathBuf {
-    user_data(root).join("runtimes").join(crate::catalog::normalize_variant(variant))
+    user_data(root)
+        .join("runtimes")
+        .join(crate::catalog::normalize_variant(variant))
 }
 
 pub fn legacy_runtime_dir(root: &Path) -> PathBuf {
@@ -111,7 +113,8 @@ pub fn legacy_runtime_dir(root: &Path) -> PathBuf {
 }
 
 pub fn runtime_dir(root: &Path) -> PathBuf {
-    let meta = std::fs::read_to_string(package_meta_path(root)).ok()
+    let meta = std::fs::read_to_string(package_meta_path(root))
+        .ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
     if let Some(meta) = meta {
         if meta["managed_runtime"] == true {
@@ -149,7 +152,11 @@ pub fn runtime_python(root: &Path) -> Option<PathBuf> {
 /// ffmpeg / ffprobe 随 Runtime 发（`build_runtime.py` 放在 Runtime 根），
 /// 上游 `tools/portable_runtime.py` 也按这个位置找。产品根下的同名文件作兜底。
 pub fn audio_tool(root: &Path, stem: &str) -> Option<PathBuf> {
-    let name = if cfg!(windows) { format!("{stem}.exe") } else { stem.to_string() };
+    let name = if cfg!(windows) {
+        format!("{stem}.exe")
+    } else {
+        stem.to_string()
+    };
     [runtime_dir(root).join(&name), root.join(&name)]
         .into_iter()
         .find(|p| p.is_file())
@@ -274,7 +281,8 @@ fn clean_temps_impl(root: &Path, clear_downloads: bool) -> CleanStats {
         if lower.ends_with(".part.src") {
             return !recently_modified(path) && !path.with_extension("").exists();
         }
-        if lower.ends_with(".part") && path.with_extension("part.src").is_file() && !clear_downloads {
+        if lower.ends_with(".part") && path.with_extension("part.src").is_file() && !clear_downloads
+        {
             return false;
         }
         (lower.ends_with(".part")
@@ -326,7 +334,8 @@ fn clean_temps_impl(root: &Path, clear_downloads: bool) -> CleanStats {
 
 /// 记录一次清理结果（启动/退出日志里能看见有没有真清）。
 pub fn log_clean_stats(phase: &str, root: &Path, stats: &CleanStats) {
-    crate::logging::shell_log!("临时清理（{phase}）root={}：删文件 {} 个、目录 {} 个，失败 {}，约 {:.1} MB",
+    crate::logging::shell_log!(
+        "临时清理（{phase}）root={}：删文件 {} 个、目录 {} 个，失败 {}，约 {:.1} MB",
         root.display(),
         stats.removed_files,
         stats.removed_dirs,
@@ -644,18 +653,26 @@ mod cache_clear_tests {
 
         clean_temps(&td);
         assert!(part.exists(), "freshly written .part must survive cleanup");
-        std::fs::write(part.with_extension("part.src"), b"https://example.com/archive").unwrap();
+        std::fs::write(
+            part.with_extension("part.src"),
+            b"https://example.com/archive",
+        )
+        .unwrap();
         std::fs::OpenOptions::new()
             .write(true)
             .open(&part)
             .unwrap()
-            .set_times(std::fs::FileTimes::new().set_modified(
-                std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
-            ))
+            .set_times(
+                std::fs::FileTimes::new().set_modified(
+                    std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
+                ),
+            )
             .unwrap();
         clean_temps(&td);
-        assert!(part.exists(), "a tagged partial must survive even after a long pause");
-
+        assert!(
+            part.exists(),
+            "a tagged partial must survive even after a long pause"
+        );
 
         // Runtime 还没就绪时，update_cache/runtime 里下完待解压的 tar 也得留。
         let rt_cache = cache.join("runtime");
@@ -685,7 +702,10 @@ mod cache_clear_tests {
         .unwrap();
         assert!(runtime_ready(&td), "fixture must look installed");
         clean_temps(&td);
-        assert!(tar.exists(), "another installed runtime must not clear the archive");
+        assert!(
+            tar.exists(),
+            "another installed runtime must not clear the archive"
+        );
         // 活跃半截的保护与引擎是否装好无关。
         assert!(part.exists());
         let _ = std::fs::remove_dir_all(&td);

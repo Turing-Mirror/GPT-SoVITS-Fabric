@@ -39,7 +39,9 @@ fn claim_open(label: &str) -> bool {
         // 上一次 panic 毒化了锁也不能因此开不出窗口：放行，最坏是回到旧行为。
         Err(poisoned) => poisoned.into_inner(),
     };
-    guard.get_or_insert_with(HashSet::new).insert(label.to_string())
+    guard
+        .get_or_insert_with(HashSet::new)
+        .insert(label.to_string())
 }
 
 /// 建完（成功或失败都要还）。
@@ -160,7 +162,8 @@ pub fn focus_main_train(app: &AppHandle, path: &str) -> Result<(), String> {
     let _ = main.unminimize();
     let _ = main.show();
     let _ = main.set_focus();
-    main.emit("open-train-dataset", path).map_err(|e| e.to_string())
+    main.emit("open-train-dataset", path)
+        .map_err(|e| e.to_string())
 }
 
 pub fn open(app: &AppHandle, kind: &str) -> Result<(), String> {
@@ -186,7 +189,10 @@ pub fn open(app: &AppHandle, kind: &str) -> Result<(), String> {
     let win = WebviewWindowBuilder::new(
         app,
         &label,
-        WebviewUrl::CustomProtocol(url.parse().map_err(|e| crate::i18n::te("s.c1c11dd8f6", &(e)))?),
+        WebviewUrl::CustomProtocol(
+            url.parse()
+                .map_err(|e| crate::i18n::te("s.c1c11dd8f6", &(e)))?,
+        ),
     )
     .title(sp.title)
     .inner_size(sp.w, sp.h)

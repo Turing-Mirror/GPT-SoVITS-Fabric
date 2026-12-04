@@ -27,8 +27,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Manager};
 use serde_json::{json, Value};
+use tauri::{Emitter, Manager};
 
 static GENERATING: Mutex<()> = Mutex::new(());
 static GEN_PID: AtomicU32 = AtomicU32::new(0);
@@ -54,7 +54,9 @@ pub fn cancel_generate() {
 /// 这份表是**提示**用的，不是闸门：写了表外的记号只会得到一条 warn，行照样
 /// 存得下去。上游随时可能加新语种，而这个软件不该因为自己的表旧了就拒绝
 /// 保存用户的标注。
-const KNOWN_LANGS: &[&str] = &["zh", "ja", "en", "ko", "yue", "all_zh", "all_ja", "all_ko", "auto"];
+const KNOWN_LANGS: &[&str] = &[
+    "zh", "ja", "en", "ko", "yue", "all_zh", "all_ja", "all_ko", "auto",
+];
 
 /// 一行标注在界面里的样子。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -244,12 +246,20 @@ fn choose<'a>(wav: &str, cands: &'a [PathBuf]) -> Option<&'a PathBuf> {
     let want = segments(wav);
     let score = |c: &PathBuf| {
         let have = segments(&c.to_string_lossy());
-        want.iter().rev().zip(have.iter().rev()).take_while(|(a, b)| a == b).count()
+        want.iter()
+            .rev()
+            .zip(have.iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count()
     };
     let best = cands.iter().map(score).max()?;
     let mut top = cands.iter().filter(|c| score(c) == best);
     let first = top.next();
-    if top.next().is_some() { None } else { first }
+    if top.next().is_some() {
+        None
+    } else {
+        first
+    }
 }
 
 /// 写回标注用的路径：在 .list 所在目录之下写相对路径，否则写绝对路径。
@@ -341,7 +351,14 @@ pub fn generate(
     lang: Option<&str>,
     window: &tauri::WebviewWindow,
 ) -> Result<Value, String> {
-    generate_for_app(root, source, speaker, lang, window.app_handle(), Some(window.label()))
+    generate_for_app(
+        root,
+        source,
+        speaker,
+        lang,
+        window.app_handle(),
+        Some(window.label()),
+    )
 }
 
 /// Shared annotation service; browser calls have no native window or dialog.
@@ -354,14 +371,18 @@ pub fn generate_for_app(
     target: Option<&str>,
 ) -> Result<Value, String> {
     let emit = |event: &str, value: Value| {
-        if let Some(target) = target { let _ = app.emit_to(target, event, value); }
-        else { let _ = app.emit(event, value); }
+        if let Some(target) = target {
+            let _ = app.emit_to(target, event, value);
+        } else {
+            let _ = app.emit(event, value);
+        }
     };
-    let _generation = GENERATING.try_lock()
+    let _generation = GENERATING
+        .try_lock()
         .map_err(|_| crate::i18n::t("s.annot.alreadyGenerating"))?;
     GEN_CANCELLED.store(false, Ordering::SeqCst);
-    let python = crate::paths::runtime_python(root)
-        .ok_or_else(|| crate::i18n::t("s.47e57cab60"))?;
+    let python =
+        crate::paths::runtime_python(root).ok_or_else(|| crate::i18n::t("s.47e57cab60"))?;
     let clean_speaker = speaker
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -376,13 +397,23 @@ pub fn generate_for_app(
         v @ ("auto" | "zh" | "ja" | "en" | "ko" | "yue") => v,
         _ => "auto",
     };
-    let log = crate::logging::begin_run(root, crate::logging::CH_TRAIN, &json!({
-        "task": "annotation", "source": source, "speaker": clean_speaker, "lang": clean_lang,
-    }));
+    let log = crate::logging::begin_run(
+        root,
+        crate::logging::CH_TRAIN,
+        &json!({
+            "task": "annotation", "source": source, "speaker": clean_speaker, "lang": clean_lang,
+        }),
+    );
     let slice = crate::diagnostics::LogSlice::start(&log);
-    let stderr = fs::OpenOptions::new().append(true).open(&log)
+    let stderr = fs::OpenOptions::new()
+        .append(true)
+        .open(&log)
         .map_err(|e| e.to_string())?;
-    let device = if crate::train::is_nvidia(root) { "cuda" } else { "cpu" };
+    let device = if crate::train::is_nvidia(root) {
+        "cuda"
+    } else {
+        "cpu"
+    };
     let mut command = Command::new(python);
     command
         .arg(crate::train::worker_script(root))
@@ -411,9 +442,14 @@ pub fn generate_for_app(
     for line in BufReader::new(child.stdout.take().expect("piped stdout")).lines() {
         let line = match line {
             Ok(line) => line,
-            Err(error) => { read_error = Some(error.to_string()); break; }
+            Err(error) => {
+                read_error = Some(error.to_string());
+                break;
+            }
         };
-        let Ok(message) = serde_json::from_str::<Value>(&line) else { continue; };
+        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
         match message["phase"].as_str() {
             Some("stage") => {
                 emit("annot-progress", json!(crate::i18n::t_worker_msg(&message)));
@@ -440,14 +476,21 @@ pub fn generate_for_app(
     let mut evidence = crate::diagnostics::evidence(fabric_diagnostics::Feature::Annotation, false);
     evidence.stage = Some("prepare".into());
     evidence.exit_code = status.code();
-    if let Some(message) = result { crate::diagnostics::worker(&mut evidence, &message); }
-    if let Some(error) = read_error { evidence.text.push_str(&error); }
+    if let Some(message) = result {
+        crate::diagnostics::worker(&mut evidence, &message);
+    }
+    if let Some(error) = read_error {
+        evidence.text.push_str(&error);
+    }
     slice.append(&mut evidence);
     let diagnostic = crate::diagnostics::finish(&evidence);
     crate::logging::finish_run(&log, true, "error");
-    emit("annot-error", json!({"diagnostic": diagnostic,
+    emit(
+        "annot-error",
+        json!({"diagnostic": diagnostic,
         "message": crate::i18n::t(&diagnostic.title.key), "message_code": diagnostic.source_code,
-        "message_params": evidence.source_params}));
+        "message_params": evidence.source_params}),
+    );
     Err(crate::diagnostics::encode(&diagnostic))
 }
 
@@ -477,7 +520,10 @@ fn summary(path: &str, mut rows: Vec<Row>) -> Value {
     }
     let ambiguous = rows.iter().filter(|r| r.ambiguous).count();
     let bad = rows.iter().filter(|r| !r.issues.is_empty()).count();
-    let missing = rows.iter().filter(|r| r.issues.iter().any(|i| i == "missing")).count();
+    let missing = rows
+        .iter()
+        .filter(|r| r.issues.iter().any(|i| i == "missing"))
+        .count();
     let speakers = {
         let mut v: Vec<String> = rows
             .iter()
@@ -627,7 +673,10 @@ mod tests {
         let bak = list.with_extension("list.bak");
         assert_eq!(fs::read_to_string(&bak).unwrap(), "a.wav|s|zh|原始\n");
 
-        let rows2 = vec![Row { text: "第二次改".into(), ..rows[0].clone() }];
+        let rows2 = vec![Row {
+            text: "第二次改".into(),
+            ..rows[0].clone()
+        }];
         save(&path, &rows2).unwrap();
         // 备份还是最开始那份，没有被第二次保存冲掉。
         assert_eq!(fs::read_to_string(&bak).unwrap(), "a.wav|s|zh|原始\n");
@@ -669,7 +718,11 @@ mod tests {
         fs::create_dir_all(dir.join("new/spk")).unwrap();
         fs::write(dir.join("new/spk/a.wav"), b"x").unwrap();
         let list = dir.join("x.list");
-        fs::write(&list, "D:\\GPT-SoVITS\\output\\slicer_opt\\A.wav|s|zh|一\nb.wav|s|zh|二\n").unwrap();
+        fs::write(
+            &list,
+            "D:\\GPT-SoVITS\\output\\slicer_opt\\A.wav|s|zh|一\nb.wav|s|zh|二\n",
+        )
+        .unwrap();
         let rows = read_rows(&list).unwrap();
         assert!(rows[0].exists);
         assert_eq!(rows[0].found, "new/spk/a.wav");
@@ -721,7 +774,10 @@ mod tests {
         assert_eq!(v["relocated"], 1);
         assert_eq!(v["missing"], 0);
         let wav = v["rows"][0]["wav"].as_str().unwrap();
-        assert!(Path::new(wav).is_absolute() && wav.ends_with("c.wav"), "{wav}");
+        assert!(
+            Path::new(wav).is_absolute() && wav.ends_with("c.wav"),
+            "{wav}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

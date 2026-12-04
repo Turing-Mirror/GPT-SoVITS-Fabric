@@ -14,10 +14,10 @@
 //! 冷启动 20–40 秒（torch/CUDA），所以进程一拉起来就返回，界面照实说
 //! 「正在启动」，不假装是瞬间的。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
-use std::collections::HashMap;
 
 use crate::{logging, paths, worker};
 
@@ -64,10 +64,16 @@ fn spawn_detached(
     cmd.args(args)
         .current_dir(root)
         .envs(&env)
-        .env("FABRIC_DIAGNOSTICS_EXE", std::env::current_exe().map_err(|e| e.to_string())?)
+        .env(
+            "FABRIC_DIAGNOSTICS_EXE",
+            std::env::current_exe().map_err(|e| e.to_string())?,
+        )
         .env("FABRIC_DIAGNOSTICS_LOCALE", crate::i18n::current())
         .env("GSV_LEGACY_TOKEN", token)
-        .env("GSV_LEGACY_AUTH_MESSAGE", crate::i18n::t("s.legacyAccessRequired"))
+        .env(
+            "GSV_LEGACY_AUTH_MESSAGE",
+            crate::i18n::t("s.legacyAccessRequired"),
+        )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(match log_file {
@@ -90,28 +96,70 @@ fn spawn_detached(
     #[cfg(not(windows))]
     let _ = show_window;
 
-    let child = cmd.spawn().map_err(|e| crate::i18n::te("s.f1f3d2302b", &(e)))?;
+    let child = cmd
+        .spawn()
+        .map_err(|e| crate::i18n::te("s.f1f3d2302b", &(e)))?;
     let pid = child.id();
-    logging::shell_log!("启动 {}（pid {pid}），日志 {}", exe.display(), log_path.display());
+    logging::shell_log!(
+        "启动 {}（pid {pid}），日志 {}",
+        exe.display(),
+        log_path.display()
+    );
     // Dropping a std::process::Child does not terminate it.
     Ok(child)
 }
 
-struct LegacySession { child: Child, url: String }
+struct LegacySession {
+    child: Child,
+    url: String,
+}
 static SESSIONS: OnceLock<Mutex<HashMap<PathBuf, LegacySession>>> = OnceLock::new();
 
-fn open(root: &Path, script: PathBuf, port: u16, log: &str, message: &str) -> Result<serde_json::Value, String> {
+fn open(
+    root: &Path,
+    script: PathBuf,
+    port: u16,
+    log: &str,
+    message: &str,
+) -> Result<serde_json::Value, String> {
     let key = script.canonicalize().map_err(|e| e.to_string())?;
-    let mut sessions = SESSIONS.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
+    let mut sessions = SESSIONS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if let Some(session) = sessions.get_mut(&key) {
-        if session.child.try_wait().map_err(|e| e.to_string())?.is_none() {
-            return Ok(serde_json::json!({"ok":true, "pid":session.child.id(), "url":session.url, "reused":true, "message":crate::i18n::t(message)}));
+        if session
+            .child
+            .try_wait()
+            .map_err(|e| e.to_string())?
+            .is_none()
+        {
+            return Ok(serde_json::json!({
+                "ok": true,
+                "pid": session.child.id(),
+                "url": session.url,
+                "reused": true,
+                "message": crate::i18n::t(message),
+            }));
         }
     }
     let token = crate::lan::random_id().map_err(|e| e.to_string())?;
-    let child = spawn_detached(root, &runtime_python(root, true)?, &[script.to_string_lossy().into_owned()], log, false, &token)?;
+    let child = spawn_detached(
+        root,
+        &runtime_python(root, true)?,
+        &[script.to_string_lossy().into_owned()],
+        log,
+        false,
+        &token,
+    )?;
     let url = format!("{}/#token={token}", local_url(port));
-    let result = serde_json::json!({"ok":true, "pid":child.id(), "url":url, "reused":false, "message":crate::i18n::t(message)});
+    let result = serde_json::json!({
+        "ok": true,
+        "pid": child.id(),
+        "url": url,
+        "reused": false,
+        "message": crate::i18n::t(message),
+    });
     sessions.insert(key, LegacySession { child, url });
     Ok(result)
 }
@@ -120,13 +168,17 @@ fn open(root: &Path, script: PathBuf, port: u16, log: &str, message: &str) -> Re
 ///
 /// 和 WebUI 一样是 Gradio，所以同样把 URL 交回给调用方去开。
 pub fn open_infer_webui(root: &Path) -> Result<serde_json::Value, String> {
-    let script = root
-        .join("GPT_SoVITS")
-        .join("inference_webui.py");
+    let script = root.join("GPT_SoVITS").join("inference_webui.py");
     if !script.is_file() {
         return Err(crate::i18n::te("s.0c5475c6d8", &(script.display())));
     }
-    open(root, script, INFER_WEBUI_PORT, "infer_webui.log", "s.2bd41b71bb")
+    open(
+        root,
+        script,
+        INFER_WEBUI_PORT,
+        "infer_webui.log",
+        "s.2bd41b71bb",
+    )
 }
 
 /// 打开上游的原版 WebUI（`webui.py`，端口 9874）。URL 交回给调用方去开。
@@ -161,7 +213,10 @@ mod tests {
     #[test]
     fn the_ports_match_upstream_config() {
         assert_eq!(WEBUI_PORT, 9874, "上游 config.py 的 webui_port_main");
-        assert_eq!(INFER_WEBUI_PORT, 9872, "上游 config.py 的 webui_port_infer_tts");
+        assert_eq!(
+            INFER_WEBUI_PORT, 9872,
+            "上游 config.py 的 webui_port_infer_tts"
+        );
         assert_eq!(local_url(WEBUI_PORT), "http://127.0.0.1:9874");
     }
 }

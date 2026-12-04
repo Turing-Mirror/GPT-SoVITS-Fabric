@@ -166,7 +166,9 @@ pub(crate) fn resolved_annotation(source: &Path) -> Result<String, String> {
 }
 
 fn annotation_snapshot(dataset: &Path) -> Result<Option<String>, String> {
-    annotation_source(dataset)?.map(|source| resolved_annotation(&source)).transpose()
+    annotation_source(dataset)?
+        .map(|source| resolved_annotation(&source))
+        .transpose()
 }
 fn conflict(q: &Queue, req: &TrainReq, except: Option<&str>) -> bool {
     let id = crate::characters::safe_id(req.exp.trim());
@@ -341,7 +343,11 @@ fn dispatch(app: AppHandle, root: PathBuf) {
             if let Err(e) = save(q) {
                 if let Some(j) = q.jobs.iter_mut().find(|j| j.id == job.id) {
                     j.state = State::Paused;
-                    let d = crate::diagnostics::from_error(fabric_diagnostics::Feature::Training, &e, true);
+                    let d = crate::diagnostics::from_error(
+                        fabric_diagnostics::Feature::Training,
+                        &e,
+                        true,
+                    );
                     j.error = crate::i18n::t(&d.title.key);
                     j.diagnostic = Some(d);
                 }
@@ -384,12 +390,18 @@ fn dispatch(app: AppHandle, root: PathBuf) {
                         State::Failed
                     };
                     if j.state == State::Failed {
-                        let mut d = crate::diagnostics::from_error(fabric_diagnostics::Feature::Training, &error, true);
+                        let mut d = crate::diagnostics::from_error(
+                            fabric_diagnostics::Feature::Training,
+                            &error,
+                            true,
+                        );
                         d.scope.job_id = Some(j.id.clone());
                         d.scope.attempt = Some(j.attempt);
                         j.error = crate::i18n::t(&d.title.key);
                         j.diagnostic = Some(d);
-                    } else { j.error = error; }
+                    } else {
+                        j.error = error;
+                    }
                 }
             }
         }
@@ -462,13 +474,17 @@ mod tests {
     fn old_queued_requests_default_to_snapshots_and_explicit_false_survives() {
         let queued = job("snapshot-default", State::Queued);
         let mut value = serde_json::to_value(&queued).unwrap();
-        value["req"].as_object_mut().unwrap().remove("save_every_weights");
+        value["req"]
+            .as_object_mut()
+            .unwrap()
+            .remove("save_every_weights");
         let recovered: Job = serde_json::from_value(value.clone()).unwrap();
         assert!(recovered.req.save_every_weights);
         value["req"]["save_every_weights"] = json!(false);
         let recovered: Job = serde_json::from_value(value).unwrap();
         assert!(!recovered.req.save_every_weights);
-        let roundtrip: Job = serde_json::from_slice(&serde_json::to_vec(&recovered).unwrap()).unwrap();
+        let roundtrip: Job =
+            serde_json::from_slice(&serde_json::to_vec(&recovered).unwrap()).unwrap();
         assert!(!roundtrip.req.save_every_weights);
     }
     #[test]

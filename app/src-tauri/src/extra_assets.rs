@@ -78,20 +78,27 @@ impl ExtraSpec {
 }
 
 fn file_paths(root: &Path, spec: &ExtraSpec) -> Result<Vec<PathBuf>, String> {
-    let dir = safe_dest(root, &spec.dest)
-        .ok_or_else(|| crate::i18n::te("s.341bc35cbf", &spec.dest))?;
+    let dir =
+        safe_dest(root, &spec.dest).ok_or_else(|| crate::i18n::te("s.341bc35cbf", &spec.dest))?;
     Ok(spec.files.iter().map(|file| dir.join(&file.name)).collect())
 }
 
 fn reservation_paths(root: &Path, spec: &ExtraSpec) -> Result<Vec<PathBuf>, String> {
     let files = file_paths(root, spec)?;
-    Ok(files.iter().flat_map(|path| {
-        let temporary = PathBuf::from(format!("{}.part", path.to_string_lossy()));
-        std::iter::once(path.clone()).chain(download::download_paths(&temporary))
-    }).collect())
+    Ok(files
+        .iter()
+        .flat_map(|path| {
+            let temporary = PathBuf::from(format!("{}.part", path.to_string_lossy()));
+            std::iter::once(path.clone()).chain(download::download_paths(&temporary))
+        })
+        .collect())
 }
 
-fn reserve_files(job: &download::AssetJob<'_>, root: &Path, spec: &ExtraSpec) -> Result<(), String> {
+fn reserve_files(
+    job: &download::AssetJob<'_>,
+    root: &Path,
+    spec: &ExtraSpec,
+) -> Result<(), String> {
     job.reserve(reservation_paths(root, spec)?)
 }
 
@@ -180,7 +187,11 @@ fn lfs_url(sha: &str) -> String {
 /// 把清单里的一条 `extras` 解析成规格。任何一个文件不合法就整条丢掉 ——
 /// 下一半的模型不如没有。
 pub fn parse_spec(key: &str, blob: &Value) -> Option<ExtraSpec> {
-    let dest = blob.get("dest").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let dest = blob
+        .get("dest")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     if dest.trim().is_empty() {
         return None;
     }
@@ -202,10 +213,7 @@ pub fn parse_spec(key: &str, blob: &Value) -> Option<ExtraSpec> {
         .get("recommended")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let order = blob
-        .get("order")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(100) as i32;
+    let order = blob.get("order").and_then(|v| v.as_i64()).unwrap_or(100) as i32;
     let default_tag = blob
         .get("release_tag")
         .and_then(|v| v.as_str())
@@ -270,8 +278,16 @@ pub fn parse_spec(key: &str, blob: &Value) -> Option<ExtraSpec> {
     Some(ExtraSpec {
         key: key.to_string(),
         label,
-        label_i18n: blob.get("label_i18n").filter(|v| v.is_object()).cloned().unwrap_or_else(|| json!({})),
-        notes_i18n: blob.get("notes_i18n").filter(|v| v.is_object()).cloned().unwrap_or_else(|| json!({})),
+        label_i18n: blob
+            .get("label_i18n")
+            .filter(|v| v.is_object())
+            .cloned()
+            .unwrap_or_else(|| json!({})),
+        notes_i18n: blob
+            .get("notes_i18n")
+            .filter(|v| v.is_object())
+            .cloned()
+            .unwrap_or_else(|| json!({})),
         dest,
         group,
         recommended,
@@ -285,10 +301,7 @@ fn extras_from(data: &Value) -> Vec<ExtraSpec> {
     let Some(map) = data.get("extras").and_then(|v| v.as_object()) else {
         return Vec::new();
     };
-    let mut out: Vec<ExtraSpec> = map
-        .iter()
-        .filter_map(|(k, v)| parse_spec(k, v))
-        .collect();
+    let mut out: Vec<ExtraSpec> = map.iter().filter_map(|(k, v)| parse_spec(k, v)).collect();
     // 训练 → 分离 → 其它；组内推荐优先，再按 order / key。
     out.sort_by(|a, b| {
         group_rank(&a.group)
@@ -404,7 +417,10 @@ fn prune_empty_dirs(from: Option<&Path>, stop: &Path, key: &str) {
     let mut cur = p.to_path_buf();
     while cur.starts_with(stop) && cur.as_path() != stop {
         // 非空就删不掉，那再往上也一样非空，直接收工。
-        if download::asset_jobs().prune_empty_dir(&cur, &format!("extra:{key}")).is_err() {
+        if download::asset_jobs()
+            .prune_empty_dir(&cur, &format!("extra:{key}"))
+            .is_err()
+        {
             return;
         }
         match cur.parent() {
@@ -429,19 +445,18 @@ fn prune_empty_dirs(from: Option<&Path>, stop: &Path, key: &str) {
 /// 当场删不掉（os error 32），Linux 上是删得掉、任务跑到中途才炸 —— 两种都
 /// 不如在这里拦下来。哪条资源归哪个任务管，按清单里的 `group` 判，不按 key
 /// 猜：key 的命名规则将来会变，group 是清单明写的。
-pub fn remove(
-    root: &Path,
-    key: &str,
-    sep_busy: bool,
-    train_busy: bool,
-) -> Result<Value, String> {
-    let job = download::asset_jobs().begin(&format!("extra:{key}"))
+pub fn remove(root: &Path, key: &str, sep_busy: bool, train_busy: bool) -> Result<Value, String> {
+    let job = download::asset_jobs()
+        .begin(&format!("extra:{key}"))
         .map_err(|_| crate::i18n::t("s.extraRemoveBusy"))?;
     let (data, _) = catalog_for_extras(root, true);
     let specs = extras_from(&data);
-    let spec = specs.iter().find(|spec| spec.key == key)
+    let spec = specs
+        .iter()
+        .find(|spec| spec.key == key)
         .ok_or_else(|| crate::i18n::te("s.ae3f0d2168", &key))?;
-    job.reserve(reservation_paths(root, spec)?).map_err(|_| crate::i18n::t("s.extraRemoveBusy"))?;
+    job.reserve(reservation_paths(root, spec)?)
+        .map_err(|_| crate::i18n::t("s.extraRemoveBusy"))?;
     remove_with(root, key, &specs, sep_busy, train_busy)
 }
 
@@ -462,13 +477,18 @@ fn remove_with(
         "separate" if sep_busy => return Err(crate::i18n::t("s.extraRemoveSepBusy")),
         _ => {}
     }
-    let dir = safe_dest(root, &spec.dest)
-        .ok_or_else(|| crate::i18n::te("s.341bc35cbf", &spec.dest))?;
+    let dir =
+        safe_dest(root, &spec.dest).ok_or_else(|| crate::i18n::te("s.341bc35cbf", &spec.dest))?;
 
     // 整条落地路径一致才算共用；同名文件落在不同目录是两份东西。
     let mut shared: HashSet<PathBuf> = HashSet::new();
     for other in specs.iter().filter(|s| s.key != spec.key) {
-        shared.extend(file_paths(root, other).unwrap_or_default().iter().map(|path| download::asset_path(path)));
+        shared.extend(
+            file_paths(root, other)
+                .unwrap_or_default()
+                .iter()
+                .map(|path| download::asset_path(path)),
+        );
     }
 
     let mut removed = 0usize;
@@ -509,22 +529,42 @@ fn remove_with(
 /// 下载一条附加资源。阻塞，调用方负责挪到后台线程。
 pub fn download(app: &AppHandle, root: &Path, key: &str) -> Result<Value, String> {
     let job = download::asset_jobs().begin(&format!("extra:{key}"))?;
-    let r = download_inner(app, root, key, &job).and_then(|result| job.check_cancelled().map(|_| result)).map_err(|e| {
-        if job.cancel.load(Ordering::SeqCst) { return crate::i18n::t("s.a5ffdc95ee"); }
-        if e == crate::i18n::t("s.a5ffdc95ee") { return e; }
-        crate::diagnostics::encode(&crate::diagnostics::from_error(fabric_diagnostics::Feature::Download, &e, false))
-    });
+    let r = download_inner(app, root, key, &job)
+        .and_then(|result| job.check_cancelled().map(|_| result))
+        .map_err(|e| {
+            if job.cancel.load(Ordering::SeqCst) {
+                return crate::i18n::t("s.a5ffdc95ee");
+            }
+            if e == crate::i18n::t("s.a5ffdc95ee") {
+                return e;
+            }
+            crate::diagnostics::encode(&crate::diagnostics::from_error(
+                fabric_diagnostics::Feature::Download,
+                &e,
+                false,
+            ))
+        });
     if let Err(ref e) = r {
         let cancelled = job.cancel.load(Ordering::SeqCst);
         let _ = app.emit(
             "extra-progress",
-            json!({ "key": key, "phase": if cancelled { "cancelled" } else { "error" }, "message": crate::diagnostics::summary(e), "diagnostic": crate::diagnostics::decode(e) }),
+            json!({
+                "key": key,
+                "phase": if cancelled { "cancelled" } else { "error" },
+                "message": crate::diagnostics::summary(e),
+                "diagnostic": crate::diagnostics::decode(e),
+            }),
         );
     }
     r
 }
 
-fn download_inner(app: &AppHandle, root: &Path, key: &str, job: &download::AssetJob<'_>) -> Result<Value, String> {
+fn download_inner(
+    app: &AppHandle,
+    root: &Path,
+    key: &str,
+    job: &download::AssetJob<'_>,
+) -> Result<Value, String> {
     // 下载也允许内置清单：规格里已经带了 sha256 和 CNB URL，不依赖 index 在线。
     let (data, _) = catalog_for_extras(root, true);
     // 用户主动点下载时再硬拉一次线上，避免内置过旧；失败就用刚才那份。
@@ -535,8 +575,8 @@ fn download_inner(app: &AppHandle, root: &Path, key: &str, job: &download::Asset
         .ok_or_else(|| crate::i18n::te("s.ae3f0d2168", &(key)))?;
     job.check_cancelled()?;
     reserve_files(job, root, &spec)?;
-    let dir = safe_dest(root, &spec.dest)
-        .ok_or_else(|| crate::i18n::te("s.341bc35cbf", &(spec.dest)))?;
+    let dir =
+        safe_dest(root, &spec.dest).ok_or_else(|| crate::i18n::te("s.341bc35cbf", &(spec.dest)))?;
     std::fs::create_dir_all(&dir).map_err(|e| crate::i18n::te("s.ec982d9c98", &(e)))?;
 
     let total: u64 = spec.total_bytes();
@@ -586,7 +626,7 @@ fn download_inner(app: &AppHandle, root: &Path, key: &str, job: &download::Asset
             job.cancel.clone(),
             Some(cb),
         )
-            .map_err(|e| crate::i18n::t2("s.0df1f31a67", &f.name, &e))?;
+        .map_err(|e| crate::i18n::t2("s.0df1f31a67", &f.name, &e))?;
         job.check_cancelled()?;
         if dest.exists() {
             let _ = std::fs::remove_file(&dest);
@@ -608,9 +648,13 @@ mod tests {
     use super::*;
 
     fn task_spec(key: &str, dest: &str, name: &str) -> ExtraSpec {
-        parse_spec(key, &json!({"dest": dest, "release_tag": "test", "files": [
-            {"name": name, "sha256": "a".repeat(64), "size_bytes": 4}
-        ]})).unwrap()
+        parse_spec(
+            key,
+            &json!({"dest": dest, "release_tag": "test", "files": [
+                {"name": name, "sha256": "a".repeat(64), "size_bytes": 4}
+            ]}),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -620,7 +664,12 @@ mod tests {
         let first = jobs.begin("extra:first").unwrap();
         reserve_files(&first, &root, &task_spec("first", "assets/shared", "a.pth")).unwrap();
         let second = jobs.begin("extra:second").unwrap();
-        reserve_files(&second, &root, &task_spec("second", "assets/shared", "b.pth")).unwrap();
+        reserve_files(
+            &second,
+            &root,
+            &task_spec("second", "assets/shared", "b.pth"),
+        )
+        .unwrap();
         assert_eq!(jobs.keys("extra:"), ["first", "second"]);
         assert!(jobs.begin("extra:first").is_err());
         drop(first);
@@ -634,12 +683,32 @@ mod tests {
         let jobs = download::AssetJobs::default();
         let root = crate::testutil::scratch("extra-shared-admission");
         let first = jobs.begin("extra:first").unwrap();
-        reserve_files(&first, &root, &task_spec("first", "assets/shared", "nested/model.pth")).unwrap();
+        reserve_files(
+            &first,
+            &root,
+            &task_spec("first", "assets/shared", "nested/model.pth"),
+        )
+        .unwrap();
         let other = jobs.begin("extra:other").unwrap();
-        assert!(reserve_files(&other, &root, &task_spec("other", "assets\\shared\\nested", "model.pth")).is_err());
-        assert!(reserve_files(&other, &root, &task_spec("other", "assets/different", "model.pth")).is_ok());
+        assert!(reserve_files(
+            &other,
+            &root,
+            &task_spec("other", "assets\\shared\\nested", "model.pth")
+        )
+        .is_err());
+        assert!(reserve_files(
+            &other,
+            &root,
+            &task_spec("other", "assets/different", "model.pth")
+        )
+        .is_ok());
         let partial = jobs.begin("extra:partial").unwrap();
-        assert!(reserve_files(&partial, &root, &task_spec("partial", "assets/shared", "nested/model.pth.part.part")).is_err());
+        assert!(reserve_files(
+            &partial,
+            &root,
+            &task_spec("partial", "assets/shared", "nested/model.pth.part.part")
+        )
+        .is_err());
     }
 
     #[test]
@@ -686,7 +755,10 @@ mod tests {
             "name": "model.pth", "sha256": "a".repeat(64), "size_bytes": 12, "urls": [mirror]
         }]});
         let spec = parse_spec("model", &blob).unwrap();
-        assert_eq!(spec.files[0].urls, vec![mirror.to_string(), release_url("models", "model.pth")]);
+        assert_eq!(
+            spec.files[0].urls,
+            vec![mirror.to_string(), release_url("models", "model.pth")]
+        );
         assert_eq!(spec.files[0].sha256, "a".repeat(64));
         assert_eq!(spec.files[0].size_bytes, 12);
     }
@@ -793,7 +865,9 @@ mod tests {
         assert_eq!(s.files[0].base_name(), "7_HP2-UVR.pth");
         assert_eq!(
             s.files[0].urls,
-            vec![format!("{CNB_REPO}/-/releases/download/pymss/7_HP2-UVR.pth")]
+            vec![format!(
+                "{CNB_REPO}/-/releases/download/pymss/7_HP2-UVR.pth"
+            )]
         );
     }
 

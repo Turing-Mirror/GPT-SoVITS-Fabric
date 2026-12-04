@@ -46,19 +46,16 @@ fn path_after_host(url: &str) -> Option<&str> {
         "http://hf-cdn.sufy.com",
     ];
     for h in HOSTS {
-        if let Some(rest) = url
-            .strip_prefix(h)
-            .or_else(|| {
-                // case-insensitive host match for mixed-case typos in old caches
-                let ul = url.to_ascii_lowercase();
-                let hl = h.to_ascii_lowercase();
-                if ul.starts_with(&hl) {
-                    Some(&url[h.len()..])
-                } else {
-                    None
-                }
-            })
-        {
+        if let Some(rest) = url.strip_prefix(h).or_else(|| {
+            // case-insensitive host match for mixed-case typos in old caches
+            let ul = url.to_ascii_lowercase();
+            let hl = h.to_ascii_lowercase();
+            if ul.starts_with(&hl) {
+                Some(&url[h.len()..])
+            } else {
+                None
+            }
+        }) {
             if rest.is_empty() || rest.starts_with('/') {
                 return Some(if rest.is_empty() { "/" } else { rest });
             }
@@ -227,7 +224,10 @@ mod tests {
     fn user_endpoint_first() {
         let u = "https://huggingface.co/org/repo/resolve/main/a.pth";
         let list = download_urls_with(u, &eps("https://example.mirror"));
-        assert_eq!(list[0], "https://example.mirror/org/repo/resolve/main/a.pth");
+        assert_eq!(
+            list[0],
+            "https://example.mirror/org/repo/resolve/main/a.pth"
+        );
         assert!(list.contains(&"https://hf-mirror.com/org/repo/resolve/main/a.pth".to_string()));
         assert!(list.contains(&"https://hf-cdn.sufy.com/org/repo/resolve/main/a.pth".to_string()));
         assert_eq!(list.last().unwrap(), u);

@@ -438,6 +438,30 @@ fn check_revision(lan: &Lan, session: &Session, key: &str, args: &Value) -> Resu
     Ok(())
 }
 
+/// Runs the command if it belongs to this group; `None` otherwise.
+type CommandGroup = fn(&Command) -> Result<Option<Value>>;
+
+/// One LAN command call, shared by the command groups below.
+#[derive(Clone, Copy)]
+struct Command<'a> {
+    lan: &'a Lan,
+    session: &'a Session,
+    cmd: &'a str,
+    args: &'a Value,
+    request_id: &'a str,
+}
+
+impl Command<'_> {
+    /// Edits to a character are versioned by its config file.
+    fn role_key(&self, id: &str) -> Result<String> {
+        Ok(crate::characters::role_dir(&self.lan.root, id)
+            .map_err(|e| Error::command(self.cmd, e))?
+            .join("config.json")
+            .to_string_lossy()
+            .into_owned())
+    }
+}
+
 fn execute(
     lan: &Lan,
     session: &Session,
@@ -445,22 +469,12 @@ fn execute(
     args: &Value,
     request_id: &str,
 ) -> Result<Value> {
-    use crate::{
-        annot, characters, config, model_versions, role_assets, store, synth, train, train_queue,
-    };
-    let root = &lan.root;
-    let failure = |e: String| Error::command(cmd, e);
-    let app = || {
-        lan.app
-            .as_ref()
-            .ok_or_else(|| Error::code("application_unavailable"))
-    };
-    let role_key = |id: &str| -> Result<String> {
-        Ok(characters::role_dir(root, id)
-            .map_err(failure)?
-            .join("config.json")
-            .to_string_lossy()
-            .into_owned())
+    let command = Command {
+        lan,
+        session,
+        cmd,
+        args,
+        request_id,
     };
     let edit_key = match cmd {
         "lan_config_set" => Some("config".to_owned()),
@@ -472,17 +486,60 @@ fn execute(
         | "role_cover_reset"
         | "role_weight_replace"
         | "role_list_associate"
-        | "role_list_unlink" => Some(role_key(string(args, "id")?)?),
-        "model_version_apply" => Some(role_key(string(args, "target")?)?),
+        | "role_list_unlink" => Some(command.role_key(string(args, "id")?)?),
+        "model_version_apply" => Some(command.role_key(string(args, "target")?)?),
         _ => None,
     };
     if let Some(key) = &edit_key {
         check_revision(lan, session, key, args)?;
     }
-    let result = match cmd {
+    let groups: [CommandGroup; 6] = [
+        status_command,
+        synthesis_command,
+        training_command,
+        role_command,
+        annotation_command,
+        catalog_command,
+    ];
+    let mut result = None;
+    for group in groups {
+        result = group(&command)?;
+        if result.is_some() {
+            break;
+        }
+    }
+    let Some(result) = result else {
+        return Err(Error::code("command_not_allowed"));
+    };
+    if let Some(key) = edit_key {
+        session.revisions.lock().unwrap().remove(&key);
+    }
+    if access(cmd)? && (cmd.starts_with("role_") || cmd == "model_version_apply") {
+        lan.emit("roles-changed", Value::Null);
+    }
+    Ok(result)
+}
+/// Engine, asset and settings state. `None` when the command belongs to another group.
+fn status_command(c: &Command) -> Result<Option<Value>> {
+    use crate::{config, synth, train};
+    let Command {
+        lan,
+        session,
+        args,
+        cmd,
+        ..
+    } = *c;
+    let root = &c.lan.root;
+    let failure = |e: String| Error::command(c.cmd, e);
+    let value = match cmd {
         "shell_version" => json!(crate::shell_version()),
         "engine_status" => {
-            json!({"runtime_ready":crate::paths::runtime_ready(root),"state":if synth::is_busy()||train::busy()||crate::separate::busy(){"busy"}else{"idle"},"compute_backend":synth::last_device().split(':').next().unwrap_or("")})
+            let busy = synth::is_busy() || train::busy() || crate::separate::busy();
+            json!({
+                "runtime_ready": crate::paths::runtime_ready(root),
+                "state": if busy { "busy" } else { "idle" },
+                "compute_backend": synth::last_device().split(':').next().unwrap_or(""),
+            })
         }
         "assets_status" => {
             let mut value = crate::engine_assets::assets_status(root);
@@ -516,6 +573,32 @@ fn execute(
             lan.emit("config-changed", value.clone());
             value
         }
+        _ => return Ok(None),
+    };
+    Ok(Some(value))
+}
+
+/// Synthesis history, synthesis jobs and source separation. `None` when the command belongs to another group.
+fn synthesis_command(c: &Command) -> Result<Option<Value>> {
+    use crate::synth;
+    let Command {
+        lan,
+        session,
+        args,
+        request_id,
+        cmd,
+        ..
+    } = *c;
+    let root = &c.lan.root;
+    let failure = |e: String| Error::command(c.cmd, e);
+    let app = || {
+        c.lan
+            .app
+            .as_ref()
+            .ok_or_else(|| Error::code("application_unavailable"))
+    };
+    let role_key = |id: &str| c.role_key(id);
+    let value = match cmd {
         "synth_characters" => {
             let value = synth::list_characters(root);
             if let Some(roles) = value["roles"].as_array() {
@@ -606,6 +689,30 @@ fn execute(
             args["aggression"].as_u64().unwrap_or(10).min(20) as u32,
         )
         .map_err(failure)?,
+        _ => return Ok(None),
+    };
+    Ok(Some(value))
+}
+
+/// Training status, the training queue and dataset checks. `None` when the command belongs to another group.
+fn training_command(c: &Command) -> Result<Option<Value>> {
+    use crate::{config, train, train_queue};
+    let Command {
+        lan,
+        session,
+        cmd,
+        args,
+        ..
+    } = *c;
+    let root = &c.lan.root;
+    let failure = |e: String| Error::command(c.cmd, e);
+    let app = || {
+        c.lan
+            .app
+            .as_ref()
+            .ok_or_else(|| Error::code("application_unavailable"))
+    };
+    let value = match cmd {
         "train_status" => train::status(root),
         "train_output_dir" => json!(config::train_output_dir(root)),
         "train_queue_list" => train_queue::list(root).map_err(failure)?,
@@ -636,6 +743,25 @@ fn execute(
             string(args, "action")?.into(),
         )
         .map_err(failure)?,
+        _ => return Ok(None),
+    };
+    Ok(Some(value))
+}
+
+/// Character settings, covers, weights, reference lists and model versions. `None` when the command belongs to another group.
+fn role_command(c: &Command) -> Result<Option<Value>> {
+    use crate::{characters, model_versions, role_assets};
+    let Command {
+        lan,
+        session,
+        args,
+        cmd,
+        ..
+    } = *c;
+    let root = &c.lan.root;
+    let failure = |e: String| Error::command(c.cmd, e);
+    let role_key = |id: &str| c.role_key(id);
+    let value = match cmd {
         "role_assets_get" => {
             let id = string(args, "id")?;
             let v = role_assets::details(root, id).map_err(failure)?;
@@ -737,6 +863,30 @@ fn execute(
             std::fs::create_dir_all(dest.parent().unwrap()).map_err(Error::io)?;
             characters::export_zip(root, id, &dest).map_err(failure)?
         }
+        _ => return Ok(None),
+    };
+    Ok(Some(value))
+}
+
+/// Annotation files and dataset import. `None` when the command belongs to another group.
+fn annotation_command(c: &Command) -> Result<Option<Value>> {
+    use crate::annot;
+    let Command {
+        lan,
+        session,
+        args,
+        cmd,
+        ..
+    } = *c;
+    let root = &c.lan.root;
+    let failure = |e: String| Error::command(c.cmd, e);
+    let app = || {
+        c.lan
+            .app
+            .as_ref()
+            .ok_or_else(|| Error::code("application_unavailable"))
+    };
+    let value = match cmd {
         "annot_load" => {
             let path =
                 super::files::safe_annotation(lan, session, Path::new(string(args, "path")?))?;
@@ -781,6 +931,24 @@ fn execute(
         )
         .map_err(failure)?,
         "lan_dataset_import" => super::files::import_dataset(lan, session, args)?,
+        _ => return Ok(None),
+    };
+    Ok(Some(value))
+}
+
+/// Downloads, the character store and the plaza feed. `None` when the command belongs to another group.
+fn catalog_command(c: &Command) -> Result<Option<Value>> {
+    use crate::store;
+    let Command { cmd, args, .. } = *c;
+    let root = &c.lan.root;
+    let failure = |e: String| Error::command(c.cmd, e);
+    let app = || {
+        c.lan
+            .app
+            .as_ref()
+            .ok_or_else(|| Error::code("application_unavailable"))
+    };
+    let value = match cmd {
         "extra_list" => crate::extra_assets::list(root),
         "store_catalog" => {
             store::fetch_store_catalog(root, args["preferRemote"].as_bool().unwrap_or(true))
@@ -819,15 +987,9 @@ fn execute(
                 diagnostic: Some(json!(e.diagnostic)),
             })?
         }
-        _ => return Err(Error::code("command_not_allowed")),
+        _ => return Ok(None),
     };
-    if let Some(key) = edit_key {
-        session.revisions.lock().unwrap().remove(&key);
-    }
-    if access(cmd)? && (cmd.starts_with("role_") || cmd == "model_version_apply") {
-        lan.emit("roles-changed", Value::Null);
-    }
-    Ok(result)
+    Ok(Some(value))
 }
 fn find_entry(value: &Value, id: &str) -> Option<Value> {
     match value {

@@ -350,9 +350,7 @@ fn dir_or_file_bytes(p: &Path) -> u64 {
     let Ok(rd) = std::fs::read_dir(p) else {
         return 0;
     };
-    rd.flatten()
-        .map(|e| dir_or_file_bytes(&e.path()))
-        .sum()
+    rd.flatten().map(|e| dir_or_file_bytes(&e.path())).sum()
 }
 
 /// 数据集抽样体检。
@@ -433,14 +431,25 @@ pub fn inspect_dataset(root: &Path, dir: &Path) -> Value {
 /// Explicit annotation selection inspects its referenced audio, not every file
 /// in the parent directory (which can contain other speakers' datasets).
 fn annotation_audio(path: &Path) -> Option<Vec<PathBuf>> {
-    if !path.is_file() || !path.extension().and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case("list")) { return None; }
+    if !path.is_file()
+        || !path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("list"))
+    {
+        return None;
+    }
     let data = crate::annot::load(&path.to_string_lossy()).ok()?;
-    let mut files: Vec<PathBuf> = data["rows"].as_array()?.iter()
+    let mut files: Vec<PathBuf> = data["rows"]
+        .as_array()?
+        .iter()
         .filter(|row| row["exists"].as_bool() == Some(true))
         .filter_map(|row| row["abs"].as_str().map(PathBuf::from))
-        .filter(|file| file.extension().and_then(|s| s.to_str())
-            .is_some_and(|s| DATASET_AUDIO_EXT.contains(&s.to_ascii_lowercase().as_str())))
+        .filter(|file| {
+            file.extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| DATASET_AUDIO_EXT.contains(&s.to_ascii_lowercase().as_str()))
+        })
         .collect();
     files.sort();
     files.dedup();
@@ -449,7 +458,10 @@ fn annotation_audio(path: &Path) -> Option<Vec<PathBuf>> {
 
 fn collect_audio(dir: &Path, out: &mut Vec<PathBuf>, depth: u32) {
     if depth == 0 {
-        if let Some(files) = annotation_audio(dir) { out.extend(files); return; }
+        if let Some(files) = annotation_audio(dir) {
+            out.extend(files);
+            return;
+        }
     }
     if depth > 6 || out.len() > 20_000 {
         return;
@@ -478,10 +490,14 @@ fn collect_audio(dir: &Path, out: &mut Vec<PathBuf>, depth: u32) {
 fn probe_one(probe: &Path, file: &Path) -> Option<(f64, u32, u32)> {
     let mut cmd = std::process::Command::new(probe);
     cmd.args([
-        "-v", "error",
-        "-select_streams", "a:0",
-        "-show_entries", "stream=sample_rate,channels:format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=0",
+        "-v",
+        "error",
+        "-select_streams",
+        "a:0",
+        "-show_entries",
+        "stream=sample_rate,channels:format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=0",
     ])
     .arg(file)
     .stdin(std::process::Stdio::null())
@@ -617,8 +633,7 @@ fn probe_loudness(root: &Path, files: &[(PathBuf, f64)]) -> Option<(f64, f64)> {
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         // 坏文件能让 ffmpeg 卡住；这里要连着跑五次，超时必须比 probe_one 紧。
-        let Some(text) = run_with_timeout_stderr(cmd, std::time::Duration::from_secs(20))
-        else {
+        let Some(text) = run_with_timeout_stderr(cmd, std::time::Duration::from_secs(20)) else {
             continue;
         };
         let (mean, silence) = parse_volume_report(&text);
@@ -769,14 +784,12 @@ fn guard_exp_dir(root: &Path, exp: &str) -> Result<PathBuf, String> {
     Ok(exp_dir)
 }
 
-
 /// 数据集里算数的音频后缀。
 ///
 /// 必须和 `tools/train_worker.py` 的 `AUDIO_EXT` 完全一致 —— 界面上报「找到 120 个音频」而预处理只认出 80 个，比不报
 /// 还糟：用户会拿这个数字去判断自己的数据集够不够，而它是假的。有一条测试直接
 /// 读 train_worker.py 的那一行来比对，改一边忘了另一边就红。
-pub const DATASET_AUDIO_EXT: [&str; 8] =
-    ["wav", "mp3", "flac", "ogg", "m4a", "aac", "wma", "opus"];
+pub const DATASET_AUDIO_EXT: [&str; 8] = ["wav", "mp3", "flac", "ogg", "m4a", "aac", "wma", "opus"];
 
 /// 选完数据集立刻数一遍。
 ///
@@ -790,7 +803,11 @@ pub fn scan_dataset(dir: &Path) -> Value {
         let mut by_ext: std::collections::BTreeMap<String, u64> = Default::default();
         let mut bytes = 0;
         for file in &audio {
-            let ext = file.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+            let ext = file
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
             *by_ext.entry(ext).or_insert(0) += 1;
             bytes += std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
         }
@@ -860,7 +877,9 @@ pub(crate) fn is_nvidia(root: &Path) -> bool {
         // 没写过 package_meta 就现场看显卡名。
         None => {
             let gpus = crate::provision::list_gpus();
-            crate::provision::recommend_variant(&gpus).0.starts_with("nvidia")
+            crate::provision::recommend_variant(&gpus)
+                .0
+                .starts_with("nvidia")
         }
     }
 }
@@ -922,23 +941,20 @@ fn last_interrupted(root: &Path) -> Option<Value> {
     if text.contains("=== done (") {
         return None;
     }
-    parse_interrupted(&text).map(|(exp, done, total)| {
-        json!({ "exp": exp, "epoch": done, "total": total })
-    })
+    parse_interrupted(&text)
+        .map(|(exp, done, total)| json!({ "exp": exp, "epoch": done, "total": total }))
 }
 
 /// 从一份没写完的训练日志里挖出实验名和最后一轮。日志格式见 `begin_run`
 /// （头部是请求 JSON）和 `note_progress`（`progress stage stage=sovits 99/200 …`）。
 fn parse_interrupted(text: &str) -> Option<(String, u32, u32)> {
-    let exp = text
-        .lines()
-        .find_map(|l| {
-            let l = l.trim();
-            let rest = l.strip_prefix("\"exp\":")?;
-            let v = rest.trim().trim_end_matches(',').trim();
-            let v = v.strip_prefix('"')?.strip_suffix('"')?;
-            (!v.is_empty()).then(|| v.to_string())
-        })?;
+    let exp = text.lines().find_map(|l| {
+        let l = l.trim();
+        let rest = l.strip_prefix("\"exp\":")?;
+        let v = rest.trim().trim_end_matches(',').trim();
+        let v = v.strip_prefix('"')?.strip_suffix('"')?;
+        (!v.is_empty()).then(|| v.to_string())
+    })?;
     let mut last = None;
     for line in text.lines() {
         // 只有两段微调值得提示续跑：格式化那一步重跑一遍就有，而微调是几个
@@ -960,7 +976,6 @@ fn parse_interrupted(text: &str) -> Option<(String, u32, u32)> {
     (done > 0).then_some((exp, done, total))
 }
 
-
 pub fn cancel() {
     cancel_flag().store(true, Ordering::SeqCst);
     // 光设标志不够：训练子进程自己还会 fork 出 DDP worker，父进程不死它们
@@ -973,7 +988,9 @@ pub fn cancel() {
 
 pub(crate) fn cancel_queued(id: &str) {
     let owner = QUEUE_JOB.lock().unwrap_or_else(|e| e.into_inner());
-    if owner.as_deref() == Some(id) { cancel(); }
+    if owner.as_deref() == Some(id) {
+        cancel();
+    }
 }
 
 fn release_training_slot() {
@@ -1002,8 +1019,11 @@ fn kill_tree(pid: u32) {
 /// 翻译在这一侧。不在这里翻的话，界面要么显示 `train.sovits_started` 这种
 /// 裸 key，要么就得把八份文案再拼一遍 —— 而语言包的四道校验只认这边的引用。
 fn emit(app: &AppHandle, mut payload: Value, job_id: Option<&str>) {
-    let text = payload.get("diagnostic")
-        .and_then(|value| serde_json::from_value::<fabric_diagnostics::Diagnostic>(value.clone()).ok())
+    let text = payload
+        .get("diagnostic")
+        .and_then(|value| {
+            serde_json::from_value::<fabric_diagnostics::Diagnostic>(value.clone()).ok()
+        })
         .map(|d| crate::i18n::t(&d.title.key))
         .unwrap_or_else(|| crate::i18n::t_worker_msg(&payload));
     if let Some(obj) = payload.as_object_mut() {
@@ -1056,7 +1076,9 @@ fn default_lora_rank() -> u32 {
     32
 }
 
-fn default_save_every_weights() -> bool { true }
+fn default_save_every_weights() -> bool {
+    true
+}
 
 pub const LORA_RANK_RANGE: (u32, u32) = (1, 256);
 
@@ -1065,13 +1087,10 @@ fn vram_gb() -> Option<u32> {
     static CACHED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
     *CACHED.get_or_init(|| {
         let mut cmd = Command::new("nvidia-smi");
-        cmd.args([
-            "--query-gpu=memory.total",
-            "--format=csv,noheader,nounits",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        cmd.args(["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -1127,7 +1146,12 @@ pub(crate) fn preflight(root: &Path, req: &TrainReq) -> Result<(), String> {
     // 范围校验放在预检里，不只放在界面的滑杆上：命令是能直接 invoke 的，而一个
     // 0 的批大小或者 1e9 的学习率不会报错，只会安静地训出一个废模型 ——
     // 几个小时之后才知道。
-    for epoch in [req.sovits_epoch, req.gpt_epoch, req.sovits_save_every, req.gpt_save_every] {
+    for epoch in [
+        req.sovits_epoch,
+        req.gpt_epoch,
+        req.sovits_save_every,
+        req.gpt_save_every,
+    ] {
         if epoch < EPOCH_RANGE.0 || epoch > EPOCH_RANGE.1 {
             return Err(crate::i18n::te("s.trainEpochRange", &epoch.to_string()));
         }
@@ -1138,7 +1162,10 @@ pub(crate) fn preflight(root: &Path, req: &TrainReq) -> Result<(), String> {
         }
     }
     if req.lora_rank < LORA_RANK_RANGE.0 || req.lora_rank > LORA_RANK_RANGE.1 {
-        return Err(crate::i18n::te("s.trainLoraRange", &req.lora_rank.to_string()));
+        return Err(crate::i18n::te(
+            "s.trainLoraRange",
+            &req.lora_rank.to_string(),
+        ));
     }
     if !(req.learning_rate.is_finite()
         && req.learning_rate >= LR_RANGE.0
@@ -1165,8 +1192,14 @@ pub(crate) fn preflight(root: &Path, req: &TrainReq) -> Result<(), String> {
     let exp_dir = exp_root(root).join(&req.exp);
     let have_slices = count_dir(&exp_dir.join("sliced")) > 0
         || STAGE_ARTIFACTS.iter().any(|a| exp_dir.join(a).exists());
-    if !(req.resume && have_slices) && !Path::new(&req.dataset).is_dir()
-        && !(Path::new(&req.dataset).is_file() && Path::new(&req.dataset).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("list"))) {
+    if !(req.resume && have_slices)
+        && !Path::new(&req.dataset).is_dir()
+        && !(Path::new(&req.dataset).is_file()
+            && Path::new(&req.dataset)
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("list")))
+    {
         return Err(crate::i18n::t("s.6c4b38602a"));
     }
     Ok(())
@@ -1364,7 +1397,6 @@ fn note_progress(log: &Path, v: &Value, progress: &mut Progress) {
     );
 }
 
-
 /// 校验训练权重目录并返回归一化路径。空值使用实验目录下的 `weights`。
 ///
 /// 必须是绝对路径：相对路径会跟着进程的 cwd 走，训了几小时最后落在谁也找不到
@@ -1388,7 +1420,13 @@ pub fn run(app: &AppHandle, root: &Path, req: TrainReq) -> Result<Value, String>
     run_queued(app, root, req, None, Some(1))
 }
 
-pub(crate) fn run_queued(app: &AppHandle, root: &Path, mut req: TrainReq, job_id: Option<&str>, attempt: Option<u32>) -> Result<Value, String> {
+pub(crate) fn run_queued(
+    app: &AppHandle,
+    root: &Path,
+    mut req: TrainReq,
+    job_id: Option<&str>,
+    attempt: Option<u32>,
+) -> Result<Value, String> {
     loop {
         let mut g = BUSY.lock().unwrap_or_else(|e| e.into_inner());
         if !*g {
@@ -1396,7 +1434,9 @@ pub(crate) fn run_queued(app: &AppHandle, root: &Path, mut req: TrainReq, job_id
             *QUEUE_JOB.lock().unwrap_or_else(|e| e.into_inner()) = job_id.map(str::to_owned);
             break;
         }
-        if job_id.is_none() { return Err(crate::i18n::t("s.fce4b463c1")); }
+        if job_id.is_none() {
+            return Err(crate::i18n::t("s.fce4b463c1"));
+        }
         drop(g);
         if job_id.is_some_and(crate::train_queue::cancelled) {
             return Err(crate::i18n::t("s.a5ffdc95ee"));
@@ -1450,7 +1490,8 @@ pub(crate) fn run_queued(app: &AppHandle, root: &Path, mut req: TrainReq, job_id
     );
     let mut progress = Progress::default();
     let slice = crate::diagnostics::LogSlice::start(&log);
-    let mut evidence = crate::diagnostics::evidence(fabric_diagnostics::Feature::Training, job_id.is_some());
+    let mut evidence =
+        crate::diagnostics::evidence(fabric_diagnostics::Feature::Training, job_id.is_some());
     evidence.job_id = job_id.map(str::to_owned);
     evidence.attempt = attempt;
     evidence.context.operation = Some(fabric_diagnostics::Operation::Train);
@@ -1458,8 +1499,12 @@ pub(crate) fn run_queued(app: &AppHandle, root: &Path, mut req: TrainReq, job_id
     let result = run_inner(app, root, &req, &log, &mut progress, job_id, &mut evidence);
     // Diagnose after the child's pipes have closed, before writing a historical outcome tail.
     let result = result.map_err(|error| {
-        if error == crate::i18n::t("s.a5ffdc95ee") { return error; }
-        if evidence.text.is_empty() { evidence.text = error; }
+        if error == crate::i18n::t("s.a5ffdc95ee") {
+            return error;
+        }
+        if evidence.text.is_empty() {
+            evidence.text = error;
+        }
         slice.append(&mut evidence);
         crate::diagnostics::encode(&crate::diagnostics::finish(&evidence))
     });
@@ -1478,10 +1523,18 @@ pub(crate) fn run_queued(app: &AppHandle, root: &Path, mut req: TrainReq, job_id
     }
     if let Err(ref e) = result {
         if e != &crate::i18n::t("s.a5ffdc95ee") {
-        let d = crate::diagnostics::from_error(fabric_diagnostics::Feature::Training, e, job_id.is_some());
-        emit(app, json!({ "phase": "error", "message": crate::i18n::t(&d.title.key),
+            let d = crate::diagnostics::from_error(
+                fabric_diagnostics::Feature::Training,
+                e,
+                job_id.is_some(),
+            );
+            emit(
+                app,
+                json!({ "phase": "error", "message": crate::i18n::t(&d.title.key),
             "message_code": d.source_code, "message_params": evidence.source_params,
-            "diagnostic": d }), job_id);
+            "diagnostic": d }),
+                job_id,
+            );
         }
     }
     release_training_slot();
@@ -1509,8 +1562,12 @@ fn run_inner(
     // 队列里的任务入队时已经换好了，不再换第二次。
     let mut dataset = req.dataset.clone();
     if job_id.is_none() {
-        let source = crate::train_queue::annotation_source(Path::new(&req.dataset)).ok().flatten();
-        if let (Some(source), Some(name)) = (source.as_ref(), source.as_ref().and_then(|s| s.file_name())) {
+        let source = crate::train_queue::annotation_source(Path::new(&req.dataset))
+            .ok()
+            .flatten();
+        if let (Some(source), Some(name)) =
+            (source.as_ref(), source.as_ref().and_then(|s| s.file_name()))
+        {
             let text = crate::train_queue::resolved_annotation(source)?;
             let resolved = paths::update_cache(root).join("train_dataset").join(name);
             if let Some(p) = resolved.parent() {
@@ -1578,7 +1635,9 @@ fn run_inner(
     if cancel_flag().load(Ordering::SeqCst) || job_id.is_some_and(crate::train_queue::cancelled) {
         return Err(crate::i18n::t("s.a5ffdc95ee"));
     }
-    let mut child: Child = cmd.spawn().map_err(|e| crate::i18n::te("s.217047672d", &(e)))?;
+    let mut child: Child = cmd
+        .spawn()
+        .map_err(|e| crate::i18n::te("s.217047672d", &(e)))?;
     *CHILD.lock().unwrap_or_else(|e| e.into_inner()) = Some(child.id());
     if cancel_flag().load(Ordering::SeqCst) {
         kill_tree(child.id());
@@ -1589,9 +1648,14 @@ fn run_inner(
     let mut done: Option<Value> = None;
     let mut fail: Option<String> = None;
     for line in BufReader::new(stdout).lines() {
-        let line = match line { Ok(line) => line, Err(error) => {
-            fail = Some(error.to_string()); kill_tree(child.id()); break;
-        }};
+        let line = match line {
+            Ok(line) => line,
+            Err(error) => {
+                fail = Some(error.to_string());
+                kill_tree(child.id());
+                break;
+            }
+        };
         if cancel_flag().load(Ordering::SeqCst) {
             kill_tree(child.id());
             let _ = child.wait();
@@ -1600,8 +1664,12 @@ fn run_inner(
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
             continue; // 不是协议行（tqdm 之类），忽略
         };
-        if let Some(stage) = v["stage"].as_str() { evidence.stage = Some(stage.into()); }
-        if v["phase"] == "error" { crate::diagnostics::worker(evidence, &v); }
+        if let Some(stage) = v["stage"].as_str() {
+            evidence.stage = Some(stage.into());
+        }
+        if v["phase"] == "error" {
+            crate::diagnostics::worker(evidence, &v);
+        }
         note_progress(log, &v, progress);
         match v.get("phase").and_then(|x| x.as_str()).unwrap_or("") {
             "error" => {
@@ -1610,10 +1678,14 @@ fn run_inner(
             "done" => done = Some(v.clone()),
             _ => {}
         }
-        if v["phase"] != "error" { emit(app, v, job_id); }
+        if v["phase"] != "error" {
+            emit(app, v, job_id);
+        }
     }
 
-    let st = child.wait().map_err(|e| crate::i18n::te("s.d21a4981b7", &(e)))?;
+    let st = child
+        .wait()
+        .map_err(|e| crate::i18n::te("s.d21a4981b7", &(e)))?;
     if cancel_flag().load(Ordering::SeqCst) {
         return Err(crate::i18n::t("s.a5ffdc95ee"));
     }
@@ -1622,7 +1694,11 @@ fn run_inner(
         return Err(e);
     }
     if !st.success() {
-        return Err(crate::i18n::t2("s.7803aff201", &st.code().unwrap_or(-1), &req.exp.trim()));
+        return Err(crate::i18n::t2(
+            "s.7803aff201",
+            &st.code().unwrap_or(-1),
+            &req.exp.trim(),
+        ));
     }
     let d = done.ok_or(crate::i18n::t("s.7dc4ea39fd"))?;
     // 预处理/特征提取可能在 TEMP 落中间文件。
@@ -1674,7 +1750,11 @@ mod tests {
         std::fs::write(exp.join("5-wav32k").join("a.wav"), vec![0u8; 300]).unwrap();
         std::fs::write(exp.join("2-name2text.txt"), vec![0u8; 20]).unwrap();
         std::fs::write(exp.join("logs_s2").join("G_100.pth"), vec![0u8; 200]).unwrap();
-        std::fs::write(exp.join("logs_s2").join("eval").join("D_100.pth"), vec![0u8; 100]).unwrap();
+        std::fs::write(
+            exp.join("logs_s2").join("eval").join("D_100.pth"),
+            vec![0u8; 100],
+        )
+        .unwrap();
         std::fs::write(exp.join("logs_s1").join("epoch=8.ckpt"), vec![0u8; 100]).unwrap();
         std::fs::write(exp.join("train.log"), vec![0u8; 5]).unwrap();
         std::fs::write(models.join("miku.pth"), vec![0u8; 999]).unwrap();
@@ -1691,12 +1771,18 @@ mod tests {
         assert_eq!(freed, 400);
         assert!(!exp.join("logs_s2").join("G_100.pth").exists());
         assert!(!exp.join("logs_s1").join("epoch=8.ckpt").exists());
-        assert!(exp.join("5-wav32k").join("a.wav").is_file(), "没勾的类别不能动");
+        assert!(
+            exp.join("5-wav32k").join("a.wav").is_file(),
+            "没勾的类别不能动"
+        );
         assert!(models.join("miku.pth").is_file(), "训好的角色永远不动");
         assert!(exp.join("train.log").is_file(), "日志永远不动");
 
         // 认不出来的类别名直接忽略，不做任何事。
-        assert_eq!(cleanup_apply(&root, "miku", &["everything".to_string()]).unwrap(), 0);
+        assert_eq!(
+            cleanup_apply(&root, "miku", &["everything".to_string()]).unwrap(),
+            0
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1716,7 +1802,11 @@ mod tests {
         std::fs::write(exp.join("3-bert").join("a.pt"), vec![0u8; 50]).unwrap();
         std::fs::write(exp.join("2-name2text.txt"), b"x").unwrap();
         // 这两样不可再生，绝不能碰。
-        std::fs::write(exp.join("logs_s2_v2ProPlus").join("G_2333.pth"), b"checkpoint").unwrap();
+        std::fs::write(
+            exp.join("logs_s2_v2ProPlus").join("G_2333.pth"),
+            b"checkpoint",
+        )
+        .unwrap();
         std::fs::write(exp.join("train.log"), b"log").unwrap();
 
         assert_eq!(stage_artifact_bytes(&exp), 151);
@@ -1849,7 +1939,9 @@ mod tests {
         // 断言里两次取文案可能落在不同语言上（实测到过法语 vs 韩语）。
         let _g = crate::i18n::testing::pin("zh-CN");
         // 这些字符不拦，用户会在训练跑了半小时之后收到一个建目录失败。
-        for bad in ["", "  ", "a/b", "a\\b", "c:d", "x?y", "*", ".hidden", "mute"] {
+        for bad in [
+            "", "  ", "a/b", "a\\b", "c:d", "x?y", "*", ".hidden", "mute",
+        ] {
             assert!(validate_name(bad).is_err(), "should reject {bad:?}");
         }
         for ok in ["小明", "my voice", "voice-2026_v2"] {
@@ -1867,7 +1959,10 @@ mod tests {
         std::fs::create_dir_all(crate::train::exp_root(&base).join("mute")).unwrap();
         std::fs::create_dir_all(crate::train::exp_root(&base).join("小明").join("sliced")).unwrap();
         std::fs::write(
-            crate::train::exp_root(&base).join("小明").join("sliced").join("a.wav"),
+            crate::train::exp_root(&base)
+                .join("小明")
+                .join("sliced")
+                .join("a.wav"),
             b"x",
         )
         .unwrap();
@@ -1983,15 +2078,42 @@ mod tests {
         // 一个 0 的批大小或者 1e9 的学习率，而那两样不会报错，只会安静地
         // 训出一个废模型。
         for bad in [
-            TrainReq { version: "v3".into(), ..ok() },
-            TrainReq { sovits_epoch: 0, ..ok() },
-            TrainReq { gpt_epoch: EPOCH_RANGE.1 + 1, ..ok() },
-            TrainReq { sovits_batch: 0, ..ok() },
-            TrainReq { gpt_batch: BATCH_RANGE.1 + 1, ..ok() },
-            TrainReq { lora_rank: 0, ..ok() },
-            TrainReq { learning_rate: 0.0, ..ok() },
-            TrainReq { learning_rate: 1.0, ..ok() },
-            TrainReq { learning_rate: f64::NAN, ..ok() },
+            TrainReq {
+                version: "v3".into(),
+                ..ok()
+            },
+            TrainReq {
+                sovits_epoch: 0,
+                ..ok()
+            },
+            TrainReq {
+                gpt_epoch: EPOCH_RANGE.1 + 1,
+                ..ok()
+            },
+            TrainReq {
+                sovits_batch: 0,
+                ..ok()
+            },
+            TrainReq {
+                gpt_batch: BATCH_RANGE.1 + 1,
+                ..ok()
+            },
+            TrainReq {
+                lora_rank: 0,
+                ..ok()
+            },
+            TrainReq {
+                learning_rate: 0.0,
+                ..ok()
+            },
+            TrainReq {
+                learning_rate: 1.0,
+                ..ok()
+            },
+            TrainReq {
+                learning_rate: f64::NAN,
+                ..ok()
+            },
         ] {
             assert!(preflight(&base, &bad).is_err(), "{bad:?} 应当被拒");
         }
@@ -2065,7 +2187,9 @@ mod tests {
             while let Some(i) = src[at..].find(pat) {
                 let head = at + i + pat.len();
                 at = head;
-                let Some(close) = src[head..].find(')') else { break };
+                let Some(close) = src[head..].find(')') else {
+                    break;
+                };
                 out.push(
                     src[head..head + close]
                         .split('"')
@@ -2109,7 +2233,11 @@ mod tests {
         codes.retain(|c| is_code(c));
         codes.sort();
         codes.dedup();
-        assert!(codes.len() > 20, "只认出 {} 个 code，正则多半失效了", codes.len());
+        assert!(
+            codes.len() > 20,
+            "只认出 {} 个 code，正则多半失效了",
+            codes.len()
+        );
 
         let _g = crate::i18n::testing::pin("zh-CN");
         let mut missing: Vec<String> = Vec::new();
@@ -2166,7 +2294,10 @@ mod tests {
         assert_eq!(progress.stage, "error");
         let body = std::fs::read_to_string(&log).unwrap();
         assert!(body.contains("stage=sovits 0/24"), "{body}");
-        assert!(body.contains("checkpoint"), "checkpoint 行要原样落盘：{body}");
+        assert!(
+            body.contains("checkpoint"),
+            "checkpoint 行要原样落盘：{body}"
+        );
 
         let _ = std::fs::remove_dir_all(log.parent().unwrap());
     }
@@ -2189,8 +2320,7 @@ mod tests {
         )
         .expect("train_worker.py");
         let pack = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../i18n/locales/zh-CN.json"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../i18n/locales/zh-CN.json"),
         )
         .expect("zh-CN.json");
         let v: Value = serde_json::from_str(&pack).expect("zh-CN.json 不是合法 JSON");
@@ -2217,17 +2347,29 @@ mod tests {
     fn the_bundled_defaults_pass_preflight_ranges() {
         let payload = Path::new(env!("CARGO_MANIFEST_DIR")).join("engine-payload");
         let list = train_versions(&payload);
-        assert!(!list.is_empty(), "版本表为空：先跑 prepare_engine_payload.py --versions");
+        assert!(
+            !list.is_empty(),
+            "版本表为空：先跑 prepare_engine_payload.py --versions"
+        );
         assert!(list.contains(&default_version(&payload)));
         for v in versions_status(&payload) {
             let d = &v["defaults"];
-            for (part, keys) in [("sovits", ["epochs", "save_every"]), ("gpt", ["epochs", "save_every"])] {
+            for (part, keys) in [
+                ("sovits", ["epochs", "save_every"]),
+                ("gpt", ["epochs", "save_every"]),
+            ] {
                 for k in keys {
                     let n = d[part][k].as_u64().unwrap() as u32;
-                    assert!((EPOCH_RANGE.0..=EPOCH_RANGE.1).contains(&n), "{v} {part}.{k}");
+                    assert!(
+                        (EPOCH_RANGE.0..=EPOCH_RANGE.1).contains(&n),
+                        "{v} {part}.{k}"
+                    );
                 }
                 let b = d[part]["batch"].as_u64().unwrap() as u32;
-                assert!((BATCH_RANGE.0..=BATCH_RANGE.1).contains(&b), "{v} {part}.batch");
+                assert!(
+                    (BATCH_RANGE.0..=BATCH_RANGE.1).contains(&b),
+                    "{v} {part}.batch"
+                );
             }
             let lr = d["sovits"]["learning_rate"].as_f64().unwrap();
             assert!(LR_RANGE.0 <= lr && lr <= LR_RANGE.1);
@@ -2252,7 +2394,11 @@ mod tests {
         std::fs::write(root.join("audio/selected.wav"), [0u8; 17]).unwrap();
         std::fs::write(root.join("audio/unrelated.wav"), [0u8; 23]).unwrap();
         let selected = root.join("voice.LIST");
-        std::fs::write(&selected, "audio/selected.wav|speaker|zh|text\naudio/missing.wav|speaker|zh|missing\n").unwrap();
+        std::fs::write(
+            &selected,
+            "audio/selected.wav|speaker|zh|text\naudio/missing.wav|speaker|zh|missing\n",
+        )
+        .unwrap();
         let stats = scan_dataset(&selected);
         assert_eq!(stats["files"], 1);
         assert_eq!(stats["total_bytes"], 17);
@@ -2261,5 +2407,4 @@ mod tests {
         assert_eq!(inspected, vec![root.join("audio/selected.wav")]);
         let _ = std::fs::remove_dir_all(root);
     }
-
 }

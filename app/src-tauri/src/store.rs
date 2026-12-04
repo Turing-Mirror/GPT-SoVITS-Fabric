@@ -14,7 +14,8 @@ use tauri::{AppHandle, Emitter};
 use crate::download::{self, DownloadKind, DownloadRequest};
 use crate::paths;
 
-const CNB_RAW_MAIN: &str = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main";
+const CNB_RAW_MAIN: &str =
+    "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main";
 
 #[cfg(test)]
 #[path = "store_cover_tests.rs"]
@@ -52,7 +53,8 @@ fn voice_download_urls(root: &Path, url: &str, sha: &str) -> Vec<String> {
         .collect::<String>()
         .to_ascii_lowercase();
     let is_cnb = reqwest::Url::parse(url).ok().is_some_and(|url| {
-        url.host_str().is_some_and(|host| host == "cnb.cool" || host.ends_with(".cnb.cool"))
+        url.host_str()
+            .is_some_and(|host| host == "cnb.cool" || host.ends_with(".cnb.cool"))
     });
     if sha.len() == 64 && is_cnb {
         for base in crate::mirrors::lfs_bases(root) {
@@ -155,7 +157,10 @@ fn parse_voice_entry(d: &Value, force_official: Option<bool>) -> Option<Value> {
         if let Some(b) = v.as_bool() {
             official = b;
         } else if let Some(s) = v.as_str() {
-            official = !matches!(s.to_ascii_lowercase().as_str(), "0" | "false" | "no" | "n" | "");
+            official = !matches!(
+                s.to_ascii_lowercase().as_str(),
+                "0" | "false" | "no" | "n" | ""
+            );
         }
     }
     let author = d
@@ -334,8 +339,7 @@ fn is_voice_installed(root: &Path, voice_id: &str) -> bool {
         return false;
     }
     let dir = paths::user_data(root).join("characters").join(id);
-    dir.join("models").join("sovits.pth").is_file()
-        && dir.join("models").join("gpt.ckpt").is_file()
+    dir.join("models").join("sovits.pth").is_file() && dir.join("models").join("gpt.ckpt").is_file()
 }
 
 /// Fetch / merge online catalog; annotate installed flags.
@@ -403,7 +407,14 @@ pub fn fetch_store_catalog(root: &Path, prefer_remote: bool) -> Value {
     if let Some(obj) = cat.as_object_mut() {
         obj.insert("fetch_error".into(), json!(fetch_error));
         if !fetch_error.is_empty() {
-            obj.insert("diagnostic".into(), json!(crate::diagnostics::from_error(fabric_diagnostics::Feature::Store, &fetch_error, false)));
+            obj.insert(
+                "diagnostic".into(),
+                json!(crate::diagnostics::from_error(
+                    fabric_diagnostics::Feature::Store,
+                    &fetch_error,
+                    false
+                )),
+            );
         }
     }
 
@@ -417,10 +428,7 @@ pub fn fetch_store_catalog(root: &Path, prefer_remote: bool) -> Value {
                         .and_then(|x| x.as_str())
                         .unwrap_or("")
                         .to_string();
-                    obj.insert(
-                        "installed".into(),
-                        json!(is_voice_installed(root, &id)),
-                    );
+                    obj.insert("installed".into(), json!(is_voice_installed(root, &id)));
                     let origin = obj
                         .get("origin")
                         .and_then(|x| x.as_str())
@@ -509,8 +517,13 @@ pub fn resolve_covers(root: &Path, urls: &[String]) -> Map<String, Value> {
 fn resolve_cover_url(root: &Path, url: &str) -> Result<String, String> {
     let mut client = None;
     resolve_cover_with(root, url, |candidate| {
-        if client.is_none() { client = Some(cover_client()?); }
-        fetch_cover_bytes(client.as_ref().expect("initialized cover client"), candidate)
+        if client.is_none() {
+            client = Some(cover_client()?);
+        }
+        fetch_cover_bytes(
+            client.as_ref().expect("initialized cover client"),
+            candidate,
+        )
     })
 }
 
@@ -530,7 +543,7 @@ fn resolve_cover_with(
     }
     let dest = cover_cache_path(root, url);
     let dir = dest.parent().expect("cover cache directory");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let key = hex::encode(sha2::Sha256::digest(url.as_bytes()));
     if cached_cover_is_image(&dest) {
         return Ok(dest.to_string_lossy().into_owned());
@@ -541,7 +554,9 @@ fn resolve_cover_with(
         match fetch(&cand).and_then(|bytes| {
             if bytes.len() as u64 > crate::config::cover_max_bytes() || !cover_image_magic(&bytes) {
                 Err("Invalid cover image".into())
-            } else { Ok(bytes) }
+            } else {
+                Ok(bytes)
+            }
         }) {
             Ok(bytes) => {
                 let tmp = dir.join(format!("{}.tmp", &key[..24]));
@@ -555,10 +570,7 @@ fn resolve_cover_with(
     local_banner_for_hint(root, url).ok_or(last_err)
 }
 
-fn fetch_cover_bytes(
-    client: &reqwest::blocking::Client,
-    url: &str,
-) -> Result<Vec<u8>, String> {
+fn fetch_cover_bytes(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, String> {
     crate::config::remote_cover_url(url).ok_or("Remote cover URL is not allowed")?;
     let resp = client.get(url).send().map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -575,16 +587,24 @@ fn cover_client() -> Result<reqwest::blocking::Client, String> {
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if crate::config::remote_cover_url(attempt.url().as_str()).is_none() {
                 attempt.error("Remote cover redirect is not allowed")
-            } else { redirects.redirect(attempt) }
+            } else {
+                redirects.redirect(attempt)
+            }
         }))
-        .build().map_err(|e| e.to_string())
+        .build()
+        .map_err(|e| e.to_string())
 }
 
 fn read_cover_bytes(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let mut bytes = Vec::new();
-    reader.take(limit.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > limit { return Err("Cover exceeds configured byte limit".into()); }
+    reader
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit {
+        return Err("Cover exceeds configured byte limit".into());
+    }
     Ok(bytes)
 }
 
@@ -593,16 +613,24 @@ fn cover_image_magic(bytes: &[u8]) -> bool {
 }
 
 fn cover_image_extension(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(b"\xff\xd8\xff") { Some("jpg") }
-    else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { Some("png") }
-    else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") { Some("gif") }
-    else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") { Some("webp") }
-    else { None }
+    if bytes.starts_with(b"\xff\xd8\xff") {
+        Some("jpg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("webp")
+    } else {
+        None
+    }
 }
 
 fn cover_cache_path(root: &Path, url: &str) -> PathBuf {
     let key = hex::encode(sha2::Sha256::digest(url.as_bytes()));
-    paths::user_data(root).join("cover_cache").join(format!("{}.jpg", &key[..24]))
+    paths::user_data(root)
+        .join("cover_cache")
+        .join(format!("{}.jpg", &key[..24]))
 }
 
 fn is_remote_cover(value: &str) -> bool {
@@ -613,16 +641,24 @@ fn is_remote_cover(value: &str) -> bool {
 
 /// Install and startup share the cache, URL policy, bounded reader and image types.
 /// On failure the caller keeps the URL, so cache retries and the next start still work.
-pub(crate) fn localize_role_cover(root: &Path, dir: &Path, cfg: &mut Value) -> Result<bool, String> {
+pub(crate) fn localize_role_cover(
+    root: &Path,
+    dir: &Path,
+    cfg: &mut Value,
+) -> Result<bool, String> {
     localize_role_cover_with(root, dir, cfg, |url| resolve_cover_url(root, url))
 }
 
 fn localize_role_cover_with(
-    root: &Path, dir: &Path, cfg: &mut Value,
+    root: &Path,
+    dir: &Path,
+    cfg: &mut Value,
     mut resolve: impl FnMut(&str) -> Result<String, String>,
 ) -> Result<bool, String> {
     let cover = cfg["cover"].as_str().unwrap_or_default().to_string();
-    if !is_remote_cover(cover.trim()) { return Ok(false); }
+    if !is_remote_cover(cover.trim()) {
+        return Ok(false);
+    }
     if crate::config::remote_cover_url(&cover).is_none() {
         cfg["cover"] = json!("");
         return Ok(true);
@@ -634,33 +670,59 @@ fn localize_role_cover_with(
     }
     // Migration must prefer the exact URL key, before filename-based banner hints.
     let cached = cover_cache_path(root, &cover);
-    let source = if cached_cover_is_image(&cached) { cached }
-        else { PathBuf::from(resolve(&cover)?) };
-    let bytes = read_cover_bytes(fs::File::open(source).map_err(|e| e.to_string())?, crate::config::cover_max_bytes())?;
+    let source = if cached_cover_is_image(&cached) {
+        cached
+    } else {
+        PathBuf::from(resolve(&cover)?)
+    };
+    let bytes = read_cover_bytes(
+        fs::File::open(source).map_err(|e| e.to_string())?,
+        crate::config::cover_max_bytes(),
+    )?;
     let ext = cover_image_extension(&bytes).ok_or("Invalid cover image")?;
     let name = format!("cover.{ext}");
     let temp = dir.join(format!(".cover-{}.tmp", crate::role_assets::unique()));
     let saved = fs::write(&temp, &bytes).and_then(|_| fs::rename(&temp, dir.join(&name)));
-    if saved.is_err() { let _ = fs::remove_file(&temp); }
+    if saved.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
     saved.map_err(|e| e.to_string())?;
     cfg["cover"] = json!(name);
     Ok(true)
 }
 
 fn migrate_role_covers_with(
-    root: &Path, mut resolve: impl FnMut(&str) -> Result<String, String>,
+    root: &Path,
+    mut resolve: impl FnMut(&str) -> Result<String, String>,
 ) -> usize {
     let mut changed = 0;
-    for entry in fs::read_dir(crate::synth::characters_dir(root)).into_iter().flatten().flatten() {
+    for entry in fs::read_dir(crate::synth::characters_dir(root))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
         let dir = entry.path();
-        let Ok(mut cfg) = crate::characters::read_cfg(&dir) else { continue; };
+        let Ok(mut cfg) = crate::characters::read_cfg(&dir) else {
+            continue;
+        };
         let original = cfg["cover"].clone();
-        if !matches!(localize_role_cover_with(root, &dir, &mut cfg, &mut resolve), Ok(true)) { continue; }
+        if !matches!(
+            localize_role_cover_with(root, &dir, &mut cfg, &mut resolve),
+            Ok(true)
+        ) {
+            continue;
+        }
         // A download may take time. Preserve edits made while it was in flight.
-        let Ok(mut latest) = crate::characters::read_cfg(&dir) else { continue; };
-        if latest["cover"] != original { continue; }
+        let Ok(mut latest) = crate::characters::read_cfg(&dir) else {
+            continue;
+        };
+        if latest["cover"] != original {
+            continue;
+        }
         latest["cover"] = cfg["cover"].clone();
-        if crate::characters::write_cfg(&dir, &latest).is_ok() { changed += 1; }
+        if crate::characters::write_cfg(&dir, &latest).is_ok() {
+            changed += 1;
+        }
     }
     changed
 }
@@ -670,14 +732,23 @@ pub(crate) fn start_role_cover_migration(app: &AppHandle, root: PathBuf) {
     tauri::async_runtime::spawn_blocking(move || {
         let changed = migrate_role_covers_with(&root, |url| resolve_cover_url(&root, url));
         crate::logging::shell_log!("role cover migration: {changed} updated");
-        if changed > 0 { let _ = app.emit("roles-changed", ()); }
+        if changed > 0 {
+            let _ = app.emit("roles-changed", ());
+        }
     });
 }
 
 fn cached_cover_is_image(path: &Path) -> bool {
     use std::io::Read;
-    let Ok(file) = fs::File::open(path) else { return false; };
-    if !file.metadata().is_ok_and(|m| m.len() <= crate::config::cover_max_bytes()) { return false; }
+    let Ok(file) = fs::File::open(path) else {
+        return false;
+    };
+    if !file
+        .metadata()
+        .is_ok_and(|m| m.len() <= crate::config::cover_max_bytes())
+    {
+        return false;
+    }
     let mut header = Vec::new();
     file.take(12).read_to_end(&mut header).is_ok() && cover_image_magic(&header)
 }
@@ -695,12 +766,7 @@ fn cover_download_candidates(url: &str) -> Vec<String> {
 }
 
 fn banner_file_name(hint: &str) -> Option<String> {
-    let name = hint
-        .rsplit(['/', '\\'])
-        .next()?
-        .split('?')
-        .next()?
-        .trim();
+    let name = hint.rsplit(['/', '\\']).next()?.split('?').next()?.trim();
     if name.is_empty() || name.contains("..") {
         return None;
     }
@@ -816,80 +882,101 @@ pub fn install_voice_pack_zip(
     official: bool,
     entry: Option<&Value>,
 ) -> Result<Value, String> {
-    install_voice_pack_zip_with(root, zip_path, voice_id, display_name, official, entry,
-        |dir, cfg| { let _ = localize_role_cover(root, dir, cfg); })
+    install_voice_pack_zip_with(
+        root,
+        zip_path,
+        voice_id,
+        display_name,
+        official,
+        entry,
+        |dir, cfg| {
+            let _ = localize_role_cover(root, dir, cfg);
+        },
+    )
 }
 
 fn install_voice_pack_zip_with(
-    root: &Path, zip_path: &Path, voice_id: &str, display_name: &str,
-    official: bool, entry: Option<&Value>, localize: impl FnOnce(&Path, &mut Value),
+    root: &Path,
+    zip_path: &Path,
+    voice_id: &str,
+    display_name: &str,
+    official: bool,
+    entry: Option<&Value>,
+    localize: impl FnOnce(&Path, &mut Value),
 ) -> Result<Value, String> {
     if !zip_path.is_file() {
         return Err(crate::i18n::te("s.760364197e", &(zip_path.display())));
     }
     let role_id = entry.and_then(crate::community_catalog::version_role_id);
-    crate::characters::install_zip_prepared(root, zip_path, role_id.as_deref(), |dir, id, config| {
-        let bundled = crate::characters::bundled_cover(dir, config);
-        let cfg = config.as_object_mut().expect("validated role config");
-        if let Some(ref name) = bundled { cfg.insert("cover".into(), json!(name)); }
+    crate::characters::install_zip_prepared(
+        root,
+        zip_path,
+        role_id.as_deref(),
+        |dir, id, config| {
+            let bundled = crate::characters::bundled_cover(dir, config);
+            let cfg = config.as_object_mut().expect("validated role config");
+            if let Some(ref name) = bundled {
+                cfg.insert("cover".into(), json!(name));
+            }
 
-        if !display_name.is_empty() {
-            cfg.insert("name".into(), json!(display_name));
-        }
-        if !voice_id.is_empty() {
-            cfg.insert("catalog_id".into(), json!(voice_id));
-        }
-        if let Some(version) = entry.and_then(|e| e.get("community_version_id")) {
-            cfg.insert("community_version_id".into(), version.clone());
-        }
-        cfg.insert("id".into(), json!(id));
-        cfg.insert(
-            "source".into(),
-            json!(if official { "online_pack" } else { "thirdparty_pack" }),
-        );
-        cfg.insert("fabric_official".into(), json!(official));
+            if !display_name.is_empty() {
+                cfg.insert("name".into(), json!(display_name));
+            }
+            if !voice_id.is_empty() {
+                cfg.insert("catalog_id".into(), json!(voice_id));
+            }
+            if let Some(version) = entry.and_then(|e| e.get("community_version_id")) {
+                cfg.insert("community_version_id".into(), version.clone());
+            }
+            cfg.insert("id".into(), json!(id));
+            cfg.insert(
+                "source".into(),
+                json!(if official {
+                    "online_pack"
+                } else {
+                    "thirdparty_pack"
+                }),
+            );
+            cfg.insert("fabric_official".into(), json!(official));
 
-        if let Some(e) = entry {
-            for k in [
-                "author",
-                "author_url",
-                "source_url",
-                "released",
-                "date",
-                "series",
-                "group",
-                "name_en",
-                "name_ja",
-                "name_zh_hant",
-                "series_en",
-                "series_ja",
-                "series_zh_hant",
-            ] {
-                // 包里已经写了的不覆盖：作者自己填的比清单里我们转录的更可信。
-                if cfg.get(k).and_then(|v| v.as_str()).unwrap_or("").is_empty() {
-                    if let Some(v) = e.get(k).filter(|v| !v.as_str().unwrap_or("").is_empty()) {
-                        cfg.insert(k.to_string(), v.clone());
+            if let Some(e) = entry {
+                for k in [
+                    "author",
+                    "author_url",
+                    "source_url",
+                    "released",
+                    "date",
+                    "series",
+                    "group",
+                    "name_en",
+                    "name_ja",
+                    "name_zh_hant",
+                    "series_en",
+                    "series_ja",
+                    "series_zh_hant",
+                ] {
+                    // 包里已经写了的不覆盖：作者自己填的比清单里我们转录的更可信。
+                    if cfg.get(k).and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+                        if let Some(v) = e.get(k).filter(|v| !v.as_str().unwrap_or("").is_empty()) {
+                            cfg.insert(k.to_string(), v.clone());
+                        }
+                    }
+                }
+                let cover = cfg.get("cover").and_then(Value::as_str).unwrap_or_default();
+                if bundled.is_none() && !is_remote_cover(cover.trim()) {
+                    if let Some(v) = entry_cover(e) {
+                        cfg.insert("cover".into(), v);
                     }
                 }
             }
-            let cover = cfg.get("cover").and_then(Value::as_str).unwrap_or_default();
-            if bundled.is_none() && !is_remote_cover(cover.trim()) {
-                if let Some(v) = entry_cover(e) {
-                    cfg.insert("cover".into(), v);
-                }
-            }
-        }
 
-        localize(dir, config);
-    })
+            localize(dir, config);
+        },
+    )
 }
 
 /// Download + install one catalog voice entry.
-pub fn install_voice_entry(
-    app: AppHandle,
-    root: PathBuf,
-    entry: Value,
-) -> Result<Value, String> {
+pub fn install_voice_entry(app: AppHandle, root: PathBuf, entry: Value) -> Result<Value, String> {
     let id = entry
         .get("id")
         .and_then(|v| v.as_str())
@@ -909,14 +996,24 @@ pub fn install_voice_entry(
         .get("official")
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-    let community = entry.get("community_file_id").and_then(Value::as_str).is_some();
+    let community = entry
+        .get("community_file_id")
+        .and_then(Value::as_str)
+        .is_some();
     let pack_url = if community {
         crate::community_catalog::download_url(&root, &entry)
             .inspect_err(|_| crate::community_catalog::report_failure(&root, &entry))?
     } else {
-        entry.get("pack_url").and_then(Value::as_str).filter(|url| !url.is_empty())
+        entry
+            .get("pack_url")
+            .and_then(Value::as_str)
+            .filter(|url| !url.is_empty())
             .map(str::to_owned)
-            .or_else(|| crate::catalog::download_urls(&entry, Vec::new()).into_iter().next())
+            .or_else(|| {
+                crate::catalog::download_urls(&entry, Vec::new())
+                    .into_iter()
+                    .next()
+            })
             .unwrap_or_default()
     };
     let sha = entry
@@ -939,7 +1036,11 @@ pub fn install_voice_entry(
 
     crate::logging::shell_log!(format!(
         "store install start id={id} official={official} form={} size={size}",
-        if !pack_url.is_empty() { "pack" } else { "files" }
+        if !pack_url.is_empty() {
+            "pack"
+        } else {
+            "files"
+        }
     ));
 
     let emit = |phase: &str, done: u64, total: u64, message: &str| {
@@ -949,7 +1050,12 @@ pub fn install_voice_entry(
         );
     };
 
-    emit("start", 0, size.max(1), &crate::i18n::te("s.1cf582864a", &(name)));
+    emit(
+        "start",
+        0,
+        size.max(1),
+        &crate::i18n::te("s.1cf582864a", &(name)),
+    );
 
     // 第三方一律先落暂存区，下完不装 —— .pth 是 pickle，加载即执行代码，
     // 而它来自社区站点不是我们的仓库。哈希只能证明「下到的就是清单里那个」，
@@ -961,7 +1067,12 @@ pub fn install_voice_entry(
         let vid = safe_model_dir_name(if id.is_empty() { &name } else { &id })?;
         let community_stage = crate::community_catalog::version_role_id(&entry);
         let cache = if stage_only {
-            staged_dir(&root, community_stage.as_deref().unwrap_or(if id.is_empty() { &name } else { &id }))?
+            staged_dir(
+                &root,
+                community_stage
+                    .as_deref()
+                    .unwrap_or(if id.is_empty() { &name } else { &id }),
+            )?
         } else {
             paths::update_cache(&root).join("voice_packs")
         };
@@ -1103,23 +1214,42 @@ pub fn discard_staged(root: &Path, voice_id: &str) -> Result<(), String> {
 /// 把暂存的文件真正装进音色库。
 ///
 /// `entry` 还是清单里那一条 —— 名字、标签、index 地址都在里面，装的时候要用。
-pub fn install_staged(
-    app: AppHandle,
-    root: PathBuf,
-    entry: Value,
-) -> Result<Value, String> {
-    let id = entry.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let name = entry.get("name").and_then(|v| v.as_str()).unwrap_or(&id).to_string();
-    let tag = entry.get("tag").and_then(|v| v.as_str()).unwrap_or(&crate::i18n::t("s.c4301894a2")).to_string();
-    let official = entry.get("official").and_then(|v| v.as_bool()).unwrap_or(false);
+pub fn install_staged(app: AppHandle, root: PathBuf, entry: Value) -> Result<Value, String> {
+    let id = entry
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let name = entry
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&id)
+        .to_string();
+    let tag = entry
+        .get("tag")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&crate::i18n::t("s.c4301894a2"))
+        .to_string();
+    let official = entry
+        .get("official")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
 
     let community_stage = crate::community_catalog::version_role_id(&entry);
-    let dir = staged_dir(&root, community_stage.as_deref().unwrap_or(if id.is_empty() { &name } else { &id }))?;
+    let dir = staged_dir(
+        &root,
+        community_stage
+            .as_deref()
+            .unwrap_or(if id.is_empty() { &name } else { &id }),
+    )?;
     let payload = match staged_payload(&dir) {
         Some(p) => p,
         // 目录不是空的但找不到 zip：用户丢进来的是裸权重或别的文件，
         // 不是这个角色包生态里的东西，直说而不是报「没文件」。
-        None if fs::read_dir(&dir).map(|mut r| r.next().is_some()).unwrap_or(false) => {
+        None if fs::read_dir(&dir)
+            .map(|mut r| r.next().is_some())
+            .unwrap_or(false) =>
+        {
             return Err(crate::i18n::t("s.stagedNotRolePack"));
         }
         None => return Err(crate::i18n::t("s.361cb27e7b")),
@@ -1134,7 +1264,10 @@ pub fn install_staged(
     };
     emit("extract", &crate::i18n::t("s.e0ce99ef5b"));
     if community_stage.is_some() {
-        let expected = entry.get("sha256").and_then(Value::as_str).unwrap_or_default();
+        let expected = entry
+            .get("sha256")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         download::verify_sha256(&payload, expected)?;
     }
 
@@ -1158,9 +1291,6 @@ pub fn cancel_store_download(id: &str) {
     }
 }
 
-
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1171,10 +1301,14 @@ mod tests {
         let url = "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/commit/voice.zip";
         assert_eq!(voice_download_urls(&root, url, &"a".repeat(64)), vec![url]);
         let fallback = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-roles/voice.zip";
-        let entry = parse_voice_entry(&json!({"id": "mirror-role", "urls": [url, fallback]}), None).unwrap();
+        let entry = parse_voice_entry(&json!({"id": "mirror-role", "urls": [url, fallback]}), None)
+            .unwrap();
         assert_eq!(entry["pack_url"], url);
         assert_eq!(entry["urls"], json!([url, fallback]));
-        let urls = crate::catalog::download_urls(&entry, voice_download_urls(&root, fallback, &"a".repeat(64)));
+        let urls = crate::catalog::download_urls(
+            &entry,
+            voice_download_urls(&root, fallback, &"a".repeat(64)),
+        );
         assert_eq!(&urls[..2], &[url, fallback]);
         assert_eq!(urls.len(), 3);
     }
@@ -1294,7 +1428,10 @@ mod tests {
             "Тихая Анон"
         );
         // 没有译文的语言落回中文主名，不是空字符串。
-        assert_eq!(crate::i18n::pick_str_locale(&out, "name", "zh-CN"), "千早爱音");
+        assert_eq!(
+            crate::i18n::pick_str_locale(&out, "name", "zh-CN"),
+            "千早爱音"
+        );
         assert_eq!(
             crate::i18n::pick_str_locale(&out, "description", "en-US"),
             "From the official download"
@@ -1505,7 +1642,8 @@ mod tests {
         {
             let f = std::fs::File::create(&zip_path).unwrap();
             let mut w = zip::ZipWriter::new(f);
-            let o = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let o =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
             w.start_file("config.json", o).unwrap();
             w.write_all(r#"{"id":"Yuzu","name":"柚子","version":"v2ProPlus"}"#.as_bytes())
                 .unwrap();
@@ -1527,7 +1665,10 @@ mod tests {
         assert_eq!(info["id"], json!("yuzu"));
 
         let dir = crate::synth::characters_dir(&root).join("yuzu");
-        assert!(dir.join("models/sovits.pth").is_file(), "落点必须是 characters");
+        assert!(
+            dir.join("models/sovits.pth").is_file(),
+            "落点必须是 characters"
+        );
         assert!(dir.join("models/gpt.ckpt").is_file());
         assert!(
             !paths::user_data(&root).join("models").join("yuzu").exists(),
@@ -1558,21 +1699,32 @@ mod tests {
         let url = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/covers/tp-yuuka.jpg";
         let c = cover_download_candidates(url);
         assert_eq!(c[0], url);
-        assert!(c.iter().any(|u| u.ends_with("/ch-banner/tp-yuuka.jpg")), "{c:?}");
+        assert!(
+            c.iter().any(|u| u.ends_with("/ch-banner/tp-yuuka.jpg")),
+            "{c:?}"
+        );
     }
 
     #[test]
     fn remote_covers_only_load_shared_catalog_https_hosts() {
-        let policy: Value = serde_json::from_str(include_str!("../../config/cover-policy.json")).unwrap();
+        let policy: Value =
+            serde_json::from_str(include_str!("../../config/cover-policy.json")).unwrap();
         let root = crate::testutil::scratch("allowed-role-covers");
         fs::create_dir_all(&root).unwrap();
         for host in policy["allowedHosts"].as_array().unwrap() {
             let url = format!("https://{}/image.gif", host.as_str().unwrap());
             let mut calls = 0;
-            let path = resolve_cover_with(&root, &url, |_| { calls += 1; Ok(b"GIF89a fixture".to_vec()) }).unwrap();
+            let path = resolve_cover_with(&root, &url, |_| {
+                calls += 1;
+                Ok(b"GIF89a fixture".to_vec())
+            })
+            .unwrap();
             assert_eq!(calls, 1);
             assert_eq!(fs::read(&path).unwrap(), b"GIF89a fixture");
-            assert_eq!(resolve_cover_with(&root, &url, |_| panic!("must use cached image")).unwrap(), path);
+            assert_eq!(
+                resolve_cover_with(&root, &url, |_| panic!("must use cached image")).unwrap(),
+                path
+            );
         }
         let _ = fs::remove_dir_all(root);
     }
@@ -1582,17 +1734,35 @@ mod tests {
         let root = crate::testutil::scratch("rejected-role-covers");
         fs::create_dir_all(&root).unwrap();
         for url in [
-            "https://tracker.example/x", "https://api.turingmirror.com.evil.test/x",
-            "http://api.turingmirror.com/x", "https://localhost/x", "https://localhost.localdomain/x",
-            "https://127.0.0.1/x", "https://127.2.3.4/x", "https://2130706433/x", "https://0x7f000001/x",
-            "https://10.0.0.1/x", "https://172.16.0.1/x", "https://192.168.0.1/x", "https://169.254.1.1/x",
-            "https://100.64.0.1/x", "https://[::1]/x", "https://[fc00::1]/x", "https://[fe80::1]/x", "https://8.8.8.8/x",
-            "https://user:pass@api.turingmirror.com/x", "https://@api.turingmirror.com/x",
-            "https://api.turingmirror.com@127.0.0.1/x", "https://api.turingmirror.com\\@tracker.example/x",
+            "https://tracker.example/x",
+            "https://api.turingmirror.com.evil.test/x",
+            "http://api.turingmirror.com/x",
+            "https://localhost/x",
+            "https://localhost.localdomain/x",
+            "https://127.0.0.1/x",
+            "https://127.2.3.4/x",
+            "https://2130706433/x",
+            "https://0x7f000001/x",
+            "https://10.0.0.1/x",
+            "https://172.16.0.1/x",
+            "https://192.168.0.1/x",
+            "https://169.254.1.1/x",
+            "https://100.64.0.1/x",
+            "https://[::1]/x",
+            "https://[fc00::1]/x",
+            "https://[fe80::1]/x",
+            "https://8.8.8.8/x",
+            "https://user:pass@api.turingmirror.com/x",
+            "https://@api.turingmirror.com/x",
+            "https://api.turingmirror.com@127.0.0.1/x",
+            "https://api.turingmirror.com\\@tracker.example/x",
             "https://api.turingmirror.com\n.evil.test/x",
         ] {
             assert!(crate::config::remote_cover_url(url).is_none(), "{url}");
-            assert!(resolve_cover_with(&root, url, |_| panic!("rejected URL reached fetch")).is_err(), "{url}");
+            assert!(
+                resolve_cover_with(&root, url, |_| panic!("rejected URL reached fetch")).is_err(),
+                "{url}"
+            );
         }
         assert!(crate::config::remote_cover_url("ftp://cnb.cool/x").is_none());
         assert!(crate::config::remote_cover_url("not a URL").is_none());
@@ -1615,24 +1785,39 @@ mod tests {
         let limit = 64;
         assert!(read_cover_bytes(Stream(&consumed), limit).is_err());
         assert_eq!(consumed.get() as u64, limit + 1);
-        assert_eq!(read_cover_bytes(std::io::Cursor::new(b"GIF89a"), 6).unwrap(), b"GIF89a");
+        assert_eq!(
+            read_cover_bytes(std::io::Cursor::new(b"GIF89a"), 6).unwrap(),
+            b"GIF89a"
+        );
     }
 
     #[test]
     fn cover_redirects_cannot_escape_to_untrusted_hosts_http_or_credentials() {
-        use std::{io::{Read, Write}, net::TcpListener};
-        for target in ["http://127.0.0.1:9/private", "https://tracker.example/cover.png", "https://user:pass@api.turingmirror.com/cover"] {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+        };
+        for target in [
+            "http://127.0.0.1:9/private",
+            "https://tracker.example/cover.png",
+            "https://user:pass@api.turingmirror.com/cover",
+        ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
+                // Only the request's arrival matters; its contents are not checked.
                 let mut request = [0; 4096];
-                stream.read(&mut request).unwrap();
+                let _ = stream.read(&mut request).unwrap();
                 write!(stream, "HTTP/1.1 302 Found\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
             });
             // Exercise the client's redirect policy via a local fixture; production
             // fetch_cover_bytes separately rejects an HTTP initial URL before send.
-            let error = cover_client().unwrap().get(format!("http://{address}/start")).send().unwrap_err();
+            let error = cover_client()
+                .unwrap()
+                .get(format!("http://{address}/start"))
+                .send()
+                .unwrap_err();
             assert!(error.is_redirect(), "{error}");
             server.join().unwrap();
         }
@@ -1643,17 +1828,36 @@ mod tests {
         let root = crate::testutil::scratch("cover-magic");
         fs::create_dir_all(&root).unwrap();
         let url = "https://api.turingmirror.com/v1/community/assets/test/cover";
-        for body in [b"<html>not an image</html>".as_slice(), b"{\"image\":false}", b"<svg></svg>", b"RIFF1234WAVE"] {
+        for body in [
+            b"<html>not an image</html>".as_slice(),
+            b"{\"image\":false}",
+            b"<svg></svg>",
+            b"RIFF1234WAVE",
+        ] {
             assert!(resolve_cover_with(&root, url, |_| Ok(body.to_vec())).is_err());
-            assert_eq!(fs::read_dir(paths::user_data(&root).join("cover_cache")).unwrap().count(), 0);
+            assert_eq!(
+                fs::read_dir(paths::user_data(&root).join("cover_cache"))
+                    .unwrap()
+                    .count(),
+                0
+            );
         }
         let key = hex::encode(sha2::Sha256::digest(url.as_bytes()));
-        let dest = paths::user_data(&root).join("cover_cache").join(format!("{}.jpg", &key[..24]));
+        let dest = paths::user_data(&root)
+            .join("cover_cache")
+            .join(format!("{}.jpg", &key[..24]));
         fs::write(&dest, vec![b'x'; 120]).unwrap();
-        let path = resolve_cover_with(&root, url, |_| Ok(b"\x89PNG\r\n\x1a\nfixture".to_vec())).unwrap();
+        let path =
+            resolve_cover_with(&root, url, |_| Ok(b"\x89PNG\r\n\x1a\nfixture".to_vec())).unwrap();
         assert_eq!(Path::new(&path), dest);
         assert!(cached_cover_is_image(&dest));
-        for signature in [b"\xff\xd8\xff".as_slice(), b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"RIFF1234WEBP"] {
+        for signature in [
+            b"\xff\xd8\xff".as_slice(),
+            b"\x89PNG\r\n\x1a\n",
+            b"GIF87a",
+            b"GIF89a",
+            b"RIFF1234WEBP",
+        ] {
             assert!(cover_image_magic(signature));
         }
         let _ = fs::remove_dir_all(root);

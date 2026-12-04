@@ -16,7 +16,11 @@ use trm_app_protocol::{discovery::Installation, jobs::JobContext, *};
 #[allow(clippy::unit_arg)]
 mod generated_ui {
     include!(concat!(env!("OUT_DIR"), "/ui_dispatch.rs"));
-    pub(super) async fn invoke(app: tauri::AppHandle, command: &str, args: serde_json::Value) -> trm_app_protocol::ApiResult {
+    pub(super) async fn invoke(
+        app: tauri::AppHandle,
+        command: &str,
+        args: serde_json::Value,
+    ) -> trm_app_protocol::ApiResult {
         dispatch_ui(app, command, args).await
     }
 }
@@ -31,8 +35,14 @@ fn conversion_args(format: &str) -> Option<&'static [&'static str]> {
 }
 
 /// Converts the synthesized file to the requested format and removes the intermediate file.
-fn convert_output(root: &std::path::Path, path: PathBuf, format: &str) -> Result<PathBuf, ApiError> {
-    let Some(codec) = conversion_args(format) else { return Ok(path) };
+fn convert_output(
+    root: &std::path::Path,
+    path: PathBuf,
+    format: &str,
+) -> Result<PathBuf, ApiError> {
+    let Some(codec) = conversion_args(format) else {
+        return Ok(path);
+    };
     if path.extension().and_then(|e| e.to_str()) == Some(format) {
         return Ok(path);
     }
@@ -72,36 +82,125 @@ struct AudioApp {
     root: PathBuf,
     listened: std::sync::Mutex<std::collections::HashSet<String>>,
 }
+const REFERENCE_LANGUAGES: [&str; 10] = [
+    "zh", "en", "ja", "ko", "yue", "all_zh", "all_ja", "all_ko", "all_yue", "auto",
+];
+const TEXT_LANGUAGES: [&str; 11] = [
+    "auto", "auto_yue", "zh", "en", "ja", "ko", "yue", "all_zh", "all_ja", "all_ko", "all_yue",
+];
+
+/// Optional synthesis tuning; defaults match the engine's.
+fn synthesis_parameters() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "text_lang": { "type": "string", "enum": TEXT_LANGUAGES, "default": "auto" },
+            "speed": { "type": "number", "minimum": 0.25, "maximum": 4, "default": 1 },
+            "top_k": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 },
+            "top_p": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 1 },
+            "temperature": { "type": "number", "exclusiveMinimum": 0, "maximum": 2, "default": 1 },
+            "repetition_penalty": { "type": "number", "minimum": 1, "maximum": 2, "default": 1.35 },
+            "text_split_method": {
+                "type": "string",
+                "enum": ["cut0", "cut1", "cut2", "cut3", "cut4", "cut5"],
+                "default": "cut1",
+            },
+            "fragment_interval": { "type": "number", "minimum": 0, "maximum": 2, "default": 0.3 },
+            "seed": { "type": "integer", "minimum": -1, "default": -1 },
+            "sample_steps": { "type": "integer", "minimum": 1, "maximum": 128, "default": 32 },
+        },
+    })
+}
+
+fn characters_capability() -> Value {
+    json!({
+        "id": "gsv.characters",
+        "description": "List installed character models and their reference recordings",
+        "kind": "query",
+        "contractVersion": 1,
+        "inputSchema": {
+            "type": "object",
+            "title": i18n::t("s.apiCharactersTitle"),
+            "description": i18n::t("s.apiCharactersDescription"),
+            "properties": {},
+            "additionalProperties": false,
+        },
+        "resultSchema": {
+            "type": "object",
+            "required": ["roles"],
+            "properties": { "roles": { "type": "array" } },
+        },
+    })
+}
+
+fn synthesize_capability() -> Value {
+    let properties = json!({
+        "roleId": {
+            "type": "string",
+            "minLength": 1,
+            "x-trm-kind": "resource",
+            "x-trm-resource": "gsv.character",
+        },
+        "text": { "type": "string", "minLength": 1 },
+        "referenceAudio": {
+            "type": "string",
+            "minLength": 1,
+            "x-trm-kind": "file",
+            "x-trm-media": "audio",
+        },
+        "referenceText": { "type": "string" },
+        "referenceLanguage": { "type": "string", "enum": REFERENCE_LANGUAGES },
+        "backend": { "type": "string", "enum": ["cuda", "vulkan"], "default": "cuda" },
+        "parameters": synthesis_parameters(),
+        "format": { "type": "string", "enum": ["wav", "flac", "mp3", "m4a"], "default": "wav" },
+        "outputDirectory": { "type": "string", "x-trm-kind": "directory" },
+    });
+    json!({
+        "id": "gsv.synthesize",
+        "description": "Synthesize speech using an installed character and a local reference recording. \
+                        Uses the requested CUDA or Vulkan engine. Returns a job ID.",
+        "kind": "job",
+        "contractVersion": 1,
+        "cancelable": true,
+        "effects": ["write_output", "gpu_inference"],
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": i18n::t("s.apiSynthesizeDescription"),
+            "required": ["roleId", "text", "referenceAudio", "referenceText", "referenceLanguage"],
+            "properties": properties,
+            "title": i18n::t("s.apiSynthesizeTitle"),
+        },
+        "resultSchema": audio_result_schema(&["speech"]),
+    })
+}
+
+/// Window commands the shared UI adapter may call, and the main-window events they map to.
+fn ui_manifest() -> Value {
+    json!({
+        "protocol": 1,
+        "entry": "index.html",
+        "adapter": "tauri-v2",
+        "windowCommands": {
+            "tools_open": {
+                "argument": "kind",
+                "labels": {
+                    "annot": crate::i18n::t("s.annot.title"),
+                    "separate": crate::i18n::t("sep.title"),
+                },
+            },
+            "tools_open_downloads": { "kind": "main", "event": "open-download-models" },
+            "tools_open_help": { "kind": "main", "event": "open-help" },
+        },
+        "windows": [{ "id": "main" }],
+    })
+}
+
 pub fn manifest() -> Manifest {
-    let parameters = json!({"type":"object","additionalProperties":false,"properties":{
-        "text_lang":{"type":"string","enum":["auto","auto_yue","zh","en","ja","ko","yue","all_zh","all_ja","all_ko","all_yue"],"default":"auto"},
-        "speed":{"type":"number","minimum":0.25,"maximum":4,"default":1},
-        "top_k":{"type":"integer","minimum":1,"maximum":100,"default":15},
-        "top_p":{"type":"number","exclusiveMinimum":0,"maximum":1,"default":1},
-        "temperature":{"type":"number","exclusiveMinimum":0,"maximum":2,"default":1},
-        "repetition_penalty":{"type":"number","minimum":1,"maximum":2,"default":1.35},
-        "text_split_method":{"type":"string","enum":["cut0","cut1","cut2","cut3","cut4","cut5"],"default":"cut1"},
-        "fragment_interval":{"type":"number","minimum":0,"maximum":2,"default":0.3},
-        "seed":{"type":"integer","minimum":-1,"default":-1},
-        "sample_steps":{"type":"integer","minimum":1,"maximum":128,"default":32}
-    }});
-    let mut caps = json!([
-        {"id":"gsv.characters","description":"List installed character models and their reference recordings","kind":"query","contractVersion":1,"inputSchema":{"type":"object","title":i18n::t("s.apiCharactersTitle"),"description":i18n::t("s.apiCharactersDescription"),"properties":{},"additionalProperties":false},"resultSchema":{"type":"object","required":["roles"],"properties":{"roles":{"type":"array"}}}},
-        {"id":"gsv.synthesize","description":"Synthesize speech using an installed character and a local reference recording. Uses the requested CUDA or Vulkan engine. Returns a job ID.","kind":"job","contractVersion":1,"cancelable":true,"effects":["write_output","gpu_inference"],"inputSchema":{"type":"object","additionalProperties":false,"description":i18n::t("s.apiSynthesizeDescription"),"required":["roleId","text","referenceAudio","referenceText","referenceLanguage"],"properties":{
-            "roleId":{"type":"string","minLength":1,"x-trm-kind":"resource","x-trm-resource":"gsv.character"},
-            "text":{"type":"string","minLength":1},"referenceAudio":{"type":"string","minLength":1,"x-trm-kind":"file","x-trm-media":"audio"},
-            "referenceText":{"type":"string"},"referenceLanguage":{"type":"string","enum":["zh","en","ja","ko","yue","all_zh","all_ja","all_ko","all_yue","auto"]},
-            "backend":{"type":"string","enum":["cuda","vulkan"],"default":"cuda"},
-            "parameters":parameters,"format":{"type":"string","enum":["wav","flac","mp3","m4a"],"default":"wav"},"outputDirectory":{"type":"string","x-trm-kind":"directory"}
-        }},"resultSchema":audio_result_schema(&["speech"])}
-    ]);
-    for cap in caps.as_array_mut().expect("capabilities") {
-        cap["inputSchema"]["title"] = json!(if cap["id"] == "gsv.synthesize" {
-            i18n::t("s.apiSynthesizeTitle")
-        } else {
-            i18n::t("s.apiCharactersTitle")
-        });
-        label_schema(&mut cap["inputSchema"]);
+    let mut capabilities = [characters_capability(), synthesize_capability()];
+    for capability in &mut capabilities {
+        label_schema(&mut capability["inputSchema"]);
     }
     Manifest {
         product_id: "com.turingmirror.gpt-sovits-fabric".into(),
@@ -109,22 +208,46 @@ pub fn manifest() -> Manifest {
         version: env!("CARGO_PKG_VERSION").into(),
         protocol: PROTOCOL,
         channel: "neptune".into(),
-        capabilities: serde_json::from_value(caps).expect("capabilities"),
-        ui: Some(
-            json!({"protocol":1,"entry":"index.html","adapter":"tauri-v2","windowCommands":{"tools_open":{"argument":"kind","labels":{"annot":crate::i18n::t("s.annot.title"),"separate":crate::i18n::t("sep.title")}},"tools_open_downloads":{"kind":"main","event":"open-download-models"},"tools_open_help":{"kind":"main","event":"open-help"}},"windows":[{"id":"main"}]}),
-        ),
+        capabilities: serde_json::from_value(json!(capabilities)).expect("capabilities"),
+        ui: Some(ui_manifest()),
     }
 }
+
+/// Files a character resource is made of, for clients that copy or inspect them.
+fn character_files(row: &Value) -> Option<Vec<PathBuf>> {
+    let dir = PathBuf::from(row["dir"].as_str()?);
+    Some(vec![
+        dir.join("config.json"),
+        dir.join("models/gpt.ckpt"),
+        dir.join("models/sovits.pth"),
+    ])
+}
+
 impl Application for AudioApp {
     fn manifest(&self) -> Manifest {
         manifest()
     }
     fn status(&self) -> ApiResult {
-        Ok(json!({"runtimeReady":paths::runtime_ready(&self.root),"busy":synth::is_busy()}))
+        Ok(json!({ "runtimeReady": paths::runtime_ready(&self.root), "busy": synth::is_busy() }))
     }
     fn resources(&self) -> ApiResult {
         let mut result = synth::list_characters(&self.root);
-        result["resources"]=json!(result["roles"].as_array().into_iter().flatten().map(|row|json!({"id":row["id"],"kind":"gsv.character","name":row["name"],"value":row["id"],"metadata":row,"files":row["dir"].as_str().map(|dir|{let dir=PathBuf::from(dir);vec![dir.join("config.json"),dir.join("models/gpt.ckpt"),dir.join("models/sovits.pth")]})})).collect::<Vec<_>>());
+        let resources: Vec<Value> = result["roles"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|row| {
+                json!({
+                    "id": row["id"],
+                    "kind": "gsv.character",
+                    "name": row["name"],
+                    "value": row["id"],
+                    "metadata": row,
+                    "files": character_files(row),
+                })
+            })
+            .collect();
+        result["resources"] = json!(resources);
         Ok(result)
     }
     fn query(&self, id: &str, _: Value) -> ApiResult {
@@ -138,7 +261,14 @@ impl Application for AudioApp {
         let mut listened = self.listened.lock().unwrap_or_else(|e| e.into_inner());
         if !listened.contains(event) {
             let name = event.to_string();
-            self.app.listen(event.to_string(),move |event| {let payload=serde_json::from_str::<Value>(event.payload()).unwrap_or(Value::Null);let _=events.send(json!({"jsonrpc":"2.0","method":"ui.event","params":{"event":name,"payload":payload}}));});
+            self.app.listen(event.to_string(), move |event| {
+                let payload = serde_json::from_str::<Value>(event.payload()).unwrap_or(Value::Null);
+                let _ = events.send(json!({
+                    "jsonrpc": "2.0",
+                    "method": "ui.event",
+                    "params": { "event": name, "payload": payload },
+                }));
+            });
             listened.insert(event.to_string());
         }
         Ok(json!({}))
@@ -256,11 +386,14 @@ impl Application for AudioApp {
         let params = Value::Object(params);
         if backend == "vulkan" {
             if let Some(code) = crate::gsv_cpp::request_error(
-                &self.root, role["version"].as_str().unwrap_or("v2ProPlus"),
+                &self.root,
+                role["version"].as_str().unwrap_or("v2ProPlus"),
                 args["text"].as_str().unwrap_or_default(),
                 args["referenceText"].as_str().unwrap_or_default(),
                 args["referenceLanguage"].as_str().unwrap_or("zh"),
-                &params, false, &opts,
+                &params,
+                false,
+                &opts,
             ) {
                 return Err(ApiError::new(code, crate::gsv_cpp::message(code)));
             }
@@ -433,8 +566,14 @@ mod tests {
     #[test]
     fn native_formats_are_not_converted() {
         let path = PathBuf::from("missing/job.wav");
-        assert_eq!(convert_output(std::path::Path::new("."), path.clone(), "wav").unwrap(), path);
-        assert_eq!(convert_output(std::path::Path::new("."), path.clone(), "flac").unwrap(), path);
+        assert_eq!(
+            convert_output(std::path::Path::new("."), path.clone(), "wav").unwrap(),
+            path
+        );
+        assert_eq!(
+            convert_output(std::path::Path::new("."), path.clone(), "flac").unwrap(),
+            path
+        );
         assert!(conversion_args("mp3").is_some() && conversion_args("m4a").is_some());
     }
 
@@ -456,10 +595,18 @@ mod tests {
         writer.write_all(&(36 + data).to_le_bytes()).unwrap();
         writer.write_all(b"WAVEfmt ").unwrap();
         {
-        let v = 16u32; writer.write_all(&v.to_le_bytes()).unwrap(); }
-        for v in [1u16, 1] { writer.write_all(&v.to_le_bytes()).unwrap(); }
-        for v in [rate, rate * 2] { writer.write_all(&v.to_le_bytes()).unwrap(); }
-        for v in [2u16, 16] { writer.write_all(&v.to_le_bytes()).unwrap(); }
+            let v = 16u32;
+            writer.write_all(&v.to_le_bytes()).unwrap();
+        }
+        for v in [1u16, 1] {
+            writer.write_all(&v.to_le_bytes()).unwrap();
+        }
+        for v in [rate, rate * 2] {
+            writer.write_all(&v.to_le_bytes()).unwrap();
+        }
+        for v in [2u16, 16] {
+            writer.write_all(&v.to_le_bytes()).unwrap();
+        }
         writer.write_all(b"data").unwrap();
         writer.write_all(&data.to_le_bytes()).unwrap();
         writer.write_all(&vec![0u8; data as usize]).unwrap();

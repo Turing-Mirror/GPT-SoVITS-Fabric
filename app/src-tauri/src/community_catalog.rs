@@ -85,7 +85,13 @@ pub(crate) fn publication_base(root: &Path) -> ApiResult<Url> {
 /// 社区服务要几秒才开始回应，慢网络下读到一半可能断开；连接或读取出错时再试一次，
 /// 服务明确拒绝（HTTP 状态码）时不重试。
 fn request(client: &Client, url: Url) -> Result<Value, String> {
-    let once = || client.get(url.clone()).send().and_then(|r| r.error_for_status()).and_then(|r| r.text());
+    let once = || {
+        client
+            .get(url.clone())
+            .send()
+            .and_then(|r| r.error_for_status())
+            .and_then(|r| r.text())
+    };
     let body = match once() {
         Err(e) if e.status().is_none() => once(),
         other => other,
@@ -290,8 +296,13 @@ pub fn catalog(root: &Path, prefer_remote: bool) -> Option<Value> {
 /// Tells the service a download failed, so it rechecks the source within the hour.
 /// Runs in the background and never affects the install result.
 pub fn report_failure(root: &Path, entry: &Value) {
-    let Ok(api) = public_url(&api_setting(root)) else { return };
-    let url = endpoint(&api, &["files", field(entry, "community_file_id"), "report"]);
+    let Ok(api) = public_url(&api_setting(root)) else {
+        return;
+    };
+    let url = endpoint(
+        &api,
+        &["files", field(entry, "community_file_id"), "report"],
+    );
     std::thread::spawn(move || {
         if let Ok(client) = client() {
             let _ = client.post(url).send();
@@ -306,12 +317,16 @@ pub fn download_url(root: &Path, entry: &Value) -> Result<String, String> {
         crate::i18n::t("community.refreshBeforeDownload")
     };
     let api = public_url(&api_setting(root)).map_err(refresh)?;
-    let url = endpoint(&api, &["files", field(entry, "community_file_id"), "download"]);
+    let url = endpoint(
+        &api,
+        &["files", field(entry, "community_file_id"), "download"],
+    );
     let reply = client()
         .and_then(|client| client.get(url).send().map_err(|e| e.to_string()))
         .map_err(refresh)?;
     let status = reply.status();
-    let response: Value = serde_json::from_str(&reply.text().unwrap_or_default()).unwrap_or_default();
+    let response: Value =
+        serde_json::from_str(&reply.text().unwrap_or_default()).unwrap_or_default();
     if !status.is_success() {
         let message = field(&response["error"], "message");
         crate::logging::shell_log!(format!("community download: HTTP {status} {message}"));

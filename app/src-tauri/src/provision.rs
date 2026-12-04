@@ -36,10 +36,7 @@ fn cancel_flag() -> Arc<AtomicBool> {
 pub fn recommend_variant(gpu_names: &[String]) -> (String, String) {
     let joined = gpu_names.join(" | ").to_ascii_lowercase();
     if joined.is_empty() {
-        return (
-            "unknown".into(),
-            crate::i18n::t("s.47c37d6efa"),
-        );
+        return ("unknown".into(), crate::i18n::t("s.47c37d6efa"));
     }
     if joined.contains("nvidia")
         || joined.contains("geforce")
@@ -197,7 +194,10 @@ fn enumerate_gpus() -> Vec<String> {
     };
 
     fn wide(s: &str) -> Vec<u16> {
-        OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
     }
 
     // GUID_DEVCLASS_DISPLAY.
@@ -244,8 +244,7 @@ fn enumerate_gpus() -> Vec<String> {
                 continue;
             }
             let mut dev: HKEY = std::ptr::null_mut();
-            if RegOpenKeyExW(class_key, wide(&sub).as_ptr(), 0, KEY_READ, &mut dev)
-                != ERROR_SUCCESS
+            if RegOpenKeyExW(class_key, wide(&sub).as_ptr(), 0, KEY_READ, &mut dev) != ERROR_SUCCESS
             {
                 continue;
             }
@@ -303,14 +302,20 @@ pub fn read_package_meta_variant(root: &Path) -> Option<String> {
 
 fn legacy_variant(root: &Path) -> Option<String> {
     let dir = paths::legacy_runtime_dir(root);
-    if !paths::runtime_tree_ready(&dir) { return None; }
+    if !paths::runtime_tree_ready(&dir) {
+        return None;
+    }
     if let Ok(raw) = fs::read_to_string(dir.join("Lib/site-packages/torch/version.py")) {
         for line in raw.lines() {
             if let Some((name, value)) = line.split_once('=') {
                 if name.split(':').next().map(str::trim) == Some("cuda") {
                     let value = value.trim();
-                    if value == "None" { return Some("cpu".into()); }
-                    if value.starts_with(['\'', '"']) { return Some("nvidia".into()); }
+                    if value == "None" {
+                        return Some("cpu".into());
+                    }
+                    if value.starts_with(['\'', '"']) {
+                        return Some("nvidia".into());
+                    }
                 }
             }
         }
@@ -325,11 +330,19 @@ fn legacy_variant(root: &Path) -> Option<String> {
 }
 
 fn runtime_choice(root: &Path, variant: &str) -> Option<bool> {
-    if paths::runtime_tree_ready(&paths::runtime_variant_dir(root, variant)) { return Some(true); }
+    if paths::runtime_tree_ready(&paths::runtime_variant_dir(root, variant)) {
+        return Some(true);
+    }
     (legacy_variant(root).as_deref() == Some(variant)).then_some(false)
 }
 
-fn write_package_meta(root: &Path, variant: &str, label: &str, version: &str, managed: bool) -> Result<(), String> {
+fn write_package_meta(
+    root: &Path,
+    variant: &str,
+    label: &str,
+    version: &str,
+    managed: bool,
+) -> Result<(), String> {
     // 变体收敛后只有 nvidia / cpu 两种取值（normalize_variant 保证）。
     let (accel, summary) = match variant {
         "cpu" => ("cpu", "CPU Runtime".to_string()),
@@ -358,9 +371,7 @@ fn write_package_meta(root: &Path, variant: &str, label: &str, version: &str, ma
 }
 
 fn cache_dir(root: &Path) -> PathBuf {
-    let d = paths::user_data(root)
-        .join("update_cache")
-        .join("runtime");
+    let d = paths::user_data(root).join("update_cache").join("runtime");
     let _ = fs::create_dir_all(&d);
     d
 }
@@ -475,9 +486,15 @@ fn format_speed(bps: u64) -> String {
 /// 「解压失败 Lib/site-packages/…: 拒绝访问」只会以为又得重下，实际上重下
 /// 一遍还是同样的错，真正要动的是杀软白名单或者磁盘空间。
 fn extract_error_text(raw: &str) -> String {
-    crate::diagnostics::failure(fabric_diagnostics::Feature::Provision, raw, fabric_diagnostics::Context {
-        operation: Some(fabric_diagnostics::Operation::Extract), retry_safe: Some(false), ..Default::default()
-    })
+    crate::diagnostics::failure(
+        fabric_diagnostics::Feature::Provision,
+        raw,
+        fabric_diagnostics::Context {
+            operation: Some(fabric_diagnostics::Operation::Extract),
+            retry_safe: Some(false),
+            ..Default::default()
+        },
+    )
 }
 
 fn emit_progress(app: &AppHandle, phase: &str, done: u64, total: u64, message: &str) {
@@ -523,11 +540,143 @@ fn ensure_runtime_idle() -> Result<(), String> {
     Ok(())
 }
 
-fn activate_runtime(root: &Path, variant: &str, label: &str, version: &str, managed: bool) -> Result<(), String> {
+fn activate_runtime(
+    root: &Path,
+    variant: &str,
+    label: &str,
+    version: &str,
+    managed: bool,
+) -> Result<(), String> {
     crate::synth::while_idle(|| {
         ensure_runtime_idle()?;
         crate::synth::shutdown();
         write_package_meta(root, variant, label, version, managed)
+    })
+}
+
+/// Progress for the runtime download: bytes, recent speed and a localized status line.
+fn runtime_download_progress(app_cb: AppHandle, size_hint: u64) -> ProgressFn {
+    // Wall-clock + last sample for average / near-instant speed.
+    let t0 = std::sync::Mutex::new(std::time::Instant::now());
+    let last = std::sync::Mutex::new((std::time::Instant::now(), 0u64));
+    Arc::new(move |done, total, phase| {
+        let total = total.max(size_hint).max(1);
+        let now = std::time::Instant::now();
+        let started = *t0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = last.lock().unwrap_or_else(|e| e.into_inner());
+        let (t_prev, d_prev) = *guard;
+        let dt = now.duration_since(t_prev).as_secs_f64();
+        // Prefer short-window speed once we have a real interval; else overall.
+        let speed = if dt >= 0.12 && done >= d_prev {
+            ((done - d_prev) as f64 / dt) as u64
+        } else {
+            let elapsed = now.duration_since(started).as_secs_f64().max(0.001);
+            (done as f64 / elapsed) as u64
+        };
+        if dt >= 0.12 || done < d_prev {
+            *guard = (now, done);
+        }
+        drop(guard);
+
+        let pct = ((done as f64 / total as f64) * 100.0).clamp(0.0, 100.0);
+        let m = match phase {
+            "verify" => crate::i18n::te("s.af05b41a37", &format_size(done.max(total))),
+            "retry" => crate::i18n::t("s.a24d69a01d"),
+            other if other.starts_with("retry:") => {
+                let n = download::parse_retry_attempt(other).unwrap_or(1);
+                crate::i18n::te("s.dlReconnect", &n)
+            }
+            other if other.starts_with("connecting:") => {
+                crate::i18n::te("s.d28fcd74d0", &(format_size(total)))
+            }
+            other if other.starts_with("download:") => crate::i18n::tn(
+                "s.3de4870b5b",
+                &[
+                    &format_size(done),
+                    &format_size(total),
+                    &format_speed(speed),
+                ],
+            ),
+            _ if done == 0 => crate::i18n::te("s.11a39009ac", &(format_size(total))),
+            _ => crate::i18n::tn(
+                "s.c77af9b599",
+                &[
+                    &format_size(done),
+                    &format_size(total),
+                    &format!("{:.1}", pct),
+                    &format_speed(speed),
+                ],
+            ),
+        };
+        emit_progress_speed(&app_cb, phase, done, total, speed, &m);
+    })
+}
+
+/// Extracts the runtime into `staging`, then swaps it in for the current one while no
+/// synthesis runs. On failure the previous runtime is restored from `backup`.
+#[allow(clippy::too_many_arguments)]
+fn install_runtime(
+    app: &AppHandle,
+    root: &Path,
+    var: &str,
+    spec: &catalog::RuntimeSpec,
+    dest_file: &Path,
+    staging: &Path,
+    backup: &Path,
+    target: &Path,
+) -> Result<(), String> {
+    // Several GB of tar takes minutes. A single static line with a bar that
+    // never moves is indistinguishable from a hang, so report bytes read.
+    emit_progress(app, "extract", 0, 1, &crate::i18n::t("s.e5d3918de2"));
+    {
+        let app_x = app.clone();
+        extract::extract_runtime_tar_with_progress(dest_file, staging, &|done, total| {
+            emit_progress(
+                &app_x,
+                "extract",
+                done,
+                total.max(1),
+                &crate::i18n::t2("s.6aa1e213af", &format_size(done), &format_size(total)),
+            );
+        })
+        .map_err(|e| extract_error_text(&e))?;
+    }
+    emit_progress(app, "extract", 1, 1, &crate::i18n::t("s.58a0882f6f"));
+
+    let candidate = staging.join("Runtime");
+    if !paths::runtime_tree_ready(&candidate) {
+        return Err(format!(
+            "{}\n\n{}",
+            crate::i18n::t("s.74aef4af02"),
+            crate::i18n::t("s.rtExtractHelp")
+        ));
+    }
+    if cancel_flag().load(Ordering::SeqCst) {
+        return Err(crate::i18n::t("s.a5ffdc95ee"));
+    }
+    crate::synth::while_idle(|| {
+        ensure_runtime_idle()?;
+        crate::synth::shutdown();
+        let had_previous = target.exists();
+        if had_previous {
+            fs::rename(target, backup).map_err(|e| e.to_string())?;
+        }
+        let swapped = fs::rename(&candidate, target).map_err(|e| e.to_string());
+        let result =
+            swapped.and_then(|_| write_package_meta(root, var, &spec.label, &spec.version, true));
+        if let Err(err) = result {
+            if target.exists() {
+                let _ = fs::rename(target, &candidate);
+            }
+            if had_previous {
+                fs::rename(backup, target).map_err(|e| format!("{err}: {e}"))?;
+            }
+            return Err(err);
+        }
+        if had_previous {
+            let _ = fs::remove_dir_all(backup);
+        }
+        Ok(())
     })
 }
 
@@ -569,12 +718,24 @@ pub fn run_provision(
         // it unverified is arbitrary code execution. download_request skips
         // verification on an empty hash, and the cache-reuse branch below would
         // also accept whatever is already on disk, so refuse up front.
-        if part.sha256.chars().filter(|c| c.is_ascii_hexdigit()).count() != 64 {
+        if part
+            .sha256
+            .chars()
+            .filter(|c| c.is_ascii_hexdigit())
+            .count()
+            != 64
+        {
             return Err(crate::i18n::t("s.09dfaea8c0"));
         }
 
         let size = spec.size_bytes.max(part.size_bytes);
-        emit_progress(&app, "connecting:", 0, size.max(1), &crate::i18n::t("s.setupConnecting"));
+        emit_progress(
+            &app,
+            "connecting:",
+            0,
+            size.max(1),
+            &crate::i18n::t("s.setupConnecting"),
+        );
 
         let cache = cache_dir(&root);
         let dest_file = cache.join(if part.name.is_empty() {
@@ -607,58 +768,7 @@ pub fn run_provision(
         }
 
         if !dest_file.is_file() {
-            let app_cb = app.clone();
-            let size_hint = size.max(1);
-            // Wall-clock + last sample for average / near-instant speed.
-            let t0 = std::sync::Mutex::new(std::time::Instant::now());
-            let last = std::sync::Mutex::new((std::time::Instant::now(), 0u64));
-            let progress: ProgressFn = Arc::new(move |done, total, phase| {
-                let total = total.max(size_hint).max(1);
-                let now = std::time::Instant::now();
-                let started = *t0.lock().unwrap_or_else(|e| e.into_inner());
-                let mut guard = last.lock().unwrap_or_else(|e| e.into_inner());
-                let (t_prev, d_prev) = *guard;
-                let dt = now.duration_since(t_prev).as_secs_f64();
-                // Prefer short-window speed once we have a real interval; else overall.
-                let speed = if dt >= 0.12 && done >= d_prev {
-                    ((done - d_prev) as f64 / dt) as u64
-                } else {
-                    let elapsed = now.duration_since(started).as_secs_f64().max(0.001);
-                    (done as f64 / elapsed) as u64
-                };
-                if dt >= 0.12 || done < d_prev {
-                    *guard = (now, done);
-                }
-                drop(guard);
-
-                let pct = ((done as f64 / total as f64) * 100.0).clamp(0.0, 100.0);
-                let m = match phase {
-                    "verify" => crate::i18n::te("s.af05b41a37", &format_size(done.max(total))),
-                    "retry" => crate::i18n::t("s.a24d69a01d"),
-                    other if other.starts_with("retry:") => {
-                        let n = download::parse_retry_attempt(other).unwrap_or(1);
-                        crate::i18n::te("s.dlReconnect", &n)
-                    }
-                    other if other.starts_with("connecting:") => {
-                        crate::i18n::te("s.d28fcd74d0", &(format_size(total)))
-                    }
-                    other if other.starts_with("download:") => crate::i18n::tn(
-                        "s.3de4870b5b",
-                        &[&format_size(done), &format_size(total), &format_speed(speed)],
-                    ),
-                    _ if done == 0 => crate::i18n::te("s.11a39009ac", &(format_size(total))),
-                    _ => crate::i18n::tn(
-                        "s.c77af9b599",
-                        &[
-                            &format_size(done),
-                            &format_size(total),
-                            &format!("{:.1}", pct),
-                            &format_speed(speed),
-                        ],
-                    ),
-                };
-                emit_progress_speed(&app_cb, phase, done, total, speed, &m);
-            });
+            let progress = runtime_download_progress(app.clone(), size.max(1));
             // Shared pipeline (async-fetcher): same path for voice_pack / gui_patch later.
             download::download_request(
                 download::DownloadRequest {
@@ -684,48 +794,9 @@ pub fn run_provision(
         let nonce = crate::role_assets::unique();
         let staging = parent.join(format!(".extract-{nonce}"));
         let backup = parent.join(format!(".backup-{nonce}"));
-        let install = (|| -> Result<(), String> {
-            // Several GB of tar takes minutes. A single static line with a bar that
-            // never moves is indistinguishable from a hang, so report bytes read.
-            emit_progress(&app, "extract", 0, 1, &crate::i18n::t("s.e5d3918de2"));
-            {
-                let app_x = app.clone();
-                extract::extract_runtime_tar_with_progress(&dest_file, &staging, &|done, total| {
-                    emit_progress(
-                        &app_x,
-                        "extract",
-                        done,
-                        total.max(1),
-                        &crate::i18n::t2("s.6aa1e213af", &format_size(done), &format_size(total)),
-                    );
-                })
-                .map_err(|e| extract_error_text(&e))?;
-            }
-            emit_progress(&app, "extract", 1, 1, &crate::i18n::t("s.58a0882f6f"));
-
-            let candidate = staging.join("Runtime");
-            if !paths::runtime_tree_ready(&candidate) {
-                return Err(format!("{}\n\n{}", crate::i18n::t("s.74aef4af02"), crate::i18n::t("s.rtExtractHelp")));
-            }
-            if cancel_flag().load(Ordering::SeqCst) {
-                return Err(crate::i18n::t("s.a5ffdc95ee"));
-            }
-            crate::synth::while_idle(|| {
-                ensure_runtime_idle()?;
-                crate::synth::shutdown();
-                let had_previous = target.exists();
-                if had_previous { fs::rename(&target, &backup).map_err(|e| e.to_string())?; }
-                let swapped = fs::rename(&candidate, &target).map_err(|e| e.to_string());
-                let result = swapped.and_then(|_| write_package_meta(&root, &var, &spec.label, &spec.version, true));
-                if let Err(err) = result {
-                    if target.exists() { let _ = fs::rename(&target, &candidate); }
-                    if had_previous { fs::rename(&backup, &target).map_err(|e| format!("{err}: {e}"))?; }
-                    return Err(err);
-                }
-                if had_previous { let _ = fs::remove_dir_all(&backup); }
-                Ok(())
-            })
-        })();
+        let install = install_runtime(
+            &app, &root, &var, &spec, &dest_file, &staging, &backup, &target,
+        );
         let _ = fs::remove_dir_all(&staging);
         install?;
 
@@ -746,8 +817,14 @@ pub fn run_provision(
     cancel_flag().store(false, Ordering::SeqCst);
 
     let result = result.map_err(|e| {
-        if e == crate::i18n::t("s.a5ffdc95ee") { return e; }
-        crate::diagnostics::encode(&crate::diagnostics::from_error(fabric_diagnostics::Feature::Provision, &e, false))
+        if e == crate::i18n::t("s.a5ffdc95ee") {
+            return e;
+        }
+        crate::diagnostics::encode(&crate::diagnostics::from_error(
+            fabric_diagnostics::Feature::Provision,
+            &e,
+            false,
+        ))
     });
     if let Err(ref e) = result {
         emit_progress(&app, "error", 0, 1, e);
@@ -771,7 +848,11 @@ mod tests {
             fs::create_dir_all(&torch).unwrap();
             fs::write(dir.join("python.exe"), b"fixture").unwrap();
             fs::write(torch.join("__init__.py"), b"").unwrap();
-            fs::write(torch.join("version.py"), format!("cuda: str | None = {cuda}")).unwrap();
+            fs::write(
+                torch.join("version.py"),
+                format!("cuda: str | None = {cuda}"),
+            )
+            .unwrap();
         }
         assert_eq!(runtime_choice(&root, "nvidia"), Some(false));
         assert_eq!(runtime_choice(&root, "cpu"), Some(true));
@@ -788,14 +869,14 @@ mod tests {
     #[test]
     fn recommendation_falls_back_to_cpu_without_nvidia() {
         let g = |names: &[&str]| -> String {
-            recommend_variant(
-                &names.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
-            )
-            .0
+            recommend_variant(&names.iter().map(|s| s.to_string()).collect::<Vec<_>>()).0
         };
         assert_eq!(g(&["NVIDIA GeForce RTX 5090"]), "nvidia");
         assert_eq!(g(&["NVIDIA GeForce GTX 1660 SUPER"]), "nvidia");
-        assert_eq!(g(&["AMD Radeon RX 7900 XTX", "Intel(R) UHD Graphics 770"]), "cpu");
+        assert_eq!(
+            g(&["AMD Radeon RX 7900 XTX", "Intel(R) UHD Graphics 770"]),
+            "cpu"
+        );
         assert_eq!(g(&["Intel(R) Arc(TM) A770"]), "cpu");
         // 虚拟显示适配器也不是 N 卡，同样落 cpu。
         assert_eq!(g(&["Parsec Virtual Display Adapter"]), "cpu");

@@ -40,7 +40,11 @@ pub(crate) fn asset_jobs() -> &'static AssetJobs {
 /// Keep comparisons consistent for registration and shared-file removal.
 pub(crate) fn asset_path(path: &Path) -> PathBuf {
     let path = path.to_string_lossy().replace('\\', "/");
-    PathBuf::from(if cfg!(windows) { path.to_lowercase() } else { path })
+    PathBuf::from(if cfg!(windows) {
+        path.to_lowercase()
+    } else {
+        path
+    })
 }
 
 fn paths_overlap(a: &Path, b: &Path) -> bool {
@@ -49,16 +53,32 @@ fn paths_overlap(a: &Path, b: &Path) -> bool {
 
 /// Each download owns its destination and the resumable files derived from it.
 pub(crate) fn download_paths(destination: &Path) -> Vec<PathBuf> {
-    vec![destination.to_path_buf(), suffixed(destination, ".part"), suffixed(destination, ".part.src")]
+    vec![
+        destination.to_path_buf(),
+        suffixed(destination, ".part"),
+        suffixed(destination, ".part.src"),
+    ]
 }
 
 impl AssetJobs {
     pub(crate) fn begin(&self, id: &str) -> Result<AssetJob<'_>, String> {
         let mut jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if jobs.contains_key(id) { return Err(crate::i18n::t("s.42b898eb36")); }
+        if jobs.contains_key(id) {
+            return Err(crate::i18n::t("s.42b898eb36"));
+        }
         let cancel = Arc::new(AtomicBool::new(false));
-        jobs.insert(id.into(), ActiveAssetJob { cancel: cancel.clone(), paths: Vec::new() });
-        Ok(AssetJob { jobs: self, id: id.into(), cancel })
+        jobs.insert(
+            id.into(),
+            ActiveAssetJob {
+                cancel: cancel.clone(),
+                paths: Vec::new(),
+            },
+        );
+        Ok(AssetJob {
+            jobs: self,
+            id: id.into(),
+            cancel,
+        })
     }
 
     pub(crate) fn cancel(&self, id: Option<&str>, prefix: &str) {
@@ -72,7 +92,10 @@ impl AssetJobs {
 
     pub(crate) fn keys(&self, prefix: &str) -> Vec<String> {
         let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let mut keys: Vec<_> = jobs.keys().filter_map(|key| key.strip_prefix(prefix).map(str::to_owned)).collect();
+        let mut keys: Vec<_> = jobs
+            .keys()
+            .filter_map(|key| key.strip_prefix(prefix).map(str::to_owned))
+            .collect();
         keys.sort();
         keys
     }
@@ -80,8 +103,16 @@ impl AssetJobs {
     pub(crate) fn prune_empty_dir(&self, path: &Path, owner: &str) -> std::io::Result<()> {
         let normalized = asset_path(path);
         let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if jobs.iter().any(|(id, job)| id != owner && job.paths.iter().any(|other| paths_overlap(&normalized, other))) {
-            return Err(std::io::Error::other("directory is used by another resource task"));
+        if jobs.iter().any(|(id, job)| {
+            id != owner
+                && job
+                    .paths
+                    .iter()
+                    .any(|other| paths_overlap(&normalized, other))
+        }) {
+            return Err(std::io::Error::other(
+                "directory is used by another resource task",
+            ));
         }
         // Registration/reservation cannot race between the check and removal.
         // No recursive removal or network work runs under this mutex.
@@ -95,23 +126,37 @@ impl AssetJob<'_> {
     pub(crate) fn reserve(&self, paths: Vec<PathBuf>) -> Result<(), String> {
         let paths: Vec<_> = paths.iter().map(|path| asset_path(path)).collect();
         let mut jobs = self.jobs.0.lock().unwrap_or_else(|e| e.into_inner());
-        if jobs.iter().any(|(id, job)| id != &self.id && paths.iter().any(|path| {
-            job.paths.iter().any(|other| paths_overlap(path, other))
-        })) {
+        if jobs.iter().any(|(id, job)| {
+            id != &self.id
+                && paths
+                    .iter()
+                    .any(|path| job.paths.iter().any(|other| paths_overlap(path, other)))
+        }) {
             return Err(crate::i18n::t("s.42b898eb36"));
         }
-        jobs.get_mut(&self.id).expect("registered asset job").paths.extend(paths);
+        jobs.get_mut(&self.id)
+            .expect("registered asset job")
+            .paths
+            .extend(paths);
         Ok(())
     }
 
     pub(crate) fn check_cancelled(&self) -> Result<(), String> {
-        if self.cancel.load(Ordering::SeqCst) { Err(crate::i18n::t("s.a5ffdc95ee")) } else { Ok(()) }
+        if self.cancel.load(Ordering::SeqCst) {
+            Err(crate::i18n::t("s.a5ffdc95ee"))
+        } else {
+            Ok(())
+        }
     }
 }
 
 impl Drop for AssetJob<'_> {
     fn drop(&mut self) {
-        self.jobs.0.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.id);
+        self.jobs
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id);
     }
 }
 
@@ -269,14 +314,19 @@ fn wait_retry(cancel: &AtomicBool) -> Result<(), String> {
     Ok(())
 }
 
-
 /// 联网请求失败时给用户看的话：原因，加上该怎么做。原始报错只写进日志，
 /// 反馈时从日志里取，不在界面上铺一串地址。
 pub(crate) fn plain_error(raw: &str) -> String {
     crate::logging::shell_log!("network request failed: {raw}");
-    crate::diagnostics::failure(fabric_diagnostics::Feature::Download, raw, fabric_diagnostics::Context {
-        operation: Some(fabric_diagnostics::Operation::Download), retry_safe: Some(false), ..Default::default()
-    })
+    crate::diagnostics::failure(
+        fabric_diagnostics::Feature::Download,
+        raw,
+        fabric_diagnostics::Context {
+            operation: Some(fabric_diagnostics::Operation::Download),
+            retry_safe: Some(false),
+            ..Default::default()
+        },
+    )
 }
 
 fn record_source_error(source_errors: &mut Vec<(String, String)>, url: &str, error: &str) {
@@ -400,7 +450,10 @@ async fn resume_one_url(
     if have > 0 {
         req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
-    let resp = req.send().await.map_err(|e| format!("resume: {}", crate::diagnostics::error_chain(&e)))?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("resume: {}", crate::diagnostics::error_chain(&e)))?;
     let (start, response_end, complete_size) = match resp.status() {
         reqwest::StatusCode::OK => (0, resp.content_length(), resp.content_length()),
         reqwest::StatusCode::PARTIAL_CONTENT => {
@@ -544,7 +597,9 @@ fn verify_download(path: &Path, sha256: &str, expected_size: u64) -> Result<(), 
     if expected_size > 0 {
         let size = path.metadata().map_err(|e| e.to_string())?.len();
         if size != expected_size {
-            return Err(format!("download: size mismatch (expected {expected_size}, got {size})"));
+            return Err(format!(
+                "download: size mismatch (expected {expected_size}, got {size})"
+            ));
         }
     }
     verify_sha256(path, sha256)
@@ -675,11 +730,119 @@ pub fn download_request(
 ) -> Result<(), String> {
     let destination = req.dest.to_string_lossy().into_owned();
     download_request_inner(req, cancel, progress).map_err(|error| {
-        if error == crate::i18n::t("s.a5ffdc95ee") { return error; }
-        crate::diagnostics::failure(fabric_diagnostics::Feature::Download, &error,
-            fabric_diagnostics::Context { operation: Some(fabric_diagnostics::Operation::Download),
-                target_disk_path: Some(destination), retry_safe: Some(false), ..Default::default() })
+        if error == crate::i18n::t("s.a5ffdc95ee") {
+            return error;
+        }
+        crate::diagnostics::failure(
+            fabric_diagnostics::Feature::Download,
+            &error,
+            fabric_diagnostics::Context {
+                operation: Some(fabric_diagnostics::Operation::Download),
+                target_disk_path: Some(destination),
+                retry_safe: Some(false),
+                ..Default::default()
+            },
+        )
     })
+}
+
+/// True when the destination already holds the expected file. A mismatching file is removed.
+fn already_downloaded(req: &DownloadRequest, progress: Option<&ProgressFn>) -> bool {
+    if !req.dest.is_file() || req.expected_sha256.is_empty() {
+        return false;
+    }
+    if verify_download(&req.dest, &req.expected_sha256, req.size_hint).is_err() {
+        let _ = std::fs::remove_file(&req.dest);
+        return false;
+    }
+    if let Some(cb) = progress {
+        let len = req.dest.metadata().map(|m| m.len()).unwrap_or(0);
+        cb(len, len, "download");
+    }
+    true
+}
+
+/// The source a leftover `.part` may continue from, or empty when it must restart.
+fn resume_source(req: &DownloadRequest, part_path: &Path, tag_path: &Path) -> String {
+    // 「这个 .part 是从哪个源续下来的合法前缀」。
+    //
+    // 光看文件本身分不出来：ripget 会把目标**预分配**成完整长度再往各个
+    // offset 写，一个半截的 .part 大小就是完整大小。只有续传那条路会写这个
+    // 标记，所以它在 = 可以接着下，它不在 = 无条件重来。
+    //
+    // 顺带解决跨调用续传：用户取消一个 700MB 的包，回头再点，接着下。
+    let recorded = std::fs::read_to_string(tag_path).unwrap_or_default();
+    let part_len = part_path.metadata().map(|m| m.len()).unwrap_or(0);
+    let resume_url = resumable_from(&recorded, &req.urls, part_len).unwrap_or_default();
+    if resume_url.is_empty() {
+        // 没标记、标记指向一个这次不用的源、或者半截是空的 —— 全部作废。
+        let _ = std::fs::remove_file(part_path);
+        let _ = std::fs::remove_file(tag_path);
+    } else {
+        crate::logging::shell_log!(format!(
+            "download resume {part_len} bytes from {resume_url}"
+        ));
+    }
+    resume_url
+}
+
+/// Continues `.part` from `url`. A 416 on a non-empty part means it may already be complete:
+/// keep it if it verifies, otherwise start this source over.
+fn resume_from(
+    rt: &tokio::runtime::Runtime,
+    url: &str,
+    part_path: &Path,
+    offset: u64,
+    req: &DownloadRequest,
+    cancel: &Arc<AtomicBool>,
+    progress: &Option<ProgressFn>,
+) -> Result<(), String> {
+    let resume = || {
+        rt.block_on(async {
+            tokio::select! {
+                biased;
+                _ = wait_for_cancel(cancel) => Err(crate::i18n::t("s.a5ffdc95ee")),
+                result = resume_one_url(
+                    url,
+                    part_path,
+                    req.kind,
+                    req.size_hint,
+                    cancel.clone(),
+                    progress.clone(),
+                ) => result,
+            }
+        })
+    };
+    let first = resume();
+    if offset == 0 || !first.as_ref().is_err_and(|e| e == "resume: status 416") {
+        return first;
+    }
+    let verified = !req.expected_sha256.is_empty()
+        && verify_download(part_path, &req.expected_sha256, req.size_hint).is_ok();
+    if verified {
+        return Ok(());
+    }
+    std::fs::remove_file(part_path).map_err(|e| e.to_string())?;
+    resume()
+}
+
+/// Replaces the destination with the verified `.part` and reports completion.
+fn finish_download(
+    req: &DownloadRequest,
+    part_path: &Path,
+    tag_path: &Path,
+    progress: Option<&ProgressFn>,
+) -> Result<(), String> {
+    if req.dest.is_file() {
+        let _ = std::fs::remove_file(&req.dest);
+    }
+    std::fs::rename(part_path, &req.dest).map_err(|e| crate::i18n::te("s.fe9e98a65c", &(e)))?;
+    let _ = std::fs::remove_file(tag_path);
+    if let Some(cb) = progress {
+        let len = req.dest.metadata().map(|m| m.len()).unwrap_or(0);
+        cb(len, len.max(1), "download");
+    }
+    Ok(())
 }
 
 fn download_request_inner(
@@ -695,16 +858,8 @@ fn download_request_inner(
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
 
-    // Already complete + verified
-    if req.dest.is_file() && !req.expected_sha256.is_empty() {
-        if verify_download(&req.dest, &req.expected_sha256, expected_size).is_ok() {
-            if let Some(ref cb) = progress {
-                let len = req.dest.metadata().map(|m| m.len()).unwrap_or(0);
-                cb(len, len, "download");
-            }
-            return Ok(());
-        }
-        let _ = std::fs::remove_file(&req.dest);
+    if already_downloaded(&req, progress.as_ref()) {
+        return Ok(());
     }
 
     if cancel.load(Ordering::SeqCst) {
@@ -722,27 +877,8 @@ fn download_request_inner(
 
     // Download to .part then rename after verify
     let part_path = suffixed(&req.dest, ".part");
-    // 「这个 .part 是从哪个源续下来的合法前缀」。
-    //
-    // 光看文件本身分不出来：ripget 会把目标**预分配**成完整长度再往各个
-    // offset 写，一个半截的 .part 大小就是完整大小。只有续传那条路会写这个
-    // 标记，所以它在 = 可以接着下，它不在 = 无条件重来。
-    //
-    // 顺带解决跨调用续传：用户取消一个 700MB 的包，回头再点，接着下。
     let tag_path = suffixed(&req.dest, ".part.src");
-    let recorded = std::fs::read_to_string(&tag_path).unwrap_or_default();
-    let part_len = part_path.metadata().map(|m| m.len()).unwrap_or(0);
-    let mut resume_url = resumable_from(&recorded, &req.urls, part_len).unwrap_or_default();
-    if resume_url.is_empty() {
-        // 没标记、标记指向一个这次不用的源、或者半截是空的 —— 全部作废。
-        let _ = std::fs::remove_file(&part_path);
-        let _ = std::fs::remove_file(&tag_path);
-    } else {
-        crate::logging::shell_log!(format!(
-            "download resume {} bytes from {resume_url}",
-            part_len
-        ));
-    }
+    let mut resume_url = resume_source(&req, &part_path, &tag_path);
 
     let rt = shared_runtime();
 
@@ -787,35 +923,7 @@ fn download_request_inner(
             let outcome = if use_resume {
                 resume_url = url.clone();
                 std::fs::write(&tag_path, url).map_err(|e| e.to_string())?;
-                let resume = || {
-                    rt.block_on(async {
-                        tokio::select! {
-                            biased;
-                            _ = wait_for_cancel(&cancel) => Err(crate::i18n::t("s.a5ffdc95ee")),
-                            result = resume_one_url(
-                                url,
-                                &part_path,
-                                req.kind,
-                                req.size_hint,
-                                cancel.clone(),
-                                progress.clone(),
-                            ) => result,
-                        }
-                    })
-                };
-                let first = resume();
-                if offset > 0 && first.as_ref().is_err_and(|e| e == "resume: status 416") {
-                    if !req.expected_sha256.is_empty()
-                        && verify_download(&part_path, &req.expected_sha256, expected_size).is_ok()
-                    {
-                        Ok(())
-                    } else {
-                        std::fs::remove_file(&part_path).map_err(|e| e.to_string())?;
-                        resume()
-                    }
-                } else {
-                    first
-                }
+                resume_from(rt, url, &part_path, offset, &req, &cancel, &progress)
             } else {
                 rt.block_on(download_one_url(
                     url,
@@ -843,7 +951,9 @@ fn download_request_inner(
                             let len = part_path.metadata().map(|m| m.len()).unwrap_or(0);
                             cb(len, len.max(1), "verify");
                         }
-                        if let Err(e) = verify_download(&part_path, &req.expected_sha256, expected_size) {
+                        if let Err(e) =
+                            verify_download(&part_path, &req.expected_sha256, expected_size)
+                        {
                             // 拿到的东西不对，续传更没意义 —— 整个丢掉换下一个源。
                             let _ = std::fs::remove_file(&part_path);
                             let _ = std::fs::remove_file(&tag_path);
@@ -856,17 +966,7 @@ fn download_request_inner(
                             continue;
                         }
                     }
-                    if req.dest.is_file() {
-                        let _ = std::fs::remove_file(&req.dest);
-                    }
-                    std::fs::rename(&part_path, &req.dest)
-                        .map_err(|e| crate::i18n::te("s.fe9e98a65c", &(e)))?;
-                    let _ = std::fs::remove_file(&tag_path);
-                    if let Some(ref cb) = progress {
-                        let len = req.dest.metadata().map(|m| m.len()).unwrap_or(0);
-                        cb(len, len.max(1), "download");
-                    }
-                    return Ok(());
+                    return finish_download(&req, &part_path, &tag_path, progress.as_ref());
                 }
                 Err(e) => {
                     crate::logging::shell_log!(format!(
@@ -1052,7 +1152,9 @@ mod tests {
             while clients.len() < 2 {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
-                        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                        stream
+                            .set_read_timeout(Some(Duration::from_secs(3)))
+                            .unwrap();
                         let mut headers = Vec::new();
                         while !headers.ends_with(b"\r\n\r\n") {
                             let mut byte = [0];
@@ -1062,31 +1164,57 @@ mod tests {
                         clients.push((stream, String::from_utf8(headers).unwrap()));
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        assert!(Instant::now() < deadline, "both downloads must connect before either finishes");
+                        assert!(
+                            Instant::now() < deadline,
+                            "both downloads must connect before either finishes"
+                        );
                         std::thread::sleep(Duration::from_millis(5));
                     }
                     Err(error) => panic!("{error}"),
                 }
             }
             for (mut stream, request) in clients {
-                let body = if request.starts_with("GET /first ") { "first" } else { "second" };
-                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                let body = if request.starts_with("GET /first ") {
+                    "first"
+                } else {
+                    "second"
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
             }
         });
         let root = crate::testutil::scratch("parallel-downloads");
         std::thread::scope(|scope| {
-            let handles: Vec<_> = ["first", "second"].into_iter().map(|name| {
-                let destination = root.join(name);
-                scope.spawn(move || {
-                    download_request(DownloadRequest {
-                        urls: vec![format!("http://{address}/{name}")], root: None,
-                        dest: destination.clone(), expected_sha256: hex::encode(Sha256::digest(name.as_bytes())),
-                        size_hint: name.len() as u64, connections: None, kind: DownloadKind::Dependency,
-                    }, Arc::new(AtomicBool::new(false)), None).unwrap();
-                    assert_eq!(std::fs::read(&destination).unwrap(), name.as_bytes());
+            let handles: Vec<_> = ["first", "second"]
+                .into_iter()
+                .map(|name| {
+                    let destination = root.join(name);
+                    scope.spawn(move || {
+                        download_request(
+                            DownloadRequest {
+                                urls: vec![format!("http://{address}/{name}")],
+                                root: None,
+                                dest: destination.clone(),
+                                expected_sha256: hex::encode(Sha256::digest(name.as_bytes())),
+                                size_hint: name.len() as u64,
+                                connections: None,
+                                kind: DownloadKind::Dependency,
+                            },
+                            Arc::new(AtomicBool::new(false)),
+                            None,
+                        )
+                        .unwrap();
+                        assert_eq!(std::fs::read(&destination).unwrap(), name.as_bytes());
+                    })
                 })
-            }).collect();
-            for handle in handles { handle.join().unwrap(); }
+                .collect();
+            for handle in handles {
+                handle.join().unwrap();
+            }
         });
         server.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();
@@ -1341,7 +1469,19 @@ mod tests {
             ("/redirect", "HTTP/1.1 302 Found\r\nLocation: {cdn}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(), empty),
             ("/cdn", "HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\nhello fabric".into(), empty),
         ]);
-        let req = mirror_request(&base, &["/403", "/404", "/503", "/bad-hash", "/bad-size", "/redirect", "/unused"], "mirror-order");
+        let req = mirror_request(
+            &base,
+            &[
+                "/403",
+                "/404",
+                "/503",
+                "/bad-hash",
+                "/bad-size",
+                "/redirect",
+                "/unused",
+            ],
+            "mirror-order",
+        );
         let dest = req.dest.clone();
         let result = download_request(req, Arc::new(AtomicBool::new(false)), None);
         server.join().unwrap();
@@ -1353,8 +1493,17 @@ mod tests {
     #[test]
     fn first_byte_timeout_tries_the_next_catalog_url() {
         let (base, server) = mirror_fixture(vec![
-            ("/timeout", String::new(), FIRST_BYTE_TIMEOUT + Duration::from_millis(100)),
-            ("/next", "HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\nhello fabric".into(), Duration::ZERO),
+            (
+                "/timeout",
+                String::new(),
+                FIRST_BYTE_TIMEOUT + Duration::from_millis(100),
+            ),
+            (
+                "/next",
+                "HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\nhello fabric"
+                    .into(),
+                Duration::ZERO,
+            ),
         ]);
         let req = mirror_request(&base, &["/timeout", "/next"], "mirror-timeout");
         let dest = req.dest.clone();
@@ -1403,12 +1552,13 @@ mod tests {
         let path = crate::testutil::scratch("download-size");
         std::fs::write(&path, b"hello fabric").unwrap();
         let sha = format!("{:x}", Sha256::digest(b"hello fabric"));
-        assert!(verify_download(&path, &sha, 13).unwrap_err().contains("size mismatch"));
+        assert!(verify_download(&path, &sha, 13)
+            .unwrap_err()
+            .contains("size mismatch"));
         assert!(verify_download(&path, &sha, 12).is_ok());
         assert!(verify_download(&path, &"0".repeat(64), 12).is_err());
         std::fs::remove_file(path).unwrap();
     }
-
 
     #[test]
     fn setup_download_resumes_after_the_first_connection_drops() {
@@ -1632,15 +1782,19 @@ mod tests {
                 let mut stream = loop {
                     match listener.accept() {
                         Ok((stream, _)) => break stream,
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock
-                            && start.elapsed() < Duration::from_secs(5) => {
+                        Err(error)
+                            if error.kind() == std::io::ErrorKind::WouldBlock
+                                && start.elapsed() < Duration::from_secs(5) =>
+                        {
                             std::thread::sleep(Duration::from_millis(10));
                         }
                         Err(error) => panic!("missing request {path}: {error}"),
                     }
                 };
                 stream.set_nonblocking(false).unwrap();
-                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
                 let mut reader = BufReader::new(&stream);
                 let mut first = String::new();
                 reader.read_line(&mut first).unwrap();
@@ -1648,13 +1802,17 @@ mod tests {
                 loop {
                     let mut line = String::new();
                     reader.read_line(&mut line).unwrap();
-                    if line == "\r\n" || line.is_empty() { break; }
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
                     let lower = line.to_ascii_lowercase();
                     assert!(!["authorization:", "cookie:", "proxy-authorization:"]
-                        .iter().any(|header| lower.starts_with(header)));
+                        .iter()
+                        .any(|header| lower.starts_with(header)));
                 }
                 std::thread::sleep(delay);
-                let response = response.replace("{cdn}", &format!("http://localhost:{}/cdn", address.port()));
+                let response =
+                    response.replace("{cdn}", &format!("http://localhost:{}/cdn", address.port()));
                 // A deliberately timed-out request may already have closed its socket.
                 let _ = stream.write_all(response.as_bytes());
             }
@@ -1673,5 +1831,4 @@ mod tests {
             kind: DownloadKind::Runtime,
         }
     }
-
 }

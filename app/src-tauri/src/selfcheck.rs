@@ -19,7 +19,10 @@ pub struct Evidence {
 
 impl Evidence {
     fn new(file: impl Into<String>, text: impl Into<String>) -> Self {
-        Self { file: file.into(), text: text.into() }
+        Self {
+            file: file.into(),
+            text: text.into(),
+        }
     }
 }
 
@@ -217,7 +220,6 @@ fn free_space_gb(root: &Path) -> Option<f64> {
     crate::paths::free_space_bytes(root).map(|b| b as f64 / 1024.0 / 1024.0 / 1024.0)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,28 +227,65 @@ mod tests {
     #[test]
     fn stage_counts_must_all_match_the_slices() {
         // 26.8.20 那位的真实数字。
-        assert!(stage_mismatch(StageCounts { sliced: 3884, cnhubert: 616, bert: 0 }));
-        assert!(stage_mismatch(StageCounts { sliced: 100, cnhubert: 100, bert: 99 }));
-        assert!(!stage_mismatch(StageCounts { sliced: 100, cnhubert: 100, bert: 100 }));
+        assert!(stage_mismatch(StageCounts {
+            sliced: 3884,
+            cnhubert: 616,
+            bert: 0
+        }));
+        assert!(stage_mismatch(StageCounts {
+            sliced: 100,
+            cnhubert: 100,
+            bert: 99
+        }));
+        assert!(!stage_mismatch(StageCounts {
+            sliced: 100,
+            cnhubert: 100,
+            bert: 100
+        }));
         // 还没预处理过的实验不该报 —— 那不是「半份产物」，是「还没开始」。
-        assert!(!stage_mismatch(StageCounts { sliced: 0, cnhubert: 0, bert: 0 }));
+        assert!(!stage_mismatch(StageCounts {
+            sliced: 0,
+            cnhubert: 0,
+            bert: 0
+        }));
     }
 
     #[test]
     fn only_the_tail_of_train_log_decides_the_oom_verdict() {
-        assert!(train_log_oom("Epoch 1\ntorch.cuda.OutOfMemoryError: CUDA out of memory\n").is_some());
+        assert!(
+            train_log_oom("Epoch 1\ntorch.cuda.OutOfMemoryError: CUDA out of memory\n").is_some()
+        );
         assert!(train_log_oom("Epoch 1\nEpoch 2\n").is_none());
         // 上一轮炸过、这一轮跑完了：调用方只喂尾巴，所以这里拿到的就是干净的尾巴。
         assert!(train_log_oom("====> Epoch: 500\n").is_none());
     }
 
-
     #[test]
     fn findings_are_sorted_with_the_worst_first() {
-        let mut v = [Finding { code: "a", level: INFO, title: "i".into(), evidence: vec![] },
-            Finding { code: "b", level: ERROR, title: "e".into(), evidence: vec![] },
-            Finding { code: "c", level: WARN, title: "w".into(), evidence: vec![] }];
+        let mut v = [
+            Finding {
+                code: "a",
+                level: INFO,
+                title: "i".into(),
+                evidence: vec![],
+            },
+            Finding {
+                code: "b",
+                level: ERROR,
+                title: "e".into(),
+                evidence: vec![],
+            },
+            Finding {
+                code: "c",
+                level: WARN,
+                title: "w".into(),
+                evidence: vec![],
+            },
+        ];
         v.sort_by_key(|f| rank(f.level));
-        assert_eq!(v.iter().map(|f| f.code).collect::<Vec<_>>(), ["b", "c", "a"]);
+        assert_eq!(
+            v.iter().map(|f| f.code).collect::<Vec<_>>(),
+            ["b", "c", "a"]
+        );
     }
 }

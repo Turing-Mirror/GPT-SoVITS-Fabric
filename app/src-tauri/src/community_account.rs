@@ -68,7 +68,10 @@ fn issuer() -> ApiResult<String> {
         || url.fragment().is_some()
         || !matches!(url.path(), "" | "/")
     {
-        return Err(ApiError::new("account_url_invalid", i18n::t("s.accountUrlInvalid")));
+        return Err(ApiError::new(
+            "account_url_invalid",
+            i18n::t("s.accountUrlInvalid"),
+        ));
     }
     Ok(format!("{}/api/auth", base.trim_end_matches('/')))
 }
@@ -80,7 +83,12 @@ fn entry(issuer: &str) -> ApiResult<keyring::Entry> {
         "TuringMirror.GPTSoVITSFabric.Account",
         &format!("{}|{}", issuer, client_id()),
     )
-    .map_err(|_| ApiError::new("credential_store_unavailable", i18n::t("s.accountCredentialStoreUnavailable")))
+    .map_err(|_| {
+        ApiError::new(
+            "credential_store_unavailable",
+            i18n::t("s.accountCredentialStoreUnavailable"),
+        )
+    })
 }
 fn load(issuer: &str) -> ApiResult<Option<Saved>> {
     match entry(issuer)?.get_password() {
@@ -97,7 +105,12 @@ fn load(issuer: &str) -> ApiResult<Option<Saved>> {
 fn save(saved: &Saved) -> ApiResult<()> {
     entry(&saved.issuer)?
         .set_password(&serde_json::to_string(saved).map_err(ApiError::invalid)?)
-        .map_err(|_| ApiError::new("credential_store_unavailable", i18n::t("s.accountSessionSaveFailed")))
+        .map_err(|_| {
+            ApiError::new(
+                "credential_store_unavailable",
+                i18n::t("s.accountSessionSaveFailed"),
+            )
+        })
 }
 fn http() -> ApiResult<reqwest::Client> {
     reqwest::Client::builder()
@@ -110,8 +123,12 @@ fn http() -> ApiResult<reqwest::Client> {
 const DEFAULT_REVOKE_TIMEOUT_SECS: u64 = 10;
 
 async fn revoke_refresh(issuer: &str, refresh: &str) -> Result<(), &'static str> {
-    let timeout = crate::config::positive_limit("GSV_ACCOUNT_REVOKE_TIMEOUT_SECS", DEFAULT_REVOKE_TIMEOUT_SECS);
-    let response = http().map_err(|_| "client_unavailable")?
+    let timeout = crate::config::positive_limit(
+        "GSV_ACCOUNT_REVOKE_TIMEOUT_SECS",
+        DEFAULT_REVOKE_TIMEOUT_SECS,
+    );
+    let response = http()
+        .map_err(|_| "client_unavailable")?
         .post(format!("{issuer}/oauth2/revoke"))
         .timeout(std::time::Duration::from_secs(timeout))
         .form(&[
@@ -119,8 +136,14 @@ async fn revoke_refresh(issuer: &str, refresh: &str) -> Result<(), &'static str>
             ("token_type_hint", "refresh_token"),
             ("client_id", client_id().as_str()),
         ])
-        .send().await.map_err(|_| "network_error")?;
-    if response.status().is_success() { Ok(()) } else { Err("http_error") }
+        .send()
+        .await
+        .map_err(|_| "network_error")?;
+    if response.status().is_success() {
+        Ok(())
+    } else {
+        Err("http_error")
+    }
 }
 
 async fn revoke_before_clear(
@@ -170,9 +193,101 @@ fn login_complete_html() -> String {
     )
 }
 
+/// The URL of an HTTP GET request read from the loopback callback connection.
+async fn read_request_url(connection: &mut tokio::net::TcpStream) -> Option<url::Url> {
+    let mut bytes = vec![0u8; 8192];
+    let Ok(Ok(count)) = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        connection.read(&mut bytes),
+    )
+    .await
+    else {
+        return None;
+    };
+    let line = String::from_utf8_lossy(&bytes[..count]);
+    let request = line.lines().next().unwrap_or("");
+    let target = request.strip_prefix("GET ")?.split(' ').next()?;
+    url::Url::parse(&format!("http://127.0.0.1{target}")).ok()
+}
+
+/// Waits up to five minutes for the browser to return to the loopback redirect with a code.
+/// Requests with the wrong path or state are answered and ignored.
+async fn wait_for_callback(
+    listener: &tokio::net::TcpListener,
+    state: &CsrfToken,
+    issuer: &str,
+) -> Result<(String, tokio::net::TcpStream), ApiError> {
+    let started = std::time::Instant::now();
+    loop {
+        if CANCEL.load(Ordering::Acquire) {
+            return Err(ApiError::canceled());
+        }
+        if started.elapsed() > std::time::Duration::from_secs(300) {
+            return Err(ApiError::new(
+                "login_timeout",
+                i18n::t("s.accountLoginTimeout"),
+            ));
+        }
+        let incoming =
+            tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept()).await;
+        let Ok(Ok((mut connection, peer))) = incoming else {
+            continue;
+        };
+        if !peer.ip().is_loopback() {
+            continue;
+        }
+        let Some(url) = read_request_url(&mut connection).await else {
+            continue;
+        };
+        if url.path() != "/callback" {
+            let _ = connection
+                .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            continue;
+        }
+        let params = url
+            .query_pairs()
+            .collect::<std::collections::HashMap<_, _>>();
+        if params
+            .get("state")
+            .is_none_or(|value| CsrfToken::new(value.to_string()) != *state)
+        {
+            let _ = connection
+                .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            continue;
+        }
+        if params
+            .get("iss")
+            .is_some_and(|value| value.as_ref() != issuer)
+        {
+            return Err(ApiError::new(
+                "issuer_mismatch",
+                i18n::t("s.accountIssuerMismatch"),
+            ));
+        }
+        if params.contains_key("error") {
+            let _ = connection
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            return Err(ApiError::new(
+                "login_declined",
+                i18n::t("s.accountLoginDeclined"),
+            ));
+        }
+        let Some(code) = params.get("code").map(|s| s.to_string()) else {
+            continue;
+        };
+        return Ok((code, connection));
+    }
+}
+
 async fn sign_in(app: tauri::AppHandle) -> ApiResult {
     if BUSY.swap(true, Ordering::AcqRel) {
-        return Err(ApiError::new("login_pending", i18n::t("s.accountLoginPending")));
+        return Err(ApiError::new(
+            "login_pending",
+            i18n::t("s.accountLoginPending"),
+        ));
     }
     struct Reset;
     impl Drop for Reset {
@@ -216,77 +331,7 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
     app.opener()
         .open_url(authorize.as_str(), None::<&str>)
         .map_err(|_| ApiError::new("browser_failed", i18n::t("s.accountBrowserFailed")))?;
-    let started = std::time::Instant::now();
-    let (code, mut connection) = loop {
-        if CANCEL.load(Ordering::Acquire) {
-            return Err(ApiError::canceled());
-        }
-        if started.elapsed() > std::time::Duration::from_secs(300) {
-            return Err(ApiError::new("login_timeout", i18n::t("s.accountLoginTimeout")));
-        }
-        let incoming =
-            tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept()).await;
-        let Ok(Ok((mut connection, peer))) = incoming else {
-            continue;
-        };
-        if !peer.ip().is_loopback() {
-            continue;
-        }
-        let mut bytes = vec![0u8; 8192];
-        let Ok(Ok(count)) = tokio::time::timeout(
-            std::time::Duration::from_secs(3),
-            connection.read(&mut bytes),
-        )
-        .await
-        else {
-            continue;
-        };
-        let line = String::from_utf8_lossy(&bytes[..count]);
-        let request = line.lines().next().unwrap_or("");
-        let Some(target) = request
-            .strip_prefix("GET ")
-            .and_then(|s| s.split(' ').next())
-        else {
-            continue;
-        };
-        let Ok(url) = url::Url::parse(&format!("http://127.0.0.1{target}")) else {
-            continue;
-        };
-        if url.path() != "/callback" {
-            let _ = connection
-                .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
-                .await;
-            continue;
-        }
-        let params = url
-            .query_pairs()
-            .collect::<std::collections::HashMap<_, _>>();
-        if params
-            .get("state")
-            .is_none_or(|value| CsrfToken::new(value.to_string()) != state)
-        {
-            let _ = connection
-                .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
-                .await;
-            continue;
-        }
-        if params
-            .get("iss")
-            .is_some_and(|value| value.as_ref() != issuer)
-        {
-            return Err(ApiError::new("issuer_mismatch", i18n::t("s.accountIssuerMismatch")));
-        }
-        if params.contains_key("error") {
-            let _ = connection
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
-                .await;
-            return Err(ApiError::new("login_declined", i18n::t("s.accountLoginDeclined")));
-        }
-        let Some(code) = params.get("code").map(|s| s.to_string()) else {
-            continue;
-        };
-        break (code, connection);
-    };
+    let (code, mut connection) = wait_for_callback(&listener, &state, &issuer).await?;
     let token_request = client
         .exchange_code(AuthorizationCode::new(code))
         .map_err(|_| ApiError::new("login_failed", i18n::t("s.accountLoginFailed")))?
@@ -313,7 +358,10 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         )
         .map_err(ApiError::invalid)?;
         if &actual != expected {
-            return Err(ApiError::new("identity_invalid", i18n::t("s.accountIdentityInvalid")));
+            return Err(ApiError::new(
+                "identity_invalid",
+                i18n::t("s.accountIdentityInvalid"),
+            ));
         }
     }
     let info_request = client
@@ -326,7 +374,14 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         &i18n::t("s.accountInfoFailed"),
     )
     .await?;
-    let profile = json!({"id":info.subject().as_str(),"email":info.email().map(|s|s.as_str()),"emailVerified":info.email_verified(),"name":info.name().and_then(|n|n.get(None)).map(|s|s.as_str()).unwrap_or(&i18n::t("s.accountDefaultName"))});
+    let default_name = i18n::t("s.accountDefaultName");
+    let name = info.name().and_then(|n| n.get(None)).map(|s| s.as_str());
+    let profile = json!({
+        "id": info.subject().as_str(),
+        "email": info.email().map(|s| s.as_str()),
+        "emailVerified": info.email_verified(),
+        "name": name.unwrap_or(&default_name),
+    });
     let refresh = token
         .refresh_token()
         .ok_or_else(|| ApiError::new("refresh_missing", i18n::t("s.accountRefreshMissing")))?
@@ -345,7 +400,14 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         *cached = Some(Session::new(profile.clone(), &token));
     }
     let html = login_complete_html();
-    let response=format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{html}",html.len());
+    let response = format!(
+        "HTTP/1.1 200 OK\r\n\
+         Content-Type: text/html; charset=utf-8\r\n\
+         Content-Length: {}\r\n\
+         Cache-Control: no-store\r\n\
+         Connection: close\r\n\r\n{html}",
+        html.len()
+    );
     let _ = connection.write_all(response.as_bytes()).await;
     Ok(json!({"profile":profile,"offline":false}))
 }
@@ -370,7 +432,10 @@ fn profile_after_user_info<E: std::error::Error + 'static>(
         {
             Ok(json!({"profile": saved_profile, "offline": true}))
         }
-        Err(_) => Err(ApiError::new("account_unavailable", i18n::t("s.accountInfoFailed"))),
+        Err(_) => Err(ApiError::new(
+            "account_unavailable",
+            i18n::t("s.accountInfoFailed"),
+        )),
     }
 }
 async fn current() -> ApiResult {
@@ -481,79 +546,101 @@ pub struct AuthorProfileUpdate {
 }
 
 #[tauri::command]
-pub async fn community_account_author_profile(update: Option<AuthorProfileUpdate>) -> Result<serde_json::Value, crate::diagnostics::CommandError> {
+pub async fn community_account_author_profile(
+    update: Option<AuthorProfileUpdate>,
+) -> Result<serde_json::Value, crate::diagnostics::CommandError> {
     let result: ApiResult = async {
-    let endpoint = url::Url::parse(&issuer()?)
-        .and_then(|url| url.join("/api/account/author-profile"))
-        .map_err(ApiError::invalid)?;
-    let http = http()?;
-    let token = access_token().await?;
-    let request = match update {
-        Some(link) => http
-            .put(endpoint)
-            .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(serde_json::to_string(&link).map_err(ApiError::invalid)?),
-        None => http.get(endpoint),
-    };
-    let unavailable = || ApiError::new("unavailable", crate::i18n::t("s.accountUnavailable"));
-    let response = request.bearer_auth(token).send().await.map_err(|_| unavailable())?;
-    match response.status().as_u16() {
-        200 => {
-            let body = response.text().await.map_err(|_| unavailable())?;
-            serde_json::from_str(&body).map_err(|_| unavailable())
+        let endpoint = url::Url::parse(&issuer()?)
+            .and_then(|url| url.join("/api/account/author-profile"))
+            .map_err(ApiError::invalid)?;
+        let http = http()?;
+        let token = access_token().await?;
+        let request = match update {
+            Some(link) => http
+                .put(endpoint)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(serde_json::to_string(&link).map_err(ApiError::invalid)?),
+            None => http.get(endpoint),
+        };
+        let unavailable = || ApiError::new("unavailable", crate::i18n::t("s.accountUnavailable"));
+        let response = request
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|_| unavailable())?;
+        match response.status().as_u16() {
+            200 => {
+                let body = response.text().await.map_err(|_| unavailable())?;
+                serde_json::from_str(&body).map_err(|_| unavailable())
+            }
+            400 => Err(ApiError::new(
+                "invalid_author_link",
+                crate::i18n::t("s.accountLinkInvalid"),
+            )),
+            401 => Err(ApiError::new(
+                "unauthorized",
+                crate::i18n::t("s.accountSignInRequired"),
+            )),
+            429 => Err(ApiError::new(
+                "rate_limited",
+                crate::i18n::t("s.accountRetryLater"),
+            )),
+            _ => Err(unavailable()),
         }
-        400 => Err(ApiError::new("invalid_author_link", crate::i18n::t("s.accountLinkInvalid"))),
-        401 => Err(ApiError::new("unauthorized", crate::i18n::t("s.accountSignInRequired"))),
-        429 => Err(ApiError::new("rate_limited", crate::i18n::t("s.accountRetryLater"))),
-        _ => Err(unavailable()),
     }
-    }.await;
-    result.map_err(|error| crate::diagnostics::CommandError::api("community_account_author_profile", error))
+    .await;
+    result.map_err(|error| {
+        crate::diagnostics::CommandError::api("community_account_author_profile", error)
+    })
 }
 
 #[tauri::command]
-pub async fn community_account_status() -> Result<serde_json::Value, crate::diagnostics::CommandError> {
-    let result: ApiResult = async {
-    current().await.map(public_status)
-    }.await;
+pub async fn community_account_status(
+) -> Result<serde_json::Value, crate::diagnostics::CommandError> {
+    let result: ApiResult = async { current().await.map(public_status) }.await;
     result.map_err(|error| crate::diagnostics::CommandError::api("community_account_status", error))
 }
 
 #[tauri::command]
-pub async fn community_account_sign_in(app: tauri::AppHandle) -> Result<serde_json::Value, crate::diagnostics::CommandError> {
-    let result: ApiResult = async {
-    sign_in(app).await.map(public_status)
-    }.await;
-    result.map_err(|error| crate::diagnostics::CommandError::api("community_account_sign_in", error))
+pub async fn community_account_sign_in(
+    app: tauri::AppHandle,
+) -> Result<serde_json::Value, crate::diagnostics::CommandError> {
+    let result: ApiResult = async { sign_in(app).await.map(public_status) }.await;
+    result
+        .map_err(|error| crate::diagnostics::CommandError::api("community_account_sign_in", error))
 }
 
 #[tauri::command]
-pub async fn community_account_sign_out() -> Result<serde_json::Value, crate::diagnostics::CommandError> {
+pub async fn community_account_sign_out(
+) -> Result<serde_json::Value, crate::diagnostics::CommandError> {
     let result: ApiResult = async {
-    CANCEL.store(true, Ordering::Release);
-    let issuer = issuer()?;
-    let mut cached = cache().lock().await;
-    let saved = load(&issuer).unwrap_or_else(|_| {
-        crate::logging::shell_log!("Account credential could not be read before sign-out");
-        None
-    });
-    let result = revoke_before_clear(&issuer, saved.as_ref(), || {
-    match entry(&issuer)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => {}
-        Err(_) => {
-            return Err(ApiError::new(
-                "credential_store_unavailable",
-                i18n::t("s.accountSessionRemoveFailed"),
-            ))
-        }
+        CANCEL.store(true, Ordering::Release);
+        let issuer = issuer()?;
+        let mut cached = cache().lock().await;
+        let saved = load(&issuer).unwrap_or_else(|_| {
+            crate::logging::shell_log!("Account credential could not be read before sign-out");
+            None
+        });
+        let result = revoke_before_clear(&issuer, saved.as_ref(), || {
+            match entry(&issuer)?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => {}
+                Err(_) => {
+                    return Err(ApiError::new(
+                        "credential_store_unavailable",
+                        i18n::t("s.accountSessionRemoveFailed"),
+                    ))
+                }
+            }
+            Ok(())
+        })
+        .await;
+        *cached = None;
+        result?;
+        Ok(public_status(json!({"profile": null})))
     }
-    Ok(())
-    }).await;
-    *cached = None;
-    result?;
-    Ok(public_status(json!({"profile": null})))
-    }.await;
-    result.map_err(|error| crate::diagnostics::CommandError::api("community_account_sign_out", error))
+    .await;
+    result
+        .map_err(|error| crate::diagnostics::CommandError::api("community_account_sign_out", error))
 }
 
 #[cfg(test)]
@@ -591,7 +678,7 @@ mod cancellation_tests {
 #[cfg(test)]
 mod revocation_tests {
     use super::*;
-    use std::sync::{Arc, atomic::AtomicBool};
+    use std::sync::{atomic::AtomicBool, Arc};
 
     #[tokio::test]
     async fn revoke_posts_refresh_form_before_clearing_even_on_provider_failure() {
@@ -610,11 +697,21 @@ mod revocation_tests {
                     bytes.extend_from_slice(&buf[..n]);
                     if let Some(end) = bytes.windows(4).position(|v| v == b"\r\n\r\n") {
                         let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
-                        let len: usize = head.lines().find_map(|l| l.strip_prefix("content-length: ")).unwrap().parse().unwrap();
-                        if bytes.len() < end + 4 + len { continue; }
+                        let len: usize = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length: "))
+                            .unwrap()
+                            .parse()
+                            .unwrap();
+                        if bytes.len() < end + 4 + len {
+                            continue;
+                        }
                         assert!(head.starts_with("post /api/auth/oauth2/revoke http/1.1"));
                         assert!(head.contains("content-type: application/x-www-form-urlencoded"));
-                        let form: std::collections::HashMap<_, _> = url::form_urlencoded::parse(&bytes[end + 4..]).into_owned().collect();
+                        let form: std::collections::HashMap<_, _> =
+                            url::form_urlencoded::parse(&bytes[end + 4..])
+                                .into_owned()
+                                .collect();
                         assert_eq!(form["token"], "test-refresh+secret");
                         assert_eq!(form["token_type_hint"], "refresh_token");
                         assert_eq!(form["client_id"], client_id());
@@ -624,13 +721,19 @@ mod revocation_tests {
                     }
                 }
             });
-            let saved = Saved { issuer: url.clone(), refresh: "test-refresh+secret".into(), profile: json!({}) };
+            let saved = Saved {
+                issuer: url.clone(),
+                refresh: "test-refresh+secret".into(),
+                profile: json!({}),
+            };
             let mut cleared = false;
             revoke_before_clear(&url, Some(&saved), || {
                 assert!(received.load(Ordering::SeqCst));
                 cleared = true;
                 Ok(())
-            }).await.unwrap();
+            })
+            .await
+            .unwrap();
             assert!(cleared);
             server.await.unwrap();
         }
@@ -641,10 +744,19 @@ mod revocation_tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let issuer = format!("http://{}/api/auth", listener.local_addr().unwrap());
         drop(listener);
-        let saved = Saved { issuer: issuer.clone(), refresh: "test-only".into(), profile: json!({}) };
+        let saved = Saved {
+            issuer: issuer.clone(),
+            refresh: "test-only".into(),
+            profile: json!({}),
+        };
         for session in [Some(&saved), None] {
             let mut cleared = false;
-            revoke_before_clear(&issuer, session, || { cleared = true; Ok(()) }).await.unwrap();
+            revoke_before_clear(&issuer, session, || {
+                cleared = true;
+                Ok(())
+            })
+            .await
+            .unwrap();
             assert!(cleared);
         }
     }
