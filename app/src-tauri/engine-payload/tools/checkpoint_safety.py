@@ -7,8 +7,10 @@ No trusted/unrestricted fallback exists.
 from __future__ import annotations
 
 import io
+import importlib
 import os
 import pickle
+import tarfile
 from pathlib import PurePosixPath, PureWindowsPath
 
 import torch
@@ -75,12 +77,67 @@ def _plain(value):
     return value
 
 
-def load_checkpoint(file, *args, **kwargs):
-    """Always use the restricted unpickler; old torch versions fail closed."""
-    kwargs["weights_only"] = True
+def _separation_globals():
+    from tools.checkpoint_data import SEPARATION_GLOBALS
+    return [(value if value is not None else getattr(importlib.import_module(module), name),
+             f"{module}.{name}") for (module, name), value in SEPARATION_GLOBALS.items()]
+
+
+def _restricted_separation(file, map_location):
+    """Use RVC's exact-name unpickler without relaxing the global Torch policy.
+
+    The public torch.load refuses custom pickle modules when FORCE_WEIGHTS_ONLY
+    is set. Use its same ZIP/stream readers with the fixed restricted module;
+    never unset the process-wide safeguard, dispatch TorchScript or accept TAR.
+    This path also works on PyTorch 2.0, which has no safe_globals context.
+    """
+    from tools.checkpoint_data import separation_pickle
+    serialization = torch.serialization
+    policy = separation_pickle()
+    with serialization._open_file_like(file, "rb") as source:
+        if serialization._is_zipfile(source):
+            with serialization._open_zipfile_reader(source) as archive:
+                if serialization._is_torchscript_zip(archive):
+                    raise pickle.UnpicklingError("TorchScript archives are not supported")
+                return serialization._load(archive, map_location, policy, encoding="utf-8")
+        position = source.tell()
+        try:
+            with tarfile.open(fileobj=source, mode="r:"):
+                pass
+        except tarfile.TarError:
+            source.seek(position)
+        else:
+            raise pickle.UnpicklingError("legacy TAR checkpoints are not supported")
+        return serialization._legacy_load(source, map_location, policy, encoding="utf-8")
+
+
+def load_checkpoint(file, *args, checkpoint_kind=None, **kwargs):
+    """Keep ordinary weights-only loading and fixed, inert separation metadata."""
     try:
-        with torch.serialization.safe_globals(SAFE_GLOBALS):
-            return _plain(torch.load(file, *args, **kwargs))
+        separation = checkpoint_kind == "separation"
+        if separation and kwargs.get("weights_only") is False:
+            raise UnsafeCheckpointError()
+        kwargs["weights_only"] = True
+        globals_ = SAFE_GLOBALS
+        if separation:
+            kwargs.pop("mmap", None)  # Match RVC; refused pickles must not retain mapped handles.
+            if len(args) > 1 or "pickle_module" in kwargs:
+                raise UnsafeCheckpointError()
+            location = kwargs.get("map_location", args[0] if args else "cpu")
+            if not callable(getattr(torch.serialization, "safe_globals", None)):
+                return _plain(_restricted_separation(file, location))
+            globals_ = SAFE_GLOBALS + _separation_globals()
+        position = file.tell() if hasattr(file, "tell") else None
+        with torch.serialization.safe_globals(globals_):
+            try:
+                state = torch.load(file, *args, **kwargs)
+            except pickle.UnpicklingError:
+                if not separation:
+                    raise
+                if position is not None:
+                    file.seek(position)
+                state = _restricted_separation(file, location)
+            return _plain(state)
     except (pickle.UnpicklingError, TypeError, RuntimeError, AttributeError) as exc:
         raise UnsafeCheckpointError() from exc
 

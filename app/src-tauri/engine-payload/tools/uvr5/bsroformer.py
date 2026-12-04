@@ -293,7 +293,7 @@ class Roformer_Loader:
 
         print("Detected model type: {}".format(self.model_type))
         model = self.get_model_from_config()
-        state_dict = safe_torch_load(model_path, map_location="cpu")
+        state_dict = safe_torch_load(model_path, map_location="cpu", checkpoint_kind="separation")
         model.load_state_dict(state_dict)
 
         if is_half == False:

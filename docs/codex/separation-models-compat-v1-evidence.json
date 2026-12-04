@@ -1,0 +1,1595 @@
+{
+  "date": "2026-12-04",
+  "baseline_refs": {
+    "pre-v1": "87809fcef0467cd332be1997d1203840ea838531",
+    "safe-before": "0320353e9266dc0109fa82d6e80118d6b782fc1c"
+  },
+  "runtime": {
+    "python": "3.12.10 (main, May 30 2025, 05:37:37) [Clang 20.1.4 ]",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "cuda_available": true,
+    "packages": {
+      "networkx": "3.7",
+      "certifi": "2026.11.20",
+      "cloudpickle": "3.1.3",
+      "cffi": "2.1.1",
+      "resampy": "0.4.3",
+      "msgpack": "1.2.4",
+      "future": "1.0.0",
+      "nvidia-curand-cu12": "10.3.9.55",
+      "requests": "2.34.2",
+      "av": "16.1.0",
+      "nvidia-cusolver-cu12": "11.7.2.55",
+      "joblib": "1.6.0",
+      "librosa": "0.10.2.post1",
+      "humanfriendly": "10.0",
+      "yarl": "1.25.1",
+      "nvidia-nvtx-cu12": "12.8.55",
+      "decorator": "5.3.2",
+      "numba": "0.68.1",
+      "fsspec": "2026.9.0",
+      "nvidia-cusparselt-cu12": "0.6.3",
+      "nvidia-cudnn-cu12": "9.7.1.26",
+      "audioread": "3.1.0",
+      "pytorch-lightning": "2.6.6",
+      "flatbuffers": "25.12.19",
+      "torch": "2.7.1+cu128",
+      "frozenlist": "1.8.0",
+      "aiosignal": "1.4.0",
+      "torchmetrics": "1.5.2",
+      "tqdm": "4.70.1",
+      "typing_extensions": "4.16.0",
+      "Jinja2": "3.1.6",
+      "nvidia-cuda-nvrtc-cu12": "12.8.61",
+      "scikit-learn": "1.9.1",
+      "nvidia-cuda-runtime-cu12": "12.8.57",
+      "absl-py": "2.5.1",
+      "soxr": "1.2.0",
+      "lightning-utilities": "0.15.3",
+      "charset-normalizer": "3.5.3",
+      "aiohttp": "3.14.5",
+      "mpmath": "1.3.0",
+      "aiohappyeyeballs": "2.7.1",
+      "lazy-loader": "0.6",
+      "threadpoolctl": "3.8.0",
+      "pycparser": "3.12",
+      "sympy": "1.14.0",
+      "coloredlogs": "15.0.1",
+      "filelock": "4.2.4",
+      "psutil": "7.2.2",
+      "scipy": "1.17.1",
+      "idna": "3.21",
+      "antlr4-python3-runtime": "4.9.3",
+      "soundfile": "0.14.0",
+      "numpy": "1.26.4",
+      "propcache": "0.5.4",
+      "torchaudio": "2.7.1+cu128",
+      "omegaconf": "2.3.1",
+      "multidict": "7.2.1",
+      "narwhals": "2.30.0",
+      "PyYAML": "6.0.3",
+      "triton": "3.3.1",
+      "nvidia-cufft-cu12": "11.3.3.41",
+      "nvidia-cufile-cu12": "1.13.0.11",
+      "rotary-embedding-torch": "0.9.1",
+      "nvidia-nvjitlink-cu12": "12.8.61",
+      "setuptools": "78.1.0",
+      "attrs": "26.1.0",
+      "nvidia-cuda-cupti-cu12": "12.8.57",
+      "einops": "0.8.2",
+      "urllib3": "2.8.0",
+      "MarkupSafe": "3.0.3",
+      "onnxruntime": "1.19.2",
+      "nvidia-nccl-cu12": "2.26.2",
+      "pooch": "1.9.0",
+      "llvmlite": "0.50.0",
+      "nvidia-cublas-cu12": "12.8.3.14",
+      "nvidia-cusparse-cu12": "12.5.7.53",
+      "platformdirs": "4.14.9",
+      "packaging": "26.4",
+      "protobuf": "7.36.2",
+      "ffmpeg-python": "0.2.0"
+    }
+  },
+  "clip_sha256": "ebcac5866c2a1ae30577161371f9cd67355d3e9749180b993d6f583648612785",
+  "catalog_count": 319,
+  "catalog_bytes": 182515034157,
+  "referenced_files": 625,
+  "gsv_download_file_count": 36,
+  "gsv_download_bytes": 4137478160,
+  "gsv_download_identity_all_match": true,
+  "app_pymss_file_count": 29,
+  "app_pymss_identity_all_match": true,
+  "tested_source_sha256": {
+    "app/src-tauri/engine-payload/tools/checkpoint_safety.py": "4cf828167c1e739d83efc708cec3f9417a2ef618c3ef984c2a56109ec7d3c0f0",
+    "app/src-tauri/engine-payload/tools/checkpoint_data.py": "e7ffc0dc0a2cacfacacbc4189dba29d28c1cc823dc5cceb70247e01137a40eba",
+    "app/src-tauri/engine-payload/tools/pymss/separator.py": "345b79e15b79519c5b918803ffcb5f3fe26e2507fc360bd1b3b8020e5e419452",
+    "app/src-tauri/engine-payload/tools/pymss_core/checkpoint.py": "8822fbee4160697d09248f969f36caf3c4a195063790a5bbc9262f3780947bc0",
+    "app/src-tauri/engine-payload/tools/pymss_core/modules/legacy_demucs.py": "75b576b21d45e0838f4b04fd1f4db5b175b894958587be8b9f42013f25eab22a",
+    "app/src-tauri/engine-payload/tools/pymss/modules/vocal_remover/vr_separator.py": "fc5cb4353ce0d42a91aac5a8404ed025d121697587d7335721e0ef2805e8c1d4",
+    "app/src-tauri/engine-payload/tools/pymss_core/modules/look2hear/apollo.py": "a0265f352d7c4bdb153f8979fcaef7eea60c97b286b0ed680b7480ba87f1f266",
+    "app/src-tauri/engine-payload/tools/pymss_core/modules/bs_roformer/transformer.py": "95dfa690bd1de466db1d739f9435b7538088ee00978fce60c22cf0ef92585391",
+    "app/src-tauri/engine-payload/tools/uvr5/vr.py": "0829e60ad350fd66ba4d49bf4546bafaae3265aa4b6ed3289b024ef3c4473cae",
+    "app/src-tauri/engine-payload/tools/uvr5/bsroformer.py": "a47873eeafabd0f8434a2325fe5df856bd96430241edde7da6eea4ed6deb7e97",
+    "app/src-tauri/engine-payload/tools/uvr5/lib/lib_v5/spec_utils.py": "b6485aeadc53184c3fef471ea1b98b8805a485b32a499e3ae0cc3ff63e992d0c",
+    "scripts/checkpoint_security.py": "c1d8078f29f995a2c390533d3eae1b14074758cf223b26d6369374a94e0180c2",
+    "scripts/test_separation_checkpoint_data.py": "acf1dda26bdefe4b4511167726aed6df7d647f23e9591974d97452e3c5afa1a7",
+    "scripts/test_separation_policy_source.py": "27fb51f56f619bb426f75217201b3bb3a084da3d8b906a95e2e4388d717f91e7",
+    "scripts/test_separation_runtime_compat.py": "0c1e7bbb62d49c5b8a0f18c332e9cc48fad847f1bfc89f854b0375c6a95e593c",
+    "scripts/dev/separation_compat.py": "ffa1e95052aa962da605fcda0ff88432a3bca398fa2acb2ef0564b43dd00c48f"
+  },
+  "gsv_selected_file_identity": [
+    {
+      "path": "cleanup/audio_restoration/Apollo_LQ_MP3_restoration.ckpt",
+      "bytes": 66541845,
+      "sha256": "99d9af7f1ff20e63c393035513a655392818d66b4d7fc23d658175c1f15e8d76",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "cleanup/audio_restoration/Apollo_LQ_MP3_restoration.yaml",
+      "bytes": 493,
+      "sha256": "80bf789f8aea563845c5b775c5b0783b1136f039be5f0d8642f6dd910737d3f3",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "cleanup/audio_restoration/Apollo_LQ_MP3_restoration.pymss_state_dict.pt",
+      "bytes": 66528927,
+      "sha256": "a6f3c0eaa983e319f9285668802115d67b7a1cbae6f8b522a82d322e006d537f",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "cleanup/audio_restoration/Apollo_LQ_MP3_restoration.pymss_state_dict.json",
+      "bytes": 765,
+      "sha256": "41f93abcc6cfa94b6a5523f08b38855af621e87589311c350b053fdecd749c16",
+      "format": "JSON",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "cleanup/audio_restoration/apollo_model.ckpt",
+      "bytes": 66532080,
+      "sha256": "61b93332da9cde13925b2726b0b31167b05bc20030271b19a583ccf76d69354b",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "cleanup/audio_restoration/apollo_model.yaml",
+      "bytes": 794,
+      "sha256": "864cc59f18b21e436bda0a4c20ef58a8db63a4163c6e6d1d5b02de681a5b930c",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "experimental_general/checkpoint-cmn_state_dict.ckpt",
+      "bytes": 149097604,
+      "sha256": "f4099d1e87130ec930e99fd56089062a6192a4141a5a2305d2e92ededd0688c1",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "experimental_general/checkpoint-cmn_state_dict.yaml",
+      "bytes": 1955,
+      "sha256": "635a58ac72823078091ae6e2c0a00b2e6a01896b40a722b260aff57edb88b29e",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_models/0d19c1c6-0f06f20e.th",
+      "bytes": 178048329,
+      "sha256": "0f06f20ed6ddc8058fa72ccc4845f3a88916eff7d007b623924193de217bbcf4",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_models/75fc33f5-1941ce65.th",
+      "bytes": 167407275,
+      "sha256": "1941ce654b11df4132b9f4eae408556b4c83fad6fe26b4bc0dbcb36b975befb3",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_models/demucs48_hq-28a1282c.th",
+      "bytes": 597870849,
+      "sha256": "28a1282c89ced9b343d284f61ed32cc3d03ce3e9d356076539924189d94c4eb5",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_models/tasnet.th",
+      "bytes": 43973949,
+      "sha256": "be56693f6a5c4854b124f95bb9dd043f3167614898493738ab52e25648bec8a2",
+      "format": "PyTorch pickle-stream / protocol 2",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_deecho/UVR-De-Echo-Normal.pth",
+      "bytes": 127139365,
+      "sha256": "b849dd575643b075c257fb7a96c2ef5a79d7a5e7df74a2b319ad47118f1ee769",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_deecho/UVR-De-Echo-Normal.yaml",
+      "bytes": 1178,
+      "sha256": "07e57251e2430c368555683e051cf99d6d0983ffbdced743d36eb2b6ba856d61",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_denoise/UVR-DeNoise-Lite.pth",
+      "bytes": 17922277,
+      "sha256": "0023492fe98c406817b5253965de19ede65d1c147db015a3a428f07602e99571",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_denoise/UVR-DeNoise-Lite.yaml",
+      "bytes": 693,
+      "sha256": "554c5ee8d72c8a05836d452c8495fc51836282feb8a480d5cb11d328562cc071",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_instrumental_extraction/2_HP-UVR.pth",
+      "bytes": 126782699,
+      "sha256": "26d6400d2d2e90811ba2381828c8c3519196097375af524c3d0edd969acf5356",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_instrumental_extraction/2_HP-UVR.yaml",
+      "bytes": 1188,
+      "sha256": "742476644e8f98c4f4831004f6411d040cc2f224900624f2bdf8c118acd0cfc2",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_vocal_extraction/4_HP-Vocal-UVR.pth",
+      "bytes": 126792647,
+      "sha256": "295d1e1e3a52c17a040a4a6fe390214ad8ca0797f091b7c6d8db97d247a27271",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "legacy_vr/vr_vocal_extraction/4_HP-Vocal-UVR.yaml",
+      "bytes": 1198,
+      "sha256": "5e660882e5b2dd82414a605d360716a54415d2836116cdd902432c4eaae1d134",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "music_stems/dnr_stems/model_bandit_plus_dnr_sdr_11.47.ckpt",
+      "bytes": 148891175,
+      "sha256": "c48284779f7d1258a6527d3aaa18a532d45c1f506e2dcc25d5ab179a8c5e2573",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "music_stems/dnr_stems/model_bandit_plus_dnr_sdr_11.47.yaml",
+      "bytes": 2031,
+      "sha256": "6ee5880f7da8187c8fb27d49563755b408cf14b2f4aaef1c808e16b731fe8c80",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "music_stems/four_stem/model_mel_band_roformer_experimental_ep_53_sdr_5.1235.ckpt",
+      "bytes": 29889628,
+      "sha256": "b6b2d654d257cb84d4546846253a098dc3cf17ce87568c00e35e41f48c9b52e7",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "music_stems/four_stem/model_mel_band_roformer_experimental_ep_53_sdr_5.1235.yaml",
+      "bytes": 4084,
+      "sha256": "9676add31a104593458900508b62221fce60b4e2483ba5a739b17aa1c3947f96",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "music_stems/mega_53_stems/bs_mega_53stem_hh_mvsep.ckpt",
+      "bytes": 77614809,
+      "sha256": "94901a05d358f16b2de4064eec45f0947bb28bf239040a3fe79e2ae7fadd2984",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "music_stems/mega_53_stems/bs_mega_53stem_hh_mvsep.yaml",
+      "bytes": 1563,
+      "sha256": "255cdb1e966870cc01bf84be979da3a1e3d705b97f49f68e51c6368de6afcf10",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "special/model_htdemucs_ep_21_sdr_13.6970.ckpt",
+      "bytes": 168122809,
+      "sha256": "b9970dca36a15c0d0cf3338d24592aa35469697dc3be4b07e9056f5d54b82185",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "special/model_htdemucs_ep_21_sdr_13.6970.yaml",
+      "bytes": 3151,
+      "sha256": "cdc9f166e42ef30823b4f1b6ff07c2819be6a7472138768ff016219bdb8c501c",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "special/model_scnet_ep_30_sdr_15.1291.ckpt",
+      "bytes": 42422170,
+      "sha256": "1f9a8671b338ef136afe0deb812737537264b1f42d8e5bc3fcc656e2c778a4e4",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "special/model_scnet_ep_30_sdr_15.1291.yaml",
+      "bytes": 1946,
+      "sha256": "ea63fe6cc4ac57576beaf32a59e93b24b4a1e285f3284bd0a0d51df1429cb208",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "vocal/vocal_extraction/bs_roformer_voc_hyperacev2.ckpt",
+      "bytes": 288724430,
+      "sha256": "54cf516f621f2f460bf660ed137e244b8931bf7a2ce85ddceecff816dbc4d668",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "vocal/vocal_extraction/bs_roformer_voc_hyperacev2.yaml",
+      "bytes": 1974,
+      "sha256": "18c9edecb4168e92b3aaba6b3b9c22448b3a4ebc445becc4b4ae808e57d29f7f",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+      "bytes": 639331213,
+      "sha256": "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.yaml",
+      "bytes": 2279,
+      "sha256": "3dae086b481bc6adecccb6bdfd2386ffd78708e11c221876a146972cab5b2afe",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "vocal/vocal_extraction/model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+      "bytes": 1007816988,
+      "sha256": "21b9d0958e35b8ebfbe2afe69bbd5444e5ffe2f5d80ae0d583b833d2f3c0d139",
+      "format": "PyTorch ZIP",
+      "size_matches": true,
+      "sha256_matches": true
+    },
+    {
+      "path": "vocal/vocal_extraction/model_mel_band_roformer_ep_3005_sdr_11.4360.yaml",
+      "bytes": 1800,
+      "sha256": "746f79905051fbc62d7cbc38defe33e437a7fe89746ea340574a57de3562f158",
+      "format": "YAML",
+      "size_matches": true,
+      "sha256_matches": true
+    }
+  ],
+  "pymss_separations": {
+    "cleanup/audio_restoration/Apollo_LQ_MP3_restoration.ckpt": {
+      "name": "Apollo_LQ_MP3_restoration.ckpt",
+      "architecture": "apollo",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/Apollo_LQ_MP3_restoration/clip_addition.wav",
+          "stem": "addition",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.016581308096647263,
+          "peak": 0.1833394318819046
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/Apollo_LQ_MP3_restoration/clip_restored.wav",
+          "stem": "restored",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07888957858085632,
+          "peak": 0.3833857476711273
+        }
+      ],
+      "model_class": "Apollo",
+      "ok": true,
+      "seconds": 2.2619619379997857
+    },
+    "cleanup/audio_restoration/apollo_model.ckpt": {
+      "name": "apollo_model.ckpt",
+      "architecture": "apollo",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/apollo_model/clip_restored.wav",
+          "stem": "restored",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07433365285396576,
+          "peak": 0.36331480741500854
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/apollo_model/clip_addition.wav",
+          "stem": "addition",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.005875129718333483,
+          "peak": 0.04235552251338959
+        }
+      ],
+      "model_class": "Apollo",
+      "ok": true,
+      "seconds": 1.864973801999895
+    },
+    "experimental_general/checkpoint-cmn_state_dict.ckpt": {
+      "name": "checkpoint-cmn_state_dict.ckpt",
+      "architecture": "bandit_v2",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/checkpoint-cmn_state_dict/clip_speech.wav",
+          "stem": "speech",
+          "sample_rate": 48000,
+          "frames": 96000,
+          "channels": 2,
+          "finite": true,
+          "rms": 2.876869871215604e-07,
+          "peak": 1.8618771946421475e-06
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/checkpoint-cmn_state_dict/clip_music.wav",
+          "stem": "music",
+          "sample_rate": 48000,
+          "frames": 96000,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.010468299500644207,
+          "peak": 0.13159848749637604
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/checkpoint-cmn_state_dict/clip_sfx.wav",
+          "stem": "sfx",
+          "sample_rate": 48000,
+          "frames": 96000,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.06382159888744354,
+          "peak": 0.3051900267601013
+        }
+      ],
+      "model_class": "Bandit",
+      "ok": true,
+      "seconds": 2.8348949760002142
+    },
+    "music_stems/dnr_stems/model_bandit_plus_dnr_sdr_11.47.ckpt": {
+      "name": "model_bandit_plus_dnr_sdr_11.47.ckpt",
+      "architecture": "bandit",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_bandit_plus_dnr_sdr_11.47/clip_Music.wav",
+          "stem": "Music",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.02667812444269657,
+          "peak": 0.172817662358284
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_bandit_plus_dnr_sdr_11.47/clip_Speech.wav",
+          "stem": "Speech",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 1.4626960364694241e-05,
+          "peak": 0.0005649809027090669
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_bandit_plus_dnr_sdr_11.47/clip_Effects.wav",
+          "stem": "Effects",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.06158142164349556,
+          "peak": 0.35706302523612976
+        }
+      ],
+      "model_class": "MultiMaskMultiSourceBandSplitRNNSimple",
+      "ok": true,
+      "seconds": 1.5459974249997686
+    },
+    "music_stems/four_stem/model_mel_band_roformer_experimental_ep_53_sdr_5.1235.ckpt": {
+      "name": "model_mel_band_roformer_experimental_ep_53_sdr_5.1235.ckpt",
+      "architecture": "mel_band_roformer",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_mel_band_roformer_experimental_ep_53_sdr_5.1235/clip_drums.wav",
+          "stem": "drums",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0002228172670584172,
+          "peak": 0.0056648654863238335
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_mel_band_roformer_experimental_ep_53_sdr_5.1235/clip_bass.wav",
+          "stem": "bass",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.054179783910512924,
+          "peak": 0.257521390914917
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_mel_band_roformer_experimental_ep_53_sdr_5.1235/clip_other.wav",
+          "stem": "other",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.002012853743508458,
+          "peak": 0.022716380655765533
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_mel_band_roformer_experimental_ep_53_sdr_5.1235/clip_vocals.wav",
+          "stem": "vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.03511875122785568,
+          "peak": 0.2866782248020172
+        }
+      ],
+      "model_class": "MelBandRoformer",
+      "ok": true,
+      "seconds": 1.8478458459999274
+    },
+    "music_stems/mega_53_stems/bs_mega_53stem_hh_mvsep.ckpt": {
+      "name": "bs_mega_53stem_hh_mvsep.ckpt",
+      "architecture": "bs_roformer",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/bs_mega_53stem_hh_mvsep/clip_hh.wav",
+          "stem": "hh",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 5.452334517030977e-05,
+          "peak": 0.0007736109546385705
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/bs_mega_53stem_hh_mvsep/clip_other.wav",
+          "stem": "other",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0770236998796463,
+          "peak": 0.3573909103870392
+        }
+      ],
+      "model_class": "BSRoformer",
+      "ok": true,
+      "seconds": 1.811564275999899
+    },
+    "vocal/vocal_extraction/bs_roformer_voc_hyperacev2.ckpt": {
+      "name": "bs_roformer_voc_hyperacev2.ckpt",
+      "architecture": "bs_roformer",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/bs_roformer_voc_hyperacev2/clip_vocals.wav",
+          "stem": "vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07737445831298828,
+          "peak": 0.3591473400592804
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/bs_roformer_voc_hyperacev2/clip_instrument.wav",
+          "stem": "instrument",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0010666332673281431,
+          "peak": 0.005410581827163696
+        }
+      ],
+      "model_class": "BSRoformerHyperACE",
+      "ok": true,
+      "seconds": 2.5844572239998342
+    },
+    "vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt": {
+      "name": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+      "architecture": "bs_roformer",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_bs_roformer_ep_317_sdr_12.9755/clip_Vocals.wav",
+          "stem": "Vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07683953642845154,
+          "peak": 0.3568907678127289
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_bs_roformer_ep_317_sdr_12.9755/clip_Instrumental.wav",
+          "stem": "Instrumental",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.000261521025095135,
+          "peak": 0.0011055022478103638
+        }
+      ],
+      "model_class": "BSRoformer",
+      "ok": true,
+      "seconds": 2.693188120999821
+    },
+    "legacy_models/0d19c1c6-0f06f20e.th": {
+      "name": "0d19c1c6-0f06f20e.th",
+      "architecture": "demucs",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/0d19c1c6-0f06f20e/clip_drums.wav",
+          "stem": "drums",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.001693054218776524,
+          "peak": 0.011485760100185871
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/0d19c1c6-0f06f20e/clip_bass.wav",
+          "stem": "bass",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0018509522778913379,
+          "peak": 0.03779580071568489
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/0d19c1c6-0f06f20e/clip_other.wav",
+          "stem": "other",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0029902560636401176,
+          "peak": 0.02064860239624977
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/0d19c1c6-0f06f20e/clip_vocals.wav",
+          "stem": "vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07508692145347595,
+          "peak": 0.3557843863964081
+        }
+      ],
+      "model_class": "LegacyV3Demucs",
+      "ok": true,
+      "seconds": 2.0706984120001835
+    },
+    "legacy_models/75fc33f5-1941ce65.th": {
+      "name": "75fc33f5-1941ce65.th",
+      "architecture": "demucs",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/75fc33f5-1941ce65/clip_drums.wav",
+          "stem": "drums",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 5.0755446864059195e-05,
+          "peak": 0.0010672877542674541
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/75fc33f5-1941ce65/clip_bass.wav",
+          "stem": "bass",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0004011606506537646,
+          "peak": 0.008041104301810265
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/75fc33f5-1941ce65/clip_other.wav",
+          "stem": "other",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.00030136510031297803,
+          "peak": 0.00878237560391426
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/75fc33f5-1941ce65/clip_vocals.wav",
+          "stem": "vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07680211216211319,
+          "peak": 0.35543152689933777
+        }
+      ],
+      "model_class": "LegacyHDemucs",
+      "ok": true,
+      "seconds": 2.8750108649996946
+    },
+    "legacy_models/demucs48_hq-28a1282c.th": {
+      "name": "demucs48_hq-28a1282c.th",
+      "architecture": "demucs",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/demucs48_hq-28a1282c/clip_drums.wav",
+          "stem": "drums",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.029135197401046753,
+          "peak": 0.14198829233646393
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/demucs48_hq-28a1282c/clip_bass.wav",
+          "stem": "bass",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.044399671256542206,
+          "peak": 0.12463749200105667
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/demucs48_hq-28a1282c/clip_other.wav",
+          "stem": "other",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.030099239200353622,
+          "peak": 0.13454194366931915
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/demucs48_hq-28a1282c/clip_vocals.wav",
+          "stem": "vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07861484587192535,
+          "peak": 0.38225042819976807
+        }
+      ],
+      "model_class": "LegacyDemucs",
+      "ok": true,
+      "seconds": 2.1888677600004485
+    },
+    "legacy_models/tasnet.th": {
+      "name": "tasnet.th",
+      "architecture": "tasnet",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/tasnet/clip_drums.wav",
+          "stem": "drums",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0008884183480404317,
+          "peak": 0.007769198622554541
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/tasnet/clip_bass.wav",
+          "stem": "bass",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 5.5661406804574654e-05,
+          "peak": 0.0004202687996439636
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/tasnet/clip_other.wav",
+          "stem": "other",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 2.0769726688740775e-05,
+          "peak": 0.0007997368811629713
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/tasnet/clip_vocals.wav",
+          "stem": "vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07504566013813019,
+          "peak": 0.35826218128204346
+        }
+      ],
+      "model_class": "LegacyConvTasNet",
+      "ok": true,
+      "seconds": 2.929099813999983
+    },
+    "legacy_vr/vr_deecho/UVR-De-Echo-Normal.pth": {
+      "name": "UVR-De-Echo-Normal.pth",
+      "architecture": "vr",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/UVR-De-Echo-Normal/clip_No Echo.wav",
+          "stem": "No Echo",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07705900073051453,
+          "peak": 0.3574732542037964
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/UVR-De-Echo-Normal/clip_Echo.wav",
+          "stem": "Echo",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.00027013494400307536,
+          "peak": 0.003696944797411561
+        }
+      ],
+      "model_class": "VRSeparator",
+      "ok": true,
+      "seconds": 5.705518023999957
+    },
+    "legacy_vr/vr_denoise/UVR-DeNoise-Lite.pth": {
+      "name": "UVR-DeNoise-Lite.pth",
+      "architecture": "vr",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/UVR-DeNoise-Lite/clip_Noise.wav",
+          "stem": "Noise",
+          "sample_rate": 44100,
+          "frames": 88064,
+          "channels": 2,
+          "finite": true,
+          "rms": 7.044420635793358e-05,
+          "peak": 0.0007850491674616933
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/UVR-DeNoise-Lite/clip_No Noise.wav",
+          "stem": "No Noise",
+          "sample_rate": 44100,
+          "frames": 88064,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07698097079992294,
+          "peak": 0.35725003480911255
+        }
+      ],
+      "model_class": "VRSeparator",
+      "ok": true,
+      "seconds": 1.4583438879999449
+    },
+    "legacy_vr/vr_instrumental_extraction/2_HP-UVR.pth": {
+      "name": "2_HP-UVR.pth",
+      "architecture": "vr",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/2_HP-UVR/clip_Instrumental.wav",
+          "stem": "Instrumental",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.04206065833568573,
+          "peak": 0.13361366093158722
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/2_HP-UVR/clip_Vocals.wav",
+          "stem": "Vocals",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0507519356906414,
+          "peak": 0.3674940764904022
+        }
+      ],
+      "model_class": "VRSeparator",
+      "ok": true,
+      "seconds": 4.862904259000061
+    },
+    "legacy_vr/vr_vocal_extraction/4_HP-Vocal-UVR.pth": {
+      "name": "4_HP-Vocal-UVR.pth",
+      "architecture": "vr",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/4_HP-Vocal-UVR/clip_Vocals.wav",
+          "stem": "Vocals",
+          "sample_rate": 44100,
+          "frames": 88064,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0767286941409111,
+          "peak": 0.3562512695789337
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/4_HP-Vocal-UVR/clip_Instrumental.wav",
+          "stem": "Instrumental",
+          "sample_rate": 44100,
+          "frames": 88064,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0009810486808419228,
+          "peak": 0.023065561428666115
+        }
+      ],
+      "model_class": "VRSeparator",
+      "ok": true,
+      "seconds": 5.596043333000125
+    },
+    "special/model_htdemucs_ep_21_sdr_13.6970.ckpt": {
+      "name": "model_htdemucs_ep_21_sdr_13.6970.ckpt",
+      "architecture": "htdemucs",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_htdemucs_ep_21_sdr_13.6970/clip_difference.wav",
+          "stem": "difference",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0011437127832323313,
+          "peak": 0.006697615142911673
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_htdemucs_ep_21_sdr_13.6970/clip_similarity.wav",
+          "stem": "similarity",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07641922682523727,
+          "peak": 0.3539271056652069
+        }
+      ],
+      "model_class": "HTDemucs",
+      "ok": true,
+      "seconds": 4.135936082999706
+    },
+    "special/model_scnet_ep_30_sdr_15.1291.ckpt": {
+      "name": "model_scnet_ep_30_sdr_15.1291.ckpt",
+      "architecture": "scnet",
+      "device": "cpu",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_scnet_ep_30_sdr_15.1291/clip_difference.wav",
+          "stem": "difference",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.0002397362404735759,
+          "peak": 0.005944112781435251
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_scnet_ep_30_sdr_15.1291/clip_similarity.wav",
+          "stem": "similarity",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07702334970235825,
+          "peak": 0.3574468791484833
+        }
+      ],
+      "model_class": "SCNet",
+      "ok": true,
+      "seconds": 2.913205315000141
+    },
+    "vocal/vocal_extraction/model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt": {
+      "name": "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+      "architecture": "mel_band_roformer",
+      "device": "cuda",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_mel_band_roformer_ep_3005_sdr_11.4360/clip_Vocals.wav",
+          "stem": "Vocals",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07699993252754211,
+          "peak": 0.35789790749549866
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/safe-after/model_mel_band_roformer_ep_3005_sdr_11.4360/clip_Instrumental.wav",
+          "stem": "Instrumental",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.001995402155444026,
+          "peak": 0.06862436980009079
+        }
+      ],
+      "model_class": "MelBandRoformer",
+      "ok": true,
+      "seconds": 4.2550450380003895
+    }
+  },
+  "pymss_comparison": {
+    "cleanup/audio_restoration/Apollo_LQ_MP3_restoration.ckpt": {
+      "name": "Apollo_LQ_MP3_restoration.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "cleanup/audio_restoration/apollo_model.ckpt": {
+      "name": "apollo_model.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "experimental_general/checkpoint-cmn_state_dict.ckpt": {
+      "name": "checkpoint-cmn_state_dict.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 3,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "music_stems/dnr_stems/model_bandit_plus_dnr_sdr_11.47.ckpt": {
+      "name": "model_bandit_plus_dnr_sdr_11.47.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 3,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "music_stems/four_stem/model_mel_band_roformer_experimental_ep_53_sdr_5.1235.ckpt": {
+      "name": "model_mel_band_roformer_experimental_ep_53_sdr_5.1235.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 4,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "music_stems/mega_53_stems/bs_mega_53stem_hh_mvsep.ckpt": {
+      "name": "bs_mega_53stem_hh_mvsep.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "vocal/vocal_extraction/bs_roformer_voc_hyperacev2.ckpt": {
+      "name": "bs_roformer_voc_hyperacev2.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt": {
+      "name": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_models/0d19c1c6-0f06f20e.th": {
+      "name": "0d19c1c6-0f06f20e.th",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 4,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_models/75fc33f5-1941ce65.th": {
+      "name": "75fc33f5-1941ce65.th",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 4,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_models/demucs48_hq-28a1282c.th": {
+      "name": "demucs48_hq-28a1282c.th",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 4,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_models/tasnet.th": {
+      "name": "tasnet.th",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 4,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_vr/vr_deecho/UVR-De-Echo-Normal.pth": {
+      "name": "UVR-De-Echo-Normal.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_vr/vr_denoise/UVR-DeNoise-Lite.pth": {
+      "name": "UVR-DeNoise-Lite.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_vr/vr_instrumental_extraction/2_HP-UVR.pth": {
+      "name": "2_HP-UVR.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "legacy_vr/vr_vocal_extraction/4_HP-Vocal-UVR.pth": {
+      "name": "4_HP-Vocal-UVR.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "special/model_htdemucs_ep_21_sdr_13.6970.ckpt": {
+      "name": "model_htdemucs_ep_21_sdr_13.6970.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "special/model_scnet_ep_30_sdr_15.1291.ckpt": {
+      "name": "model_scnet_ep_30_sdr_15.1291.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "vocal/vocal_extraction/model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt": {
+      "name": "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    }
+  },
+  "original_uvr_separations": {
+    "VR": {
+      "name": "2_HP-UVR.pth",
+      "architecture": "VR",
+      "device": "cpu",
+      "loader": "tools.uvr5",
+      "bytes": 126782699,
+      "format": ".pth",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/VR/instrumental/instrument_clip.wav_10.wav",
+          "stem": "instrumental/instrument_clip.wav_10.wav",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.04205186292529106,
+          "peak": 0.13360595703125
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/VR/vocals/vocal_clip.wav_10.wav",
+          "stem": "vocals/vocal_clip.wav_10.wav",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.05074368417263031,
+          "peak": 0.36749267578125
+        }
+      ],
+      "globals": [
+        "collections.OrderedDict",
+        "torch.FloatStorage",
+        "torch.LongStorage",
+        "torch._utils._rebuild_tensor_v2"
+      ],
+      "protocols": [
+        2
+      ],
+      "model_class": "CascadedASPPNet",
+      "ok": true,
+      "seconds": 20.6391150190002
+    },
+    "DeEcho": {
+      "name": "UVR-De-Echo-Normal.pth",
+      "architecture": "DeEcho",
+      "device": "cpu",
+      "loader": "tools.uvr5",
+      "bytes": 127139365,
+      "format": ".pth",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/DeEcho/instrumental/instrument_clip.wav_10.wav",
+          "stem": "instrumental/instrument_clip.wav_10.wav",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.00025949213886633515,
+          "peak": 0.003570556640625
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/DeEcho/vocals/vocal_clip.wav_10.wav",
+          "stem": "vocals/vocal_clip.wav_10.wav",
+          "sample_rate": 44100,
+          "frames": 87840,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07705088704824448,
+          "peak": 0.35748291015625
+        }
+      ],
+      "globals": [
+        "collections.OrderedDict",
+        "torch.FloatStorage",
+        "torch.LongStorage",
+        "torch._utils._rebuild_tensor_v2"
+      ],
+      "protocols": [
+        2
+      ],
+      "model_class": "CascadedNet",
+      "ok": true,
+      "seconds": 14.593627488000493
+    },
+    "BSRoformer": {
+      "name": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+      "architecture": "BSRoformer",
+      "device": "cpu",
+      "loader": "tools.uvr5",
+      "bytes": 639331213,
+      "format": ".ckpt",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/BSRoformer/instrumental/clip_other.wav",
+          "stem": "instrumental/clip_other.wav",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.00027190300170332193,
+          "peak": 0.00115966796875
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/BSRoformer/vocals/clip_vocals.wav",
+          "stem": "vocals/clip_vocals.wav",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07683619856834412,
+          "peak": 0.356903076171875
+        }
+      ],
+      "globals": [
+        "collections.OrderedDict",
+        "torch.FloatStorage",
+        "torch._utils._rebuild_tensor_v2"
+      ],
+      "protocols": [
+        2
+      ],
+      "model_class": "BSRoformer",
+      "ok": true,
+      "seconds": 122.69265316200017
+    },
+    "MelBandRoformer": {
+      "name": "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+      "architecture": "MelBandRoformer",
+      "device": "cpu",
+      "loader": "tools.uvr5",
+      "bytes": 1007816988,
+      "format": ".ckpt",
+      "outputs": [
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/MelBandRoformer/instrumental/clip_other.wav",
+          "stem": "instrumental/clip_other.wav",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.00013258258695714176,
+          "peak": 0.000701904296875
+        },
+        {
+          "path": "/content/sep-compat-gsv/cache/separations/uvr-safe-after/MelBandRoformer/vocals/clip_vocals.wav",
+          "stem": "vocals/clip_vocals.wav",
+          "sample_rate": 44100,
+          "frames": 88200,
+          "channels": 2,
+          "finite": true,
+          "rms": 0.07708477228879929,
+          "peak": 0.357879638671875
+        }
+      ],
+      "globals": [
+        "collections.OrderedDict",
+        "torch.FloatStorage",
+        "torch._utils._rebuild_tensor_v2"
+      ],
+      "protocols": [
+        2
+      ],
+      "model_class": "MelBandRoformer",
+      "ok": true,
+      "seconds": 89.37903798699972
+    }
+  },
+  "original_uvr_comparison": {
+    "VR": {
+      "name": "2_HP-UVR.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "DeEcho": {
+      "name": "UVR-De-Echo-Normal.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "BSRoformer": {
+      "name": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "MelBandRoformer": {
+      "name": "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    }
+  },
+  "uvr_original_writer_comparison": {
+    "VR": {
+      "name": "2_HP-UVR.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.007598876953125,
+      "bit_identical_samples": false
+    },
+    "DeEcho": {
+      "name": "UVR-De-Echo-Normal.pth",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.036590576171875,
+      "bit_identical_samples": false
+    },
+    "BSRoformer": {
+      "name": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    },
+    "MelBandRoformer": {
+      "name": "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+      "before_ok": true,
+      "after_ok": true,
+      "stems": 2,
+      "max_abs_difference": 0.0,
+      "bit_identical_samples": true
+    }
+  },
+  "uvr_tensor_diagnosis": [
+    {
+      "name": "2_HP-UVR.pth",
+      "state_keys": 459,
+      "unequal_weights": [],
+      "same_input_max_difference": 0.0,
+      "original_repeat_difference": 0.0
+    },
+    {
+      "name": "UVR-De-Echo-Normal.pth",
+      "state_keys": 689,
+      "unequal_weights": [],
+      "same_input_max_difference": 0.0,
+      "original_repeat_difference": 0.0
+    }
+  ],
+  "uvr_writer_diagnosis": [
+    {
+      "name": "2_HP-UVR.pth",
+      "spectrogram_max_difference": 0.0,
+      "prediction_max_difference": 0.0,
+      "reconstruction": [
+        {
+          "phase": "pre-v1",
+          "same_input_reconstruction_repeats": [
+            {
+              "max_abs_difference": 0.7672574715261984,
+              "first_finite": true,
+              "second_finite": true
+            },
+            {
+              "max_abs_difference": 0.005004088414105823,
+              "first_finite": true,
+              "second_finite": true
+            }
+          ]
+        },
+        {
+          "phase": "safe-after",
+          "same_input_reconstruction_repeats": [
+            {
+              "max_abs_difference": 0.0027841340480657746,
+              "first_finite": true,
+              "second_finite": true
+            },
+            {
+              "max_abs_difference": 0.0018325058315936484,
+              "first_finite": true,
+              "second_finite": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "UVR-De-Echo-Normal.pth",
+      "spectrogram_max_difference": 0.0,
+      "prediction_max_difference": 0.0,
+      "reconstruction": [
+        {
+          "phase": "pre-v1",
+          "same_input_reconstruction_repeats": [
+            {
+              "max_abs_difference": 0.004616974120930213,
+              "first_finite": true,
+              "second_finite": true
+            },
+            {
+              "max_abs_difference": 0.0015026561535071356,
+              "first_finite": true,
+              "second_finite": true
+            }
+          ]
+        },
+        {
+          "phase": "safe-after",
+          "same_input_reconstruction_repeats": [
+            {
+              "max_abs_difference": 0.8795793510396853,
+              "first_finite": true,
+              "second_finite": true
+            },
+            {
+              "max_abs_difference": 0.8795794003703113,
+              "first_finite": true,
+              "second_finite": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "archive": {
+    "bytes": 90887943,
+    "sha256": "a8c53c165f31cc83b9778951622a471a976957d621d8bb1c0a5ab0e9a084a535",
+    "files": 392,
+    "manifest_files_verified": 391
+  },
+  "colab_session": "sep-compat-gsv",
+  "colab_stopped": true,
+  "nf_v5a_operated": false
+}

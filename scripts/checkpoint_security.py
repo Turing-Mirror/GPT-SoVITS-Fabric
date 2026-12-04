@@ -5,6 +5,35 @@ import ast
 from pathlib import Path
 
 HELPER = "tools/checkpoint_safety.py"
+SEPARATION_PREFIXES = ("tools/pymss/", "tools/pymss_core/", "tools/uvr5/")
+UVR_SPECTRUM = "tools/uvr5/lib/lib_v5/spec_utils.py"
+
+
+def secure_separation_source(text: str) -> str:
+    """Retain the separation data policy when vendored UVR sources refresh."""
+    tree = ast.parse(text)
+    aliases = {alias.asname or alias.name for node in ast.walk(tree)
+               if isinstance(node, ast.ImportFrom) and node.module == "tools.checkpoint_safety"
+               for alias in node.names if alias.name == "load_checkpoint"}
+    lines = text.splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    edits = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.func.id not in aliases:
+            continue
+        if any(keyword.arg == "checkpoint_kind" for keyword in node.keywords):
+            continue
+        children = [*node.args, *node.keywords]
+        last = max(children, key=lambda child: (child.end_lineno, child.end_col_offset)) if children else node
+        position = offsets[last.end_lineno - 1] + len(lines[last.end_lineno - 1].encode()[:last.end_col_offset].decode())
+        if not children:
+            position -= 1
+        edits.append((position, (", " if children else "") + 'checkpoint_kind="separation"'))
+    for position, value in sorted(edits, reverse=True):
+        text = text[:position] + value + text[position:]
+    return text
 
 
 def secure_source(text: str) -> str:
@@ -64,6 +93,10 @@ def apply(root: Path) -> None:
         raw = path.read_bytes()
         text = raw.decode("utf-8-sig").replace("\r\n", "\n")
         result = secure_source(text)
+        if path.relative_to(root).as_posix().startswith(SEPARATION_PREFIXES):
+            result = secure_separation_source(result)
+        if path.relative_to(root).as_posix() == UVR_SPECTRUM:
+            result = result.replace("spec_s = np.ndarray(", "spec_s = np.zeros(")
         if path.name == "s1_train.py":
             # Lightning delegates to torch internally. Do not allow its old
             # unrestricted resume default when refreshing upstream sources.
@@ -109,6 +142,16 @@ def check(root: Path) -> list[str]:
         if path.relative_to(root).as_posix() == HELPER:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        if path.relative_to(root).as_posix() == UVR_SPECTRUM:
+            reconstruction = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                                  and node.name == "cmb_spectrogram_to_wave")
+            if any(isinstance(node, ast.Call) and ast.unparse(node.func) == "np.ndarray"
+                   for node in ast.walk(reconstruction)):
+                problems.append(f"{path}: UVR reconstruction uses an uninitialized spectrum")
+        separation = path.relative_to(root).as_posix().startswith(SEPARATION_PREFIXES)
+        aliases = {alias.asname or alias.name for node in ast.walk(tree)
+                   if isinstance(node, ast.ImportFrom) and node.module == "tools.checkpoint_safety"
+                   for alias in node.names if alias.name == "load_checkpoint"}
         if path.relative_to(root).as_posix() == "GPT_SoVITS/s1_train.py":
             trainers = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
                         and isinstance(node.func, ast.Name) and node.func.id == "Trainer"]
@@ -117,4 +160,8 @@ def check(root: Path) -> list[str]:
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and ast.unparse(node.func) == "torch.load":
                 problems.append(f"{path}:{node.lineno}: direct torch.load bypasses the restricted loader")
+            if separation and isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in aliases:
+                if not any(keyword.arg == "checkpoint_kind" and isinstance(keyword.value, ast.Constant)
+                           and keyword.value.value == "separation" for keyword in node.keywords):
+                    problems.append(f"{path}:{node.lineno}: separation metadata policy is missing")
     return problems

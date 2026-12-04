@@ -276,7 +276,6 @@ def _apollo_state_dict_path(model_path):
     return model_path
 
 
-from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def _load_state_dict(model_type, model_path, device):
     """Load state dict.
 
@@ -290,20 +289,10 @@ def _load_state_dict(model_type, model_path, device):
     if model_type == "vr":
         return None
     map_location = "cpu"
-    if model_type == "htdemucs":
-        stubbed_modules = _install_demucs_pickle_stubs()
-        try:
-            state_dict = safe_torch_load(model_path, map_location=map_location, weights_only=True)
-        finally:
-            _restore_modules(stubbed_modules)
-        return _unwrap_state_dict(state_dict)
+    from tools.checkpoint_safety import load_checkpoint as safe_torch_load
     if model_type == "apollo":
         model_path = _apollo_state_dict_path(model_path)
-        return _unwrap_state_dict(safe_torch_load(model_path, map_location=map_location, weights_only=True))
-    try:
-        return _unwrap_state_dict(safe_torch_load(model_path, map_location=map_location, weights_only=True, mmap=True))
-    except (TypeError, ValueError, RuntimeError):
-        return _unwrap_state_dict(safe_torch_load(model_path, map_location=map_location, weights_only=True))
+    return _unwrap_state_dict(safe_torch_load(model_path, map_location=map_location, mmap=True, checkpoint_kind="separation"))
 
 
 @contextmanager
@@ -1341,6 +1330,9 @@ class MSSeparator:
         output_format = self.output_format.lower()
         os.makedirs(save_dir, exist_ok=True)
         self.save_audio(audio, sr, f"{file_name}_{instr}", save_dir)
+        callback = getattr(self, "output_callback", None)
+        if callback:
+            callback(os.path.join(save_dir, f"{file_name}_{instr}.{output_format}"), instr)
         self.logger.debug(f"Saved {instr} for {file_name}_{instr}.{output_format} in {save_dir}")
 
     def _resolve_output_dir(self, save_dir, file_name):

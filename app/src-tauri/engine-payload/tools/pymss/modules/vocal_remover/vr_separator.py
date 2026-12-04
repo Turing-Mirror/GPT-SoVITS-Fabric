@@ -67,7 +67,6 @@ def _fuse_sequential_conv_bn(module):
     return fused
 
 
-from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 class VRSeparator(CommonSeparator):
     def __init__(self, common_config, arch_config):
         super().__init__(common_config)
@@ -167,7 +166,8 @@ class VRSeparator(CommonSeparator):
         else:
             self.model_run = determine_model_capacity(self.model_params.param["bins"] * 2, nn_arch_size)
 
-        state_dict = safe_torch_load(self.model_path, map_location="cpu")
+        from tools.checkpoint_safety import load_checkpoint as safe_torch_load
+        state_dict = safe_torch_load(self.model_path, map_location="cpu", checkpoint_kind="separation")
         self.model_run.load_state_dict(state_dict)
         self.model_run.eval()
         if self.fuse_conv_bn:
@@ -324,7 +324,8 @@ class VRSeparator(CommonSeparator):
                     )
                     device_type = torch.device(device).type
                     use_amp = self.use_amp and device_type in ("cuda", "mps")
-                    with torch.amp.autocast(device_type, dtype=torch.float16, enabled=use_amp):
+                    # Torch 2.0 validates the CPU dtype even when AMP is disabled.
+                    with torch.amp.autocast(device_type, dtype=torch.float16 if use_amp else None, enabled=use_amp):
                         pred = self.model_run.predict_mask(x_batch)
                     if not pred.size()[3] > 0:
                         raise ValueError("Window size error: h1_shape[3] must be greater than h2_shape[3]")

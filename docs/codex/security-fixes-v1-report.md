@@ -14,7 +14,7 @@
 - 被拒绝的旧模型直接停止，错误面板显示 `s.checkpointUnsafe`。不提供可信模型绕行路径，因此没有新增第一方 SHA-256 例外。
 - 上游重新铺入载荷后会自动应用同一策略；`prepare_engine_payload.py --check` 检查直接调用绕过。构建检查忽略已有排除规则中的 Python 缓存目录。
 - `utils.HParams` 的实际样本包括官方 `s2G488k.pth` 和本地 `alice_test`、`alice_v5`、`amitaro`、`tsukuyomi` 角色 SoVITS 权重。其余已检查 GPT / v2-v5 底模无需额外全局类型。完整逐文件证据在忽略目录 `data/security-v1/checkpoint-evidence.json`。受限加载依据 [PyTorch 序列化文档](https://github.com/pytorch/docs/blob/site/stable/notes/serialization.md)。
-- 需要执行自定义 Python 类的旧 Demucs 等序列化模型不再兼容；需要提供仅含张量及配置数据的文件，不自动执行旧模型来转换。
+- 旧 Demucs 等分离模型现通过固定名称表和惰性数据标记兼容，不执行文件保存的原始类，也不要求用户转换文件。兼容性及真实分离验证见 [分离模型兼容性报告](separation-models-compat-v1-report.md)。
 
 ### F02：签名更新
 

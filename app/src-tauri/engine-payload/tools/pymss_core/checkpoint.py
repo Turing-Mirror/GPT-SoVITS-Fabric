@@ -53,21 +53,16 @@ def _restore_modules(previous: dict[str, ModuleType | None]) -> None:
             sys.modules[name] = module
 
 
-from tools.checkpoint_safety import load_checkpoint as safe_torch_load
 def _torch_load(path: str | Path, *, map_location="cpu", weights_only: bool | None = None, mmap: bool = True) -> Any:
-    return safe_torch_load(path, map_location=map_location, mmap=mmap)
+    from tools.checkpoint_safety import load_checkpoint as safe_torch_load
+    return safe_torch_load(path, map_location, weights_only=weights_only, mmap=mmap, checkpoint_kind="separation")
 
 
-def load_checkpoint(
-    path: str | Path,
-    *,
-    model_type: str | None = None,
-    map_location: str | torch.device = "cpu",
-    weights_only: bool | None = None,
-    mmap: bool = True,
-) -> Any:
-    """Load a checkpoint package with compatibility for common MSS formats."""
-    return _torch_load(path, map_location=map_location, mmap=mmap)
+def load_checkpoint(path: str | Path, *, model_type: str | None = None,
+                    map_location: str | torch.device = "cpu",
+                    weights_only: bool | None = None, mmap: bool = True) -> Any:
+    """Load tensors and inert separation metadata through the restricted policy."""
+    return _torch_load(path, map_location=map_location, weights_only=weights_only, mmap=mmap)
 
 
 def load_state_dict(

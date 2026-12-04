@@ -174,6 +174,7 @@ OURS_IN_TOOLS = {
     "synth_worker.py",
     "weight_inspect.py",
     "checkpoint_safety.py",
+    "checkpoint_data.py",
     "local_web_security.py",
     "portable_runtime.py",
     "train_worker.py",
