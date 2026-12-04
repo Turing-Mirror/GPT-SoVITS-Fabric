@@ -3,7 +3,7 @@ import { openDownloadModels } from "../lib/downloadModels";
 import { openHelpSection } from "../lib/helpNav";
 import { t } from "../i18n/t";
 import { useState } from "react";
-import { ErrorNote } from "./ErrorNote";
+import { useErrorNoticeEffect } from "./ErrorNote";
 
 /** 后端 selfcheck.rs 跑出来的一条结论。 */
 export type Finding = {
@@ -66,10 +66,10 @@ function actionFor(f: Finding): { label: string; run: () => Promise<void> } | nu
  */
 export function FindingList({ findings }: { findings: Finding[] }) {
   const [error, setError] = useState("");
+  useErrorNoticeEffect(error, { key: "finding-action", feature: "other" });
   if (findings.length === 0) return null;
   return (
     <ul className="m-0 list-none p-0">
-      {error ? <li><ErrorNote text={error} /></li> : null}
       {findings.map((f, i) => {
         const action = actionFor(f);
         return (

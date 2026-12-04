@@ -93,7 +93,7 @@ it("opens character publishing and My submissions in the signed-in desktop windo
   await act(async () => {});
   const list = host.querySelector<HTMLElement>('[data-trm-pane="submissions"]')!;
   expect(list.hidden).toBe(false);
-  expect(list.textContent).toContain("没有需要处理的发布。");
+  expect(list.textContent).toContain("No submissions need your attention.");
   await act(async () => button("Under review", list).click());
   expect(invoke).toHaveBeenCalledWith("community_publication", { request: { action: "overview", limit: 16 } });
   expect(invoke.mock.calls.some(([command]) => command === "open_external")).toBe(false);

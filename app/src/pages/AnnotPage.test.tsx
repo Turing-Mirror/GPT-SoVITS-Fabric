@@ -16,6 +16,7 @@ vi.mock("trm-ui/fabric", async importOriginal => ({
 vi.mock("../lib/intent", () => ({ take: () => null, onHandoff: () => () => {}, trainWith: mocks.train, goTo: vi.fn() }));
 vi.mock("../hooks/useConfig", () => ({ useConfig: () => ({ num: () => 100, set: vi.fn(), error: "" }) }));
 
+import { NoticeProvider, Notices } from "trm-ui";
 import { AnnotPage } from "./AnnotPage";
 import { I18nProvider } from "../i18n";
 import { t } from "../i18n/t";
@@ -69,7 +70,7 @@ it("creates annotations, opens the editor, and sends the exact generated file to
     if (command === "annot_load") return annotation;
     return { roles: [], written: 1, backup: true };
   });
-  await act(async () => root.render(<I18nProvider><AnnotPage /></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><AnnotPage /><Notices /></NoticeProvider></I18nProvider>));
   await startCreation();
   await act(async () => button(t("s.annot.generate")).click());
   const request = mocks.invoke.mock.calls.find(([command]) => command === "annot_generate")![1];
@@ -95,7 +96,7 @@ it("lets user customize speaker, minimize generation to orb, and cancel running 
     }
     return { roles: [] };
   });
-  await act(async () => root.render(<I18nProvider><AnnotPage /></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><AnnotPage /><Notices /></NoticeProvider></I18nProvider>));
   await startCreation();
   const speakerInput = document.body.querySelector(`input[placeholder="${t("s.annot.speakerPh")}"]`) as HTMLInputElement;
   expect(speakerInput?.value).toBe("Recordings");
@@ -114,7 +115,7 @@ it("allows retry after generation fails", async () => {
     if (command === "annot_generate") throw new Error("Transcription model download failed");
     return { roles: [] };
   });
-  await act(async () => root.render(<I18nProvider><AnnotPage /></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><AnnotPage /><Notices /></NoticeProvider></I18nProvider>));
   await startCreation();
   await act(async () => button(t("s.annot.generate")).click());
   expect(document.body.textContent).toContain(t("diag.title.annotation"));
@@ -127,7 +128,7 @@ it("allows retry after generation fails", async () => {
 
 it("keeps generation disabled when the folder chooser is cancelled", async () => {
   mocks.pick.mockResolvedValue(null);
-  await act(async () => root.render(<I18nProvider><AnnotPage /></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><AnnotPage /><Notices /></NoticeProvider></I18nProvider>));
   await startCreation();
   expect(button(t("s.annot.generate")).disabled).toBe(true);
   expect(mocks.invoke.mock.calls.some(([command]) => command === "annot_generate")).toBe(false);
@@ -135,7 +136,7 @@ it("keeps generation disabled when the folder chooser is cancelled", async () =>
 
 it("hands the selected file to the main training window from the standalone editor", async () => {
   window.location.hash = "#/tool/annot";
-  await act(async () => root.render(<I18nProvider><AnnotPage /></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><AnnotPage /><Notices /></NoticeProvider></I18nProvider>));
   await startCreation();
   await act(async () => button(t("s.annot.generate")).click());
   await act(async () => button(t("s.annot.toTrain")).click());

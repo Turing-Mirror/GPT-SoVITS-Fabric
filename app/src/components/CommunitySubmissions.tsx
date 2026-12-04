@@ -1,4 +1,4 @@
-import { ErrorNote } from "./ErrorNote";
+import { useErrorNoticeEffect } from "./ErrorNote";
 import { useEffect, useRef, useState } from "react";
 import { Modal, SegmentControl, useMenu, usePageActive, usePaneOn, type MenuItem } from "trm-ui";
 import { useI18n } from "../i18n";
@@ -120,6 +120,14 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
     }
   }
 
+  const showError = Boolean(error && account !== null && filter !== "draft" && !publishedModels);
+  useErrorNoticeEffect(showError ? error : "", {
+    key: "community-submissions",
+    feature: "store",
+    active,
+    extraAction: { label: t("s.38108eaa1d"), run: () => refresh() },
+  });
+
   return (
     <PagePad width="wide">
       <PageHead title={t("community.submissions")} back={onBack} actions={
@@ -138,7 +146,6 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
       <SegmentControl className="mb-4 mt-3" value={filter} options={states.map((id) => ({ id, label: labels[id] }))}
         onChange={(next) => { setFilter(next); setPage(1); }} />
       {batch && filter !== "draft" && <Btn onClick={() => { setBatch(undefined); setPage(1); }}>{t("ui.common.clear")}</Btn>}
-      {error && account !== null && filter !== "draft" && !publishedModels && <ErrorNote feature="store" text={error} />}
       <CatalogTransition scope={filter} order={states} page={current}>
         {filter !== "draft" && account === null ? (
           <div className="flex items-center gap-3">

@@ -1,5 +1,5 @@
 import { readDiagnostic } from "../lib/diagnostics";
-import { ErrorNote } from "../components/ErrorNote";
+import { useErrorNoticeEffect } from "../components/ErrorNote";
 import { useEffect, useMemo, useState, memo } from "react";
 import { invoke } from "../lib/invoke";
 import { TextInput } from "trm-ui";
@@ -115,6 +115,9 @@ function SettingsPageImpl({
   }, []);
 
 
+  useErrorNoticeEffect(c.error, { key: "settings-config", feature: "settings" });
+  useErrorNoticeEffect(readDiagnostic(updateLine) ? updateLine : "", { key: "settings-update", feature: "update" });
+
   return (
     <div>
       {/* 「联系社区」跟标签栏同一行，卡住的人不会先想到
@@ -136,10 +139,6 @@ function SettingsPageImpl({
       </div>
 
       <PagePad>
-        {c.error ? (
-          <ErrorNote feature="settings" text={c.error} />
-        ) : null}
-
         {c.restartKeys.length ? (
           <div className="mt-4 rounded-[var(--rs)] bg-[color-mix(in_srgb,var(--notify)_14%,transparent)] px-3.5 py-2.5 flex items-center gap-3 flex-wrap">
             <span className="text-[12.5px] text-[var(--ink-muted)]">{t("s.63bb17a9d2")}</span>
@@ -504,7 +503,6 @@ function SettingsPageImpl({
                   </Btn>
                 }
               />
-              {readDiagnostic(updateLine) ? <ErrorNote feature="update" text={updateLine} /> : null}
               <p className="text-xs text-[var(--help)] m-0 leading-[1.75]">{t("s.5fe7a5211b")}<br />{t("s.6c26ecbfb3")}</p>
             </div>
           </Block>

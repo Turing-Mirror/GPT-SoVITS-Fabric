@@ -1,5 +1,5 @@
 import { readDiagnostic, errorWithTitle } from "../lib/diagnostics";
-import { ErrorNote } from "../components/ErrorNote";
+import { useErrorNoticeEffect } from "../components/ErrorNote";
 import { useEffect, useRef, useState } from "react";
 import { usePageLeave } from "trm-ui";
 import { invoke } from "../lib/invoke";
@@ -215,6 +215,15 @@ export function MorePage({
       setDiagErr(errorWithTitle(e, "s.diagBuildFailed", "other"));
     }
   };
+  useErrorNoticeEffect(readDiagnostic(gpuMsg) ? gpuMsg : "", { key: "more-gpu", feature: "settings" });
+  useErrorNoticeEffect(readDiagnostic(sumMsg) ? sumMsg : "", { key: "more-summary", feature: "other" });
+  useErrorNoticeEffect(checkError, { key: "more-selfcheck", feature: "other" });
+  useErrorNoticeEffect(diagErr, { key: "more-diag", feature: "other" });
+  useErrorNoticeEffect(cacheErr, { key: "more-cache", feature: "other" });
+  useErrorNoticeEffect(readDiagnostic(legacyMsg.panel) ? legacyMsg.panel : "", { key: "more-legacy-panel", feature: "enginestart" });
+  useErrorNoticeEffect(readDiagnostic(legacyMsg.webui) ? legacyMsg.webui : "", { key: "more-legacy-webui", feature: "enginestart" });
+  useErrorNoticeEffect(consultErr, { key: "more-consult", feature: "other" });
+
   // 页面常驻，每次回来副作用都会重新执行：已处理过的请求不再重复滚动。
   const communityDone = useRef(0);
   usePageLeave(() => {
@@ -350,9 +359,6 @@ export function MorePage({
                   />
                 }
               />
-              {readDiagnostic(gpuMsg) ? (
-                <div className="px-4 pb-3"><ErrorNote feature="settings" text={gpuMsg} /></div>
-              ) : null}
             </>
           ) : null}
           <ListItem
@@ -403,9 +409,6 @@ export function MorePage({
             desc={(readDiagnostic(sumMsg) ? "" : sumMsg) || t("s.sumCopyDesc")}
             right={<Btn onClick={() => void copySummary()}>{t("s.sumCopyBtn")}</Btn>}
           />
-          {readDiagnostic(sumMsg) ? (
-            <div className="px-4 pb-3"><ErrorNote text={sumMsg} /></div>
-          ) : null}
           <ListItem
             title={t("s.selfCheckTitle")}
             desc={
@@ -427,9 +430,6 @@ export function MorePage({
               </Btn>
             }
           />
-          {checkError ? (
-            <div className="px-4 pb-3"><ErrorNote text={checkError} /></div>
-          ) : null}
           {checkState === "done" && findings.length ? (
             <div className="px-4 py-3">
               <FindingList findings={findings} />
@@ -446,9 +446,6 @@ export function MorePage({
               <Btn onClick={() => setDiagOpen(true)}>{t("s.4aa2306395")}</Btn>
             }
           />
-          {diagErr ? (
-            <div className="px-4 pb-3"><ErrorNote text={diagErr} /></div>
-          ) : null}
           <ListItem
             title={t("s.a5f158e6bc")}
             right={
@@ -498,9 +495,6 @@ export function MorePage({
               </Btn>
             }
           />
-          {cacheErr ? (
-            <div className="px-4 pb-3"><ErrorNote text={cacheErr} /></div>
-          ) : null}
           <ListItem
             title={t("s.91e6c9b862")}
             desc={readDiagnostic(legacyMsg.panel) ? undefined : legacyMsg.panel}
@@ -508,17 +502,11 @@ export function MorePage({
               <Btn onClick={() => void openLegacy("panel")}>{t("s.65fc81e161")}</Btn>
             }
           />
-          {readDiagnostic(legacyMsg.panel) ? (
-            <div className="px-4 pb-3"><ErrorNote feature="enginestart" text={legacyMsg.panel} /></div>
-          ) : null}
           <ListItem
             title={t("s.a636b86646")}
             desc={readDiagnostic(legacyMsg.webui) ? undefined : legacyMsg.webui}
             right={<Btn onClick={() => void openLegacy("webui")}>{t("s.65fc81e161")}</Btn>}
           />
-          {readDiagnostic(legacyMsg.webui) ? (
-            <div className="px-4 pb-3"><ErrorNote feature="enginestart" text={legacyMsg.webui} /></div>
-          ) : null}
           {/* 「申请专业优化」暂时隐藏（服务还没开）。后端 consult_build 保留，
               开放时把 SHOW_CONSULT 改成 true 就行，不要删代码。 */}
           {SHOW_CONSULT ? (
@@ -530,9 +518,6 @@ export function MorePage({
                   <Btn onClick={() => void run(t("s.1a2edaedf8"), "consult_build", { note: "" })}>{t("s.1a2edaedf8")}</Btn>
                 }
               />
-              {consultErr ? (
-                <div className="px-4 pb-3"><ErrorNote text={consultErr} /></div>
-              ) : null}
             </>
           ) : null}
           <ListItem

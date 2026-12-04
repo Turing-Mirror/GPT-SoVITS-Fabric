@@ -953,7 +953,9 @@
     "storageEmptyHint": "Click “Measure” to view storage usage.",
     "accountSignInRequired": "Sign in to your Turing Mirror account first.",
     "accountLinkInvalid": "Enter a public HTTPS link.",
-    "accountRetryLater": "Try again later."
+    "accountRetryLater": "Try again later.",
+    "errCommunityUnavailable": "The community service is temporarily unavailable. Try again later.",
+    "errCommunityLoadFailed": "Failed to load the community character list."
   },
   "extras": {
     "engineTitle": "Engine resources",

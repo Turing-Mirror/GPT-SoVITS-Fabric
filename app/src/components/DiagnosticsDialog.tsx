@@ -283,7 +283,7 @@ export function DiagnosticsDialog({
             {t("s.diagShotsAdd")}
           </Btn>
           {shotMsg ? (
-            <ErrorNote text={shotMsg} error={!!readDiagnostic(shotMsg)} />
+            <ErrorNote text={shotMsg} error={!!readDiagnostic(shotMsg)} className="mt-2" />
           ) : null}
         </div>
 
@@ -302,7 +302,7 @@ export function DiagnosticsDialog({
           <span className="block mb-1.5 text-[12.5px] text-[var(--ink-muted)]">
             {t("s.diagFindingsTitle")}
           </span>
-          {checkError ? <ErrorNote text={checkError} /> : findings === null ? (
+          {checkError ? <ErrorNote text={checkError} className="mt-2" /> : findings === null ? (
             <p className="m-0 text-[12.5px] text-[var(--meta)]">
               {t("s.diagFindingsChecking")}
             </p>

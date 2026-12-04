@@ -1,11 +1,12 @@
 import { t } from "../i18n/t";
 import { cancelVulkanDownload, startVulkanDownload, type ExtraJobsSnap } from "../lib/extraJobs";
 import { joinClauses } from "../lib/text";
-import { ErrorNote } from "./ErrorNote";
+import { useErrorNoticeEffect } from "./ErrorNote";
 import { Btn } from "./ui";
 
 export function VulkanResourceAction({ jobs, disabled = false }: { jobs: ExtraJobsSnap; disabled?: boolean }) {
   const { vulkanBusy, vulkanCancelling, vulkanProgress, vulkanError } = jobs;
+  useErrorNoticeEffect(vulkanError, { key: "vulkan-download", feature: "download" });
   const percent = vulkanProgress?.percent ?? (vulkanProgress?.total
     ? (vulkanProgress.done ?? 0) / vulkanProgress.total * 100
     : 0);
@@ -36,7 +37,6 @@ export function VulkanResourceAction({ jobs, disabled = false }: { jobs: ExtraJo
           </Btn>
         )}
       </div>
-      {vulkanError ? <ErrorNote feature="download" text={vulkanError} compact /> : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Leave, usePageActive, usePaneOn } from "trm-ui";
 import { ImageCropDialog } from "./DiagnosticImageCropDialog";
-import { ErrorNote } from "./ErrorNote";
+import { useErrorNotice } from "./ErrorNote";
 import { errorWithTitle } from "../lib/diagnostics";
 import { useI18n } from "../i18n";
 import { invoke } from "../lib/invoke";
@@ -23,7 +23,7 @@ export function CommunityCover({ value, original, name, onChange, disabled, fall
   const pageActive = usePageActive();
   const [source, setSource] = useState<string>();
   const [picking, setPicking] = useState(false);
-  const [error, setError] = useState("");
+  const { report } = useErrorNotice();
   const originalPath = useRef<string | undefined>(undefined);
   const loadImage = useCallback(async () => source ?? "", [source]);
 
@@ -37,7 +37,6 @@ export function CommunityCover({ value, original, name, onChange, disabled, fall
 
   async function open() {
     setPicking(true);
-    setError("");
     originalPath.current = original;
     try {
       const image = value
@@ -45,7 +44,11 @@ export function CommunityCover({ value, original, name, onChange, disabled, fall
         : await pickImage();
       if (image) setSource(image);
     } catch (error) {
-      setError(errorWithTitle(error, "publication.coverError", "importexport"));
+      report({
+        key: "community-cover",
+        text: errorWithTitle(error, "publication.coverError", "importexport"),
+        feature: "importexport",
+      });
     } finally {
       setPicking(false);
     }
@@ -59,7 +62,6 @@ export function CommunityCover({ value, original, name, onChange, disabled, fall
         <Btn disabled={disabled || picking} busy={picking} onClick={() => void open()}>{t(value ? "ui.crop.title" : "publication.chooseCover")}</Btn>
         {value && <Btn disabled={disabled || picking} onClick={() => onChange("")}>{t("ui.common.clear")}</Btn>}
       </div>
-      {error && <ErrorNote feature="importexport" text={error} />}
       <Leave>
         {source && paneActive && pageActive ? (
           <ImageCropDialog

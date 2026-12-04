@@ -953,7 +953,9 @@
     "storageEmptyHint": "Нажмите «Подсчитать», чтобы посмотреть использование диска.",
     "accountSignInRequired": "Сначала войдите в учётную запись Turing Mirror.",
     "accountLinkInvalid": "Введите общедоступную ссылку HTTPS.",
-    "accountRetryLater": "Повторите попытку позже."
+    "accountRetryLater": "Повторите попытку позже.",
+    "errCommunityUnavailable": "Служба сообщества временно недоступна. Повторите попытку позже.",
+    "errCommunityLoadFailed": "Не удалось загрузить список персонажей сообщества."
   },
   "extras": {
     "engineTitle": "Ресурсы движка",

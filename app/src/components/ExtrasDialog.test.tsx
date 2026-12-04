@@ -8,6 +8,7 @@ vi.mock("../lib/downloadModels", () => ({ getAssetsStatus: async () => ({ engine
 vi.mock("../lib/extraJobs", () => ({ useExtraJobs: () => ({ jobs: [], busyKeys: {}, coreBusy: false, progByKey: {}, coreProg: null, msg: "", generation: 0 }), startExtraDownload: bridge.start, startEngineCoreDownload: vi.fn(), cancelExtraDownload: vi.fn(), cancelEngineCoreDownload: vi.fn() }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ locale: "zh-CN" }) }));
 vi.mock("./ui", () => ({ Btn: ({ children, onClick, disabled }: { children: import("react").ReactNode; onClick?: () => void; disabled?: boolean }) => createElement("button", { onClick, disabled }, children), Warn: ({ children }: { children: import("react").ReactNode }) => createElement("div", null, children) }));
+import { NoticeProvider } from "trm-ui";
 import { ExtrasPanel } from "./ExtrasDialog";
 it("shows optional models and allows downloading before the core is installed", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -15,7 +16,7 @@ it("shows optional models and allows downloading before the core is installed", 
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(ExtrasPanel, { filter: "synth" })));
+    await act(async () => root.render(createElement(NoticeProvider, null, createElement(ExtrasPanel, { filter: "synth" }))));
     expect(host.textContent).toContain("V5 底模");
     expect(host.textContent).toContain("GPT s1v3：1 MB");
     expect(host.textContent).not.toContain("720 MB");

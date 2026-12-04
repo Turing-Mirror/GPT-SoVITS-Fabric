@@ -953,7 +953,9 @@
     "storageEmptyHint": "“측정”을 클릭하여 저장 공간 사용량을 확인하십시오.",
     "accountSignInRequired": "먼저 Turing Mirror 계정에 로그인하세요.",
     "accountLinkInvalid": "공개 HTTPS 링크를 입력하세요.",
-    "accountRetryLater": "잠시 후 다시 시도하세요."
+    "accountRetryLater": "잠시 후 다시 시도하세요.",
+    "errCommunityUnavailable": "커뮤니티 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도하십시오.",
+    "errCommunityLoadFailed": "커뮤니티 캐릭터 목록을 불러오지 못했습니다."
   },
   "extras": {
     "engineTitle": "엔진 리소스",

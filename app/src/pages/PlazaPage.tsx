@@ -1,4 +1,4 @@
-import { ErrorNote } from "../components/ErrorNote";
+import { useErrorNoticeEffect } from "../components/ErrorNote";
 import { diagnosticContent } from "../lib/diagnostics";
 import { useCallback, useEffect, useRef, useState, memo, type ReactNode } from "react";
 import { Block, Btn, Group, PageHead, PagePad } from "../components/ui";
@@ -281,6 +281,19 @@ function Catalog({ feed, loading = false, onReload, downloadReason = "", extrasF
   }, []);
 
   const shown = changelog.slice(0, 1);
+  const feedError = feed?.errors?.length ? feed.errors[0] : "";
+  useErrorNoticeEffect(feedError, {
+    key: "plaza-feed",
+    feature: "store",
+    active,
+    extraAction: onReload ? {
+      label: t("s.38108eaa1d"),
+      run: () => {
+        onReload();
+        setReloadToken((n) => n + 1);
+      },
+    } : null,
+  });
 
   return (
     <PagePad>
@@ -301,10 +314,6 @@ function Catalog({ feed, loading = false, onReload, downloadReason = "", extrasF
           </>
         }
       />
-
-      {feed?.errors?.length ? (
-        <div className="mb-4">{feed.errors.map((error, index) => <ErrorNote key={index} feature="store" text={error} />)}</div>
-      ) : null}
 
       {/* 置顶排在社区音色之上。它只有一排卡片高，压不住下面的东西，而它指向的
           就是这一页最该被看到的几条 —— 排在第一屏才有意义。

@@ -1,4 +1,4 @@
-import { ErrorNote } from "./ErrorNote";
+import { InlineRowError, useErrorNoticeEffect } from "./ErrorNote";
 import { errorWithTitle } from "../lib/diagnostics";
 import { useEffect, useRef, useState } from "react";
 import { Field, Pane, Panes, PopupSelect as Select, SearchBox, SegmentControl, TextArea, TextInput, useNotify, usePaged } from "trm-ui";
@@ -263,6 +263,8 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
     field(label, batch.shared[key] ?? "", (value) => update({ shared: { ...batch.shared, [key]: value } }),
       { multiline, limit: key === "authorUrlLabel" ? AUTHOR_URL_LABEL_LIMIT : undefined });
 
+  useErrorNoticeEffect(error, { key: "community-batch", feature: "store" });
+
   return <PagePad width="wide">
     <PageHead title={t("publication.batch")} actions={<>
       <Btn disabled={Boolean(busy)} onClick={() => void persist(true)}>{t("ui.common.back")}</Btn>
@@ -270,7 +272,6 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
     </>} />
     <SegmentControl value={step} options={steps.map((id) => ({ id, label: labels[id], disabled: id !== "source" && !rows.length }))}
       onChange={(value) => { if (!busy) setStep(value as Step); }} />
-    {error && <ErrorNote feature="store" text={error} />}
     <Panes value={step} order={steps} transition="slide" className="mt-4" keepScroll>
       <Pane id="source">
         <div className="space-y-4 py-3">
@@ -369,7 +370,7 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
               <CommunityCover value={row.draft.cover} original={row.draft.coverPath} name={row.draft.title}
                 onChange={(cover, coverPath) => updateRow(active, { cover, coverPath })} disabled={Boolean(busy)} />
             </>}
-            {row?.error && <ErrorNote feature="store" text={row.error} />}
+            {row?.error && <InlineRowError feature="store" text={row.error} />}
             {details && (row?.submitted || row?.draft.pending) && <p className="text-[13px]">{t(row.submitted ? "publication.sent" : "publication.retryQueued")}</p>}
           </div>
         </div>
@@ -396,7 +397,7 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
                   </div>
                   {draft.publisherRole !== "original_author" && draft.authorUrl && <div className="break-words text-[var(--help)]"
                     title={draft.authorUrl}>{authorLinkName(draft.authorUrl, draft.authorUrlLabel)}</div>}
-                  {item.error && <ErrorNote feature="store" text={item.error} />}
+                  {item.error && <InlineRowError feature="store" text={item.error} />}
                 </div>
                 {item.submitted ? <span className="text-[var(--help)]">{t("publication.pending")}</span> :
                   <Btn disabled={Boolean(busy)} onClick={() => { setActive(id); setStep("details"); }}>

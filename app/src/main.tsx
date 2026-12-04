@@ -65,7 +65,12 @@ ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <I18nProvider>
       <ErrorBoundary onError={logToHost}>
-        {tool ? <ToolWindow kind={tool} /> : isLan() ? (
+        {tool ? (
+          <NoticeProvider>
+            <ToolWindow kind={tool} />
+            <Notices top={52} />
+          </NoticeProvider>
+        ) : isLan() ? (
           <LanGate>
             <NoticeProvider>
               <App />

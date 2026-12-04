@@ -63,20 +63,49 @@ export function unknownDiagnostic(value: unknown, feature: Feature = "other"): D
   return {
     schema: 1, error_id: `ui-${globalThis.crypto.randomUUID()}`, scope: { feature, stage: null, job_id: null, attempt: null },
     code: "diag.unknown", source_code: null, confidence: "unknown", title: message(`diag.title.${feature}`),
-    cause: message("diag.cause.unknown"), steps: [message("diag.step.copyAndCommunity")],
+    cause: null, steps: [message("diag.step.copyAndCommunity")],
     actions: [{ id: "open_community", params: {} }], detail: { text: raw, log_ref: null, truncated: false },
   };
+}
+
+function inferCause(detail: string, feature: string): { cause: string; step?: string } | null {
+  if (!detail) return null;
+  if (/\b(?:http\s*)?(?:500|502|503|504)\b|service unavailable|bad gateway|gateway timeout|internal server error/i.test(detail)) {
+    return {
+      cause: feature === "store" ? t("s.errCommunityUnavailable") : t("diag.cause.server"),
+      step: t("diag.step.wait"),
+    };
+  }
+  if (/\b429\b|too many requests|rate[\s_-]*limit/i.test(detail)) {
+    return { cause: t("diag.cause.rateLimit"), step: t("diag.step.wait") };
+  }
+  if (/\btimed?\s*out\b|\bETIMEDOUT\b|\btimeout\b/i.test(detail)) {
+    return { cause: t("diag.cause.timeout"), step: t("diag.step.network") };
+  }
+  if (/\b(?:ENOTFOUND|ECONNREFUSED|ECONNRESET|ERR_NAME_NOT_RESOLVED|EHOSTUNREACH|ENETUNREACH)\b|failed to fetch|network\s*error|dns error|connection refused|error sending request/i.test(detail)) {
+    return { cause: t("diag.cause.unreachable"), step: t("diag.step.network") };
+  }
+  if (/(?:\bhttp\b|\bstatus\b|\bapi\b|\bfetch\b|\brequest\b|\burl\b)[^\n]*\b404\b|\b404\s+not found\b/i.test(detail)) {
+    return { cause: t("diag.cause.notFound"), step: t("diag.step.refreshResource") };
+  }
+  if (/(?:\bhttp\b|\bstatus\b|\bapi\b|\bauth\b|\brequest\b)[^\n]*\b(?:401|403)\b|\b(?:401\s+unauthorized|403\s+forbidden)\b/i.test(detail)) {
+    return { cause: t("diag.cause.auth"), step: t("diag.step.access") };
+  }
+  return null;
 }
 
 export function diagnosticContent(value: unknown, feature: Feature = "other"): ErrorNoteContent {
   const d = unknownDiagnostic(value, feature);
   const resolve = (m: Message) => t(m.key, m.params);
   const title = resolve(d.title);
-  const cause = resolve(d.cause ?? message("diag.cause.unknown"));
+  const explicitCause = d.cause && d.cause.key !== "diag.cause.unknown" ? resolve(d.cause) : "";
+  const inferred = explicitCause ? null : inferCause(d.detail.text, d.scope.feature);
+  const cause = explicitCause || inferred?.cause || "";
   const steps = d.steps.map(resolve);
+  if (inferred?.step && !steps.includes(inferred.step)) steps.unshift(inferred.step);
   const detail = `${d.detail.text}\n\nerror_id: ${d.error_id}${d.detail.log_ref ? `\nlog_ref: ${d.detail.log_ref}` : ""}\ntruncated: ${d.detail.truncated}`;
   const line = errorLine(d.detail.text);
-  const head = [title, cause, ...steps.map((s, i) => `${i + 1}. ${s}`), ...(line ? [`error: ${line}`] : [])];
+  const head = [title, cause, ...steps.map((s, i) => `${i + 1}. ${s}`), ...(line ? [`error: ${line}`] : [])].filter(Boolean);
   return { title, cause, steps, detail, copy: [...head, detail].join("\n") };
 }
 

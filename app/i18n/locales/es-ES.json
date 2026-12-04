@@ -953,7 +953,9 @@
     "storageEmptyHint": "Haga clic en «Calcular» para ver el uso de almacenamiento.",
     "accountSignInRequired": "Inicie sesión primero en su cuenta de Turing Mirror.",
     "accountLinkInvalid": "Introduzca un enlace HTTPS público.",
-    "accountRetryLater": "Inténtelo de nuevo más tarde."
+    "accountRetryLater": "Inténtelo de nuevo más tarde.",
+    "errCommunityUnavailable": "El servicio comunitario no está disponible temporalmente. Inténtelo de nuevo más tarde.",
+    "errCommunityLoadFailed": "No se pudo cargar la lista de personajes de la comunidad."
   },
   "extras": {
     "engineTitle": "Recursos del motor",

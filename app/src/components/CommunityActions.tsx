@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "../lib/invoke";
 import { setSubmissionsAccount, submissionsAccount } from "../lib/submissionsCache";
 import { useMenu, type MenuItem } from "trm-ui";
-import { ErrorNote } from "./ErrorNote";
+import { useErrorNoticeEffect } from "./ErrorNote";
 import { errorWithTitle } from "../lib/diagnostics";
 import { useI18n } from "../i18n";
 import { openExternal } from "../lib/plaza";
@@ -78,6 +78,7 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor }: {
   const { t } = useI18n();
   const menu = useMenu();
   const { links, account, loading, action, run } = auth;
+  useErrorNoticeEffect(auth.error, { key: "community-auth", feature: "store" });
   if (!links) return null;
 
   const name = account?.displayName || account?.email || t("community.account");
@@ -107,7 +108,6 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor }: {
         <Btn disabled={loading} busy={action === "sign_in"} onClick={() => void run("sign_in")}>{t("community.signIn")}</Btn>
       )}
       {menu.node}
-      {auth.error ? <ErrorNote feature="store" text={auth.error} /> : null}
     </>
   );
 }

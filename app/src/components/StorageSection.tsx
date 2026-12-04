@@ -1,4 +1,4 @@
-import { ErrorNote } from "./ErrorNote";
+import { useErrorNoticeEffect } from "./ErrorNote";
 import { errorWithTitle } from "../lib/diagnostics";
 import { CatalogTransition } from "./CatalogTransition";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -167,12 +167,13 @@ export function StorageSection() {
     }
   };
 
+  useErrorNoticeEffect(failure, { key: "storage-action", feature: "other" });
+
   return (
     <Block title={t("s.storageTitle")} action={
       <Btn onClick={() => void scan()} busy={busy}>{t("s.storageScan")}</Btn>
     }>
       <Group>
-        {failure ? <ErrorNote text={failure} /> : null}
         {msg ? <p role="status" className="px-4 pt-3 m-0 text-[12.5px] text-[var(--help)]">{msg}</p> : null}
         {usage ? (
           <div className="px-4 py-4">

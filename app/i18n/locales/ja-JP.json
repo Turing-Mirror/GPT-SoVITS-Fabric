@@ -953,7 +953,9 @@
     "storageEmptyHint": "「集計」をクリックするとストレージ使用量を表示します。",
     "accountSignInRequired": "先に Turing Mirror アカウントにサインインしてください。",
     "accountLinkInvalid": "公開されている HTTPS リンクを入力してください。",
-    "accountRetryLater": "しばらくしてからもう一度お試しください。"
+    "accountRetryLater": "しばらくしてからもう一度お試しください。",
+    "errCommunityUnavailable": "コミュニティサービスは一時的に利用できません。しばらくしてからもう一度お試しください。",
+    "errCommunityLoadFailed": "コミュニティのキャラクター一覧を読み込めませんでした。"
   },
   "extras": {
     "engineTitle": "エンジンリソース",

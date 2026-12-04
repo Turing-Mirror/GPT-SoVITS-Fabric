@@ -7,7 +7,7 @@ import { listen, type UnlistenFn } from "../lib/events";
 import { Block, Btn, PageHead, PagePad } from "../components/ui";
 import { Field, Select, Slider } from "../components/controls";
 import { SegmentControl } from "../components/SegmentControl";
-import { ErrorNote } from "../components/ErrorNote";
+import { ErrorNote, useErrorNoticeEffect } from "../components/ErrorNote";
 import { openTool } from "../components/ToolWindow";
 import { pickPath } from "../lib/lanPick";
 import { askConfirm, askPrompt } from "trm-ui/fabric";
@@ -470,6 +470,9 @@ function AnnotPageImpl() {
   // 输入框随内容伸缩（field-sizing），文本多长就显示多长，不截断。
   const INPUT =
     "[field-sizing:content] px-2 py-1 rounded-[var(--rs)] text-[12.5px] text-[var(--ink)] bg-transparent shadow-[inset_0_0_0_1px_var(--line)] outline-none focus:shadow-[inset_0_0_0_1px_var(--accent)]";
+  const pageErr = !creating ? err : "";
+  useErrorNoticeEffect(pageErr, { key: "annot-action", feature: "annotation" });
+  useErrorNoticeEffect(config.error, { key: "annot-config", feature: "settings" });
 
   return (
     <div className="h-full overflow-y-auto">
@@ -534,7 +537,6 @@ function AnnotPageImpl() {
           }
         />
 
-        {(!creating && err) || config.error ? <ErrorNote feature="annotation" text={(!creating && err) || config.error} /> : null}
         <DockableModal
           open={creating}
           minimized={createMin}
@@ -605,7 +607,7 @@ function AnnotPageImpl() {
             {!isTauri() ? (
               <p className="m-0 text-[12.5px] text-[var(--help)]">{t("s.annot.createPreview")}</p>
             ) : null}
-            {err ? <ErrorNote feature="annotation" text={err} /> : null}
+            {err ? <ErrorNote feature="annotation" text={err} className="mt-2 mb-3" /> : null}
             <div className="flex justify-end gap-2">
               {busy ? (
                 <>

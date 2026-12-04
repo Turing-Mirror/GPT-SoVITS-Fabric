@@ -10,7 +10,7 @@ import { invoke } from "../lib/invoke";
 import { activeJob, latestExperimentJob, trainPercent, useTrainingQueue } from "../lib/trainQueue";
 import { TrainingQueue } from "../components/TrainingQueue";
 import { openTool } from "../components/ToolWindow";
-import { ErrorNote } from "../components/ErrorNote";
+import { ErrorDialog } from "../components/ErrorNote";
 import { t } from "../i18n/t";
 import { goTo, createAnnot, onHandoff, take } from "../lib/intent";
 import { hasBackend } from "../lib/host";
@@ -539,11 +539,6 @@ export function TrainPage() {
         </span>
         {finished ? <Btn onClick={() => goTo("models")}>{t("train.viewRole")}</Btn> : null}
       </div>
-      {err ? (
-        <div className="mt-3">
-          <ErrorNote feature="training" text={err} />
-        </div>
-      ) : null}
     </div>,
   ];
 
@@ -624,11 +619,11 @@ export function TrainPage() {
             <span className="text-[12.5px] text-[var(--meta)]">
               {blocked || t("train.diskFree", { v0: gb(st.disk_free_bytes) })}
             </span>
-            {err ? <ErrorNote feature="training" text={err} /> : null}
           </div>
 
           <TrainingQueue loaded={queue.loaded} jobs={queue.jobs} error={queue.error} onAction={queue.action} />
         </div>
+        <ErrorDialog open={Boolean(err)} onClose={() => setErr("")} feature="training" text={err} />
       </PagePad>
     );
   }
@@ -767,6 +762,7 @@ export function TrainPage() {
           <TrainingQueue loaded={queue.loaded} jobs={queue.jobs} error={queue.error} onAction={queue.action} />
         </div>
       </div>
+      <ErrorDialog open={Boolean(err)} onClose={() => setErr("")} feature="training" text={err} />
     </PagePad>
   );
 }

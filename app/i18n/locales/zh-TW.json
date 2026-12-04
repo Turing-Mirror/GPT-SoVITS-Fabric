@@ -953,7 +953,9 @@
     "storageEmptyHint": "點擊「統計」查看儲存空間佔用。",
     "accountSignInRequired": "請先登入圖靈鏡帳號。",
     "accountLinkInvalid": "請輸入公開的 HTTPS 連結。",
-    "accountRetryLater": "請稍後再試。"
+    "accountRetryLater": "請稍後再試。",
+    "errCommunityUnavailable": "社群服務暫時無法使用，請稍後再試。",
+    "errCommunityLoadFailed": "社群角色清單載入失敗。"
   },
   "extras": {
     "engineTitle": "引擎資源",

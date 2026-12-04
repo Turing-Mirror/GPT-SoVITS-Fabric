@@ -1,5 +1,5 @@
 import { errorText, readDiagnostic, withFeature } from "../lib/diagnostics";
-import { ErrorNote } from "../components/ErrorNote";
+import { ErrorNote, useErrorNoticeEffect } from "../components/ErrorNote";
 import { peekCharacters, readCharacters } from "../lib/characters";
 import { TextInput, usePageLeave } from "trm-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -195,6 +195,9 @@ export function ModelsPage({
     ];
   };
 
+  const msgErr = readDiagnostic(msg) ? msg : "";
+  useErrorNoticeEffect(msgErr, { key: "models-action", feature: "importexport" });
+
   return (
     <PagePad>
       <PageHead
@@ -244,7 +247,7 @@ export function ModelsPage({
           ) : undefined
         }
       >
-        {msg ? <ErrorNote feature="importexport" text={msg} error={!!readDiagnostic(msg)} /> : null}
+        {msg && !msgErr ? <p className="m-0 mb-3 text-[12.5px] text-[var(--ink-muted)] break-all leading-relaxed whitespace-pre-wrap">{msg}</p> : null}
         {roles.length ? (
           <>
             <div ref={grid.ref} style={grid.style}>

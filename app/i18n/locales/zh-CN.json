@@ -953,7 +953,9 @@
     "storageEmptyHint": "点击「统计」查看存储占用。",
     "accountSignInRequired": "请先登录图灵镜账号。",
     "accountLinkInvalid": "请输入公开的 HTTPS 链接。",
-    "accountRetryLater": "请稍后再试。"
+    "accountRetryLater": "请稍后再试。",
+    "errCommunityUnavailable": "社区服务暂时不可用，请稍后再试。",
+    "errCommunityLoadFailed": "社区角色列表加载失败。"
   },
   "extras": {
     "engineTitle": "引擎资源",

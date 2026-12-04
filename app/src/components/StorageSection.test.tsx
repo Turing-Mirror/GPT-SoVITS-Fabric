@@ -13,6 +13,7 @@ vi.mock("../trm", async importOriginal => ({
   Pager: ({ page, pages, onChange }: { page: number; pages: number; onChange: (page: number) => void }) =>
     <button data-next disabled={page >= pages} onClick={() => onChange(page + 1)}>next</button>,
 }));
+import { NoticeProvider, Notices } from "trm-ui";
 import { StorageSection } from "./StorageSection";
 import { t } from "../i18n/t";
 let root: Root, host: HTMLDivElement;
@@ -30,7 +31,7 @@ beforeEach(async () => {
   });
   bridge.confirm.mockReset().mockResolvedValue(true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  await act(async () => root.render(<StorageSection />));
+  await act(async () => root.render(<NoticeProvider><StorageSection /><Notices /></NoticeProvider>));
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 it("uses one action and one confirmation for selections across pages", async () => {
@@ -69,10 +70,10 @@ it("clears only successful selections if another experiment fails", async () => 
   expect(check(0, 1).checked).toBe(false);
   expect(check(1, 2).checked).toBe(true);
   expect(host.textContent).not.toContain("experiment is running");
-  const alert = host.querySelector('[role="alert"]');
-  expect(alert).not.toBeNull();
-  expect(alert?.textContent).toContain(t("s.storageCleanFailed"));
-  expect(alert?.textContent).not.toContain(t("diag.title.training"));
+  const notice = host.querySelector(".notice-card:not(.notice-out)");
+  expect(notice).not.toBeNull();
+  expect(notice?.textContent).toContain(t("s.storageCleanFailed"));
+  expect(notice?.textContent).not.toContain(t("diag.title.training"));
   expect(host.textContent).toContain(t("s.cleanupDone", { v0: "1.0 KB" }));
   expect(apply()[0].disabled).toBe(false);
 });

@@ -539,7 +539,7 @@ export function ImageCropDialog({ name, pickImage, loadInitialImage, onClose, on
           )}
 
           {err ? (
-            <ErrorNote feature="importexport" text={err} />
+            <ErrorNote feature="importexport" text={err} className="mt-3 mb-2" />
           ) : null}
 
         </div>

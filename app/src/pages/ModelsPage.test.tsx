@@ -6,12 +6,13 @@ const mocks = vi.hoisted(() => ({ invoke: vi.fn(), synth: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke, convertFileSrc: (value: string) => value }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("../lib/intent", () => ({ synthWithRole: mocks.synth, goTo: vi.fn(), openInAnnot: vi.fn() }));
+import { NoticeProvider, Notices } from "trm-ui";
 import { ModelsPage } from "./ModelsPage";
 import { I18nProvider } from "../i18n";
 let root: Root;
 let container: HTMLDivElement;
 const role = (name: string) => ({ id: name, name, dir: "C:/roles/" + name, lists: [] });
-const view = (active: boolean) => <I18nProvider><ModelsPage active={active} /></I18nProvider>;
+const view = (active: boolean) => <I18nProvider><NoticeProvider><ModelsPage active={active} /><Notices /></NoticeProvider></I18nProvider>;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(window, { __TAURI_INTERNALS__: {} });

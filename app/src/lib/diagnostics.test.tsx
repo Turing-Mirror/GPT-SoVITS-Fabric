@@ -6,22 +6,32 @@ import { execFileSync } from "node:child_process";
 import { diagnosticContent, DiagnosticFailure, errorWithTitle, readDiagnostic, unknownDiagnostic, withFeature } from "./diagnostics";
 import { invoke, invokeFor } from "./invoke";
 import { publicationError } from "./communityPublication";
-import { ErrorNote } from "../components/ErrorNote";
+import { ErrorNote, InlineRowError, useErrorNotice } from "../components/ErrorNote";
+import { mount } from "../test/dom";
 import { t, setTLocale } from "../i18n/t";
 
 const bridge = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: bridge }));
 afterEach(() => { bridge.mockReset(); });
 
-it("keeps legacy technical strings out of the main text and copies their full detail", () => {
+it("keeps legacy technical strings out of the main text and omits unknown cause", () => {
   setTLocale("zh-CN");
   const raw = "s1_train.py exited 1\nValueError: unknown\n详情见日志";
   const view = diagnosticContent(raw, "training");
   expect(view.title).toBe(t("diag.title.training"));
-  expect(view.cause).toBe(t("diag.cause.unknown"));
+  expect(view.cause).toBe("");
   expect([view.title, view.cause, ...view.steps!].join(" ")).not.toMatch(/s1_train|ValueError|退出码|详情见日志/);
   expect(view.copy).toContain(raw);
   expect(view.copy).toContain(t("diag.step.copyAndCommunity"));
+});
+
+it("infers community unavailable cause for HTTP 503 store errors", () => {
+  setTLocale("zh-CN");
+  const raw = "GET /api/community/characters failed: HTTP 503 Service Unavailable";
+  const view = diagnosticContent(raw, "store");
+  expect(view.cause).toBe(t("s.errCommunityUnavailable"));
+  expect(view.steps?.[0]).toBe(t("diag.step.wait"));
+  expect(view.detail).toContain("HTTP 503");
 });
 
 it("preserves a host error id and API business code across IPC rejection and String compatibility", async () => {
@@ -93,6 +103,39 @@ it("preserves specific localized titles and overrides misleading command-prefix 
 
   const keptSpecific = withFeature(withSpecific, "other");
   expect(keptSpecific.title.key).toBe("publication.packReadError");
+});
+
+it("renders a compact row error and opens details in a dialog", () => {
+  setTLocale("zh-CN");
+  const m = mount(<InlineRowError text="HTTP 503 Service Unavailable" feature="store" />);
+  try {
+    expect(m.container.querySelector('[role="alert"]')?.textContent).toContain(t("s.errCommunityUnavailable"));
+    const detailBtn = m.container.querySelector("button");
+    expect(detailBtn).not.toBeNull();
+    act(() => detailBtn!.click());
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain(t("diag.step.wait"));
+  } finally { m.unmount(); }
+});
+
+it("replaces persistent error notices in place when sharing a key", () => {
+  setTLocale("zh-CN");
+  function Trigger() {
+    const { report } = useErrorNotice();
+    return (
+      <>
+        <button type="button" onClick={() => report({ key: "refresh", text: "HTTP 503", feature: "store" })}>first</button>
+        <button type="button" onClick={() => report({ key: "refresh", text: "HTTP 502", feature: "store" })}>second</button>
+      </>
+    );
+  }
+  const m = mount(<Trigger />);
+  try {
+    const [first, second] = [...m.container.querySelectorAll("button")];
+    act(() => first.click());
+    act(() => second.click());
+    expect(m.container.querySelectorAll(".notice-card:not(.notice-out)")).toHaveLength(1);
+  } finally { m.unmount(); }
 });
 
 it("has no drift from the pinned eight diagnostic locale catalogs, including the boot fallback", () => {

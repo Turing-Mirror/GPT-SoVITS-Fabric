@@ -9,7 +9,7 @@ import { PagePad, PageHead, Btn } from "../components/ui";
 import { Field, Select, Slider, Toggle } from "../components/controls";
 import { Collapse } from "../components/Presence";
 import { SynthResults, type OutFormat, type SynthRecord } from "../components/SynthResults";
-import { ErrorNote } from "../components/ErrorNote";
+import { ErrorDialog, InlineRowError, useErrorNoticeEffect } from "../components/ErrorNote";
 import { useConfig } from "../hooks/useConfig";
 import { useAudioPreview } from "../hooks/useAudioPreview";
 import { referenceKey, findReference, referenceConfigKey, roleReferences } from "../lib/roleReferences";
@@ -769,6 +769,9 @@ export function SynthPage() {
     />
   );
 
+  useErrorNoticeEffect(rp.error, { key: "synth-profiles", feature: "synthesis" });
+  useErrorNoticeEffect(c.error, { key: "synth-config", feature: "settings" });
+
   return (
     <PagePad fill>
       <PageHead
@@ -799,7 +802,7 @@ export function SynthPage() {
         }
       />
 
-      {err || rp.error || c.error ? <ErrorNote feature="synthesis" text={err || rp.error || c.error} /> : null}
+      <ErrorDialog open={Boolean(err)} onClose={() => setErr("")} feature="synthesis" text={err} />
 
       {/* 角色条：选择在这里，管理去模型页。 */}
       <div className="flex-none mt-[22px] flex items-center gap-3.5 rounded-[var(--r)] bg-[var(--group)] p-2.5 pr-3.5 flex-wrap">
@@ -1075,7 +1078,7 @@ export function SynthPage() {
                     <span className="w-[22px] shrink-0 text-[11.5px] text-[var(--meta)] tabular-nums">{i + 1}</span>
                     <span className="min-w-0 flex-1 truncate">{it.text}</span>
                     <span className={`shrink-0 text-[11.5px] ${ITEM_TONE[it.state]}`}>{t(ITEM_LABEL[it.state])}</span>
-                    {it.err ? <div className="basis-full"><ErrorNote feature="synthesis" text={it.err} /></div> : null}
+                    {it.err ? <div className="basis-full"><InlineRowError feature="synthesis" text={it.err} className="mt-1" /></div> : null}
                   </div>
                 ))}
               </div>

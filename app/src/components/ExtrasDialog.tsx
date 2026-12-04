@@ -1,5 +1,5 @@
 import { readDiagnostic } from "../lib/diagnostics";
-import { ErrorNote } from "./ErrorNote";
+import { useErrorNoticeEffect } from "./ErrorNote";
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "../lib/invoke";
 import { Btn, Warn } from "./ui";
@@ -127,6 +127,9 @@ export function ExtrasPanel({
     filter === "train" || filter === "all" ? "synth" : filter,
   );
   const [page, setPage] = useState(0);
+  const errText = readDiagnostic(msg) ? msg : (!msg && jobs.hasError ? jobs.msg : "");
+  const infoText = errText ? "" : (msg || jobs.msg);
+  useErrorNoticeEffect(errText, { key: "extras-download", feature: "download" });
 
   /** null = 还在查；false = 缺引擎资源；true = 已就绪 */
   const engineReady: boolean | null =
@@ -387,10 +390,8 @@ export function ExtrasPanel({
             )}
         </> : null}
 
-        {msg || jobs.msg ? (
-          // 下载失败现在是多行的（一句人话 + 试过的源 + 怎么办 + 技术细节），
-          // 不换行的话整段挤成一坨，等于白写。
-          <ErrorNote feature="download" text={msg || jobs.msg} error={!!readDiagnostic(msg) || jobs.hasError} />
+        {infoText ? (
+          <p className="m-0 mt-3 text-[12.5px] text-[var(--ink-muted)] break-all leading-relaxed whitespace-pre-wrap">{infoText}</p>
         ) : null}
 
         {onClose ? (
