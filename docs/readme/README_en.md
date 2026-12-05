@@ -32,7 +32,7 @@ The annotation editor checks for missing audio, empty text, and duplicate entrie
 
 ### Community resources
 
-Browse and download character packages, engine resources, base models, and vocal separation models on the community page. Downloads support multiple threads and can resume after an interruption. Sign in to your Turing Mirror account to submit your own characters.
+Browse and download character packages, engine resources, base models, and vocal separation models on the community page. Downloads support multiple threads and can resume after an interruption. Sign in to your TRM account to submit your own characters.
 
 ### Local API and MCP
 

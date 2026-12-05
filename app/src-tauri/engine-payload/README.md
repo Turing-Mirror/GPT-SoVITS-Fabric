@@ -2,7 +2,7 @@
 
 **开箱即用的 GPT-SoVITS 桌面客户端**
 
-基于 [RVC-Boss/GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 深度定制 · 由 [图灵镜 Turing Mirror](https://github.com/Turing-Mirror) 开发维护
+基于 [RVC-Boss/GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 深度定制 · 由 [Project TRM](https://github.com/Turing-Mirror) 开发维护
 
 [GitHub 仓库](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric) · [CNB 制品下载](https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases)
 

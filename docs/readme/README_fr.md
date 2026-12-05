@@ -32,7 +32,7 @@ Avant l’enregistrement, l’éditeur d’annotations vérifie les fichiers aud
 
 ### Ressources de la communauté
 
-La page de la communauté permet de parcourir et de télécharger des packs de personnages, des ressources du moteur, des modèles de base et des modèles de séparation vocale. Les téléchargements peuvent utiliser plusieurs threads et reprendre après une interruption. Connectez-vous à votre compte Turing Mirror pour soumettre vos propres personnages.
+La page de la communauté permet de parcourir et de télécharger des packs de personnages, des ressources du moteur, des modèles de base et des modèles de séparation vocale. Les téléchargements peuvent utiliser plusieurs threads et reprendre après une interruption. Connectez-vous à votre compte Project TRM pour soumettre vos propres personnages.
 
 ### API locale et MCP
 
