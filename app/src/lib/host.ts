@@ -5,7 +5,7 @@ import { lanPick } from "./lanPick";
  * 界面运行在哪里：桌面软件（Tauri 或其他宿主注入的同名桥）还是局域网浏览器。
  *
  * 局域网模式下，命令走 `/lan/rpc`，事件走 `/lan/events`，文件走 `/lan/file`，
- * 接口约定见 docs/codex/lan-web-backend.md。界面其余代码不必关心差别。
+ * 接口约定见 docs/lan-web-v1.md。界面其余代码不必关心差别。
  */
 
 export type HostMode = "desktop" | "lan" | "preview";
