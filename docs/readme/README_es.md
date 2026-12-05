@@ -32,7 +32,7 @@ Antes de guardar, el editor de anotaciones comprueba si faltan audios, si hay te
 
 ### Recursos de la comunidad
 
-En la página de la comunidad puede explorar y descargar paquetes de personajes, recursos del motor, modelos base y modelos de separación de voz. Las descargas admiten varios hilos y se pueden reanudar tras una interrupción. Inicie sesión con su cuenta de Turing Mirror para enviar sus propios personajes.
+En la página de la comunidad puede explorar y descargar paquetes de personajes, recursos del motor, modelos base y modelos de separación de voz. Las descargas admiten varios hilos y se pueden reanudar tras una interrupción. Inicie sesión con su cuenta de Project TRM para enviar sus propios personajes.
 
 ### API local y MCP
 
