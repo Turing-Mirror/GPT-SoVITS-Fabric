@@ -113,7 +113,7 @@ fn resolve_image_url(image: &str) -> String {
         return String::new();
     }
     if s.strip_prefix(RELEASE_SITE)
-        .is_some_and(|path| path.starts_with("/images/"))
+        .is_some_and(|path| path.starts_with("/images/") && !path.contains(".."))
     {
         return s.to_string();
     }
@@ -122,7 +122,12 @@ fn resolve_image_url(image: &str) -> String {
         return String::new();
     }
     let rel = s.replace('\\', "/");
-    format!("{RELEASE_SITE}/{}", rel.trim_start_matches('/'))
+    let rel = rel.trim_start_matches('/');
+    if rel.starts_with("images/") && !rel.contains("..") {
+        format!("{RELEASE_SITE}/{rel}")
+    } else {
+        String::new()
+    }
 }
 
 impl PlazaItem {
@@ -478,10 +483,8 @@ mod tests {
     fn foreign_image_hosts_are_dropped() {
         assert_eq!(resolve_image_url("https://evil.example/x.jpg"), "");
         assert_eq!(resolve_image_url("https://cnb.cool/a/b.jpg"), "");
-        assert_eq!(
-            resolve_image_url("plaza/a.jpg"),
-            format!("{RELEASE_SITE}/plaza/a.jpg")
-        );
+        assert_eq!(resolve_image_url("plaza/a.jpg"), "");
+        assert_eq!(resolve_image_url("images/../a.jpg"), "");
         let image = format!("{RELEASE_SITE}/images/a.webp");
         assert_eq!(resolve_image_url(&image), image);
         assert_eq!(resolve_image_url("images/a.webp"), image);
