@@ -42,11 +42,78 @@ impl Session {
     }
 }
 static CACHE: OnceLock<tokio::sync::Mutex<Option<Session>>> = OnceLock::new();
-#[derive(Serialize, Deserialize)]
+const KEYRING_SERVICE: &str = "TuringMirror.GPTSoVITSFabric.Account";
+const DEFAULT_CLIENT_ID: &str = "tm-gpt-sovits-fabric";
+const LEGACY_CLIENT_ID: &str = "tm-desktop-v1";
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 struct Saved {
     issuer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_id: Option<String>,
     refresh: String,
     profile: Value,
+}
+
+impl Saved {
+    fn session_client_id(&self, fallback: &str) -> String {
+        self.client_id
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .unwrap_or(fallback)
+            .to_owned()
+    }
+}
+
+trait CredentialStore {
+    fn get(&self, key: &str) -> ApiResult<Option<String>>;
+    fn set(&self, key: &str, value: &str) -> ApiResult<()>;
+    fn delete(&self, key: &str) -> ApiResult<()>;
+}
+
+struct KeyringStore;
+
+impl KeyringStore {
+    fn entry(key: &str) -> ApiResult<keyring::Entry> {
+        keyring::Entry::new(KEYRING_SERVICE, key).map_err(|_| {
+            ApiError::new(
+                "credential_store_unavailable",
+                i18n::t("s.accountCredentialStoreUnavailable"),
+            )
+        })
+    }
+}
+
+impl CredentialStore for KeyringStore {
+    fn get(&self, key: &str) -> ApiResult<Option<String>> {
+        match Self::entry(key)?.get_password() {
+            Ok(value) => Ok(Some(value)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err(ApiError::new(
+                "credential_store_unavailable",
+                i18n::t("s.accountSessionReadFailed"),
+            )),
+        }
+    }
+
+    fn set(&self, key: &str, value: &str) -> ApiResult<()> {
+        Self::entry(key)?.set_password(value).map_err(|_| {
+            ApiError::new(
+                "credential_store_unavailable",
+                i18n::t("s.accountSessionSaveFailed"),
+            )
+        })
+    }
+
+    fn delete(&self, key: &str) -> ApiResult<()> {
+        match Self::entry(key)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err(ApiError::new(
+                "credential_store_unavailable",
+                i18n::t("s.accountSessionRemoveFailed"),
+            )),
+        }
+    }
 }
 fn issuer() -> ApiResult<String> {
     let base = std::env::var("TRM_ACCOUNT_URL")
@@ -75,42 +142,102 @@ fn issuer() -> ApiResult<String> {
     }
     Ok(format!("{}/api/auth", base.trim_end_matches('/')))
 }
-fn client_id() -> String {
-    std::env::var("TRM_ACCOUNT_CLIENT_ID").unwrap_or_else(|_| "tm-desktop-v1".into())
-}
-fn entry(issuer: &str) -> ApiResult<keyring::Entry> {
-    keyring::Entry::new(
-        "TuringMirror.GPTSoVITSFabric.Account",
-        &format!("{}|{}", issuer, client_id()),
-    )
-    .map_err(|_| {
-        ApiError::new(
-            "credential_store_unavailable",
-            i18n::t("s.accountCredentialStoreUnavailable"),
-        )
-    })
-}
-fn load(issuer: &str) -> ApiResult<Option<Saved>> {
-    match entry(issuer)?.get_password() {
-        Ok(value) => serde_json::from_str(&value)
-            .map(Some)
-            .map_err(|_| ApiError::new("session_invalid", i18n::t("s.accountSessionInvalid"))),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err(ApiError::new(
-            "credential_store_unavailable",
-            i18n::t("s.accountSessionReadFailed"),
-        )),
+fn resolve_client_id(env_override: Option<&str>, allow_override: bool) -> String {
+    if allow_override {
+        if let Some(value) = env_override.map(str::trim).filter(|value| !value.is_empty()) {
+            return value.to_owned();
+        }
     }
+    DEFAULT_CLIENT_ID.into()
 }
-fn save(saved: &Saved) -> ApiResult<()> {
-    entry(&saved.issuer)?
-        .set_password(&serde_json::to_string(saved).map_err(ApiError::invalid)?)
-        .map_err(|_| {
-            ApiError::new(
-                "credential_store_unavailable",
-                i18n::t("s.accountSessionSaveFailed"),
-            )
-        })
+
+fn client_id() -> String {
+    let env_override = if cfg!(debug_assertions) {
+        std::env::var("TRM_ACCOUNT_CLIENT_ID").ok()
+    } else {
+        None
+    };
+    resolve_client_id(env_override.as_deref(), cfg!(debug_assertions))
+}
+
+fn entry_key(issuer: &str, client_id: &str) -> String {
+    format!("{issuer}|{client_id}")
+}
+
+fn parse_saved(raw: &str, fallback_client_id: &str) -> ApiResult<Saved> {
+    let mut saved: Saved = serde_json::from_str(raw)
+        .map_err(|_| ApiError::new("session_invalid", i18n::t("s.accountSessionInvalid")))?;
+    let resolved = saved.session_client_id(fallback_client_id);
+    saved.client_id = Some(resolved);
+    Ok(saved)
+}
+
+fn load_from_store(
+    store: &impl CredentialStore,
+    issuer: &str,
+    active_client_id: &str,
+) -> ApiResult<Option<Saved>> {
+    if let Some(raw) = store.get(&entry_key(issuer, active_client_id))? {
+        return parse_saved(&raw, active_client_id).map(Some);
+    }
+    if active_client_id != LEGACY_CLIENT_ID {
+        if let Some(raw) = store.get(&entry_key(issuer, LEGACY_CLIENT_ID))? {
+            return parse_saved(&raw, LEGACY_CLIENT_ID).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+fn load(issuer: &str) -> ApiResult<Option<Saved>> {
+    let active_client_id = client_id();
+    load_from_store(&KeyringStore, issuer, &active_client_id)
+}
+
+fn save_to_store(
+    store: &impl CredentialStore,
+    saved: &Saved,
+    fallback_client_id: &str,
+) -> ApiResult<()> {
+    let session_client_id = saved.session_client_id(fallback_client_id);
+    let mut record = saved.clone();
+    record.client_id = Some(session_client_id.clone());
+    let encoded = serde_json::to_string(&record).map_err(ApiError::invalid)?;
+    store.set(&entry_key(&record.issuer, &session_client_id), &encoded)
+}
+
+fn save_signed_in_session(
+    store: &impl CredentialStore,
+    saved: &Saved,
+    active_client_id: &str,
+) -> ApiResult<()> {
+    let mut record = saved.clone();
+    record.client_id = Some(active_client_id.to_owned());
+    save_to_store(store, &record, active_client_id)?;
+    if active_client_id != LEGACY_CLIENT_ID {
+        store.delete(&entry_key(&record.issuer, LEGACY_CLIENT_ID))?;
+    }
+    Ok(())
+}
+
+fn clear_store_entries(
+    store: &impl CredentialStore,
+    issuer: &str,
+    saved: Option<&Saved>,
+    active_client_id: &str,
+) -> ApiResult<()> {
+    let mut ids = vec![active_client_id.to_owned()];
+    if active_client_id != LEGACY_CLIENT_ID {
+        ids.push(LEGACY_CLIENT_ID.to_owned());
+    }
+    if let Some(saved_id) = saved.and_then(|s| s.client_id.as_deref()) {
+        if !saved_id.is_empty() && !ids.iter().any(|existing| existing == saved_id) {
+            ids.push(saved_id.to_owned());
+        }
+    }
+    for id in ids {
+        store.delete(&entry_key(issuer, &id))?;
+    }
+    Ok(())
 }
 fn http() -> ApiResult<reqwest::Client> {
     reqwest::Client::builder()
@@ -122,7 +249,11 @@ fn http() -> ApiResult<reqwest::Client> {
 
 const DEFAULT_REVOKE_TIMEOUT_SECS: u64 = 10;
 
-async fn revoke_refresh(issuer: &str, refresh: &str) -> Result<(), &'static str> {
+async fn revoke_refresh(
+    issuer: &str,
+    refresh: &str,
+    session_client_id: &str,
+) -> Result<(), &'static str> {
     let timeout = crate::config::positive_limit(
         "GSV_ACCOUNT_REVOKE_TIMEOUT_SECS",
         DEFAULT_REVOKE_TIMEOUT_SECS,
@@ -134,7 +265,7 @@ async fn revoke_refresh(issuer: &str, refresh: &str) -> Result<(), &'static str>
         .form(&[
             ("token", refresh),
             ("token_type_hint", "refresh_token"),
-            ("client_id", client_id().as_str()),
+            ("client_id", session_client_id),
         ])
         .send()
         .await
@@ -152,7 +283,8 @@ async fn revoke_before_clear(
     clear: impl FnOnce() -> ApiResult<()>,
 ) -> ApiResult<()> {
     if let Some(saved) = saved {
-        if let Err(reason) = revoke_refresh(issuer, &saved.refresh).await {
+        let session_client_id = saved.session_client_id(&client_id());
+        if let Err(reason) = revoke_refresh(issuer, &saved.refresh, &session_client_id).await {
             // Do not log the request, URL, provider response or credentials.
             crate::logging::shell_log!("Account token revocation failed: {reason}");
         }
@@ -314,8 +446,10 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         "http://127.0.0.1:{}/callback",
         listener.local_addr()?.port()
     );
-    let client = CoreClient::from_provider_metadata(metadata, ClientId::new(client_id()), None)
-        .set_redirect_uri(RedirectUrl::new(redirect.clone()).map_err(ApiError::invalid)?);
+    let active_client_id = client_id();
+    let client =
+        CoreClient::from_provider_metadata(metadata, ClientId::new(active_client_id.clone()), None)
+            .set_redirect_uri(RedirectUrl::new(redirect.clone()).map_err(ApiError::invalid)?);
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let (authorize, state, nonce) = client
         .authorize_url(
@@ -392,11 +526,16 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         if CANCEL.load(Ordering::Acquire) {
             return Err(ApiError::canceled());
         }
-        save(&Saved {
-            issuer,
-            refresh,
-            profile: profile.clone(),
-        })?;
+        save_signed_in_session(
+            &KeyringStore,
+            &Saved {
+                issuer,
+                client_id: Some(active_client_id.clone()),
+                refresh,
+                profile: profile.clone(),
+            },
+            &active_client_id,
+        )?;
         *cached = Some(Session::new(profile.clone(), &token));
     }
     let html = login_complete_html();
@@ -471,10 +610,22 @@ pub(crate) async fn access_token() -> ApiResult<String> {
 }
 
 async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiResult {
-    let Some(mut saved) = load(&issuer)? else {
+    let active_client_id = client_id();
+    refresh_session_with_store(issuer, cached, &KeyringStore, &active_client_id).await
+}
+
+async fn refresh_session_with_store(
+    issuer: String,
+    cached: &mut Option<Session>,
+    store: &impl CredentialStore,
+    active_client_id: &str,
+) -> ApiResult {
+    let Some(mut saved) = load_from_store(store, &issuer, active_client_id)? else {
         *cached = None;
         return Ok(json!({"profile":null}));
     };
+    let session_client_id = saved.session_client_id(active_client_id);
+    saved.client_id = Some(session_client_id.clone());
     let http = http()?;
     let metadata = match CoreProviderMetadata::discover_async(
         IssuerUrl::new(issuer.clone()).map_err(ApiError::invalid)?,
@@ -485,7 +636,8 @@ async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiRes
         Ok(value) => value,
         Err(_) => return Ok(json!({"profile":saved.profile,"offline":true})),
     };
-    let client = CoreClient::from_provider_metadata(metadata, ClientId::new(client_id()), None);
+    let client =
+        CoreClient::from_provider_metadata(metadata, ClientId::new(session_client_id.clone()), None);
     let token = match client
         .exchange_refresh_token(&RefreshToken::new(saved.refresh.clone()))
         .map_err(|_| ApiError::new("account_unavailable", i18n::t("s.accountRefreshFailed")))?
@@ -496,7 +648,7 @@ async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiRes
         Err(openidconnect::RequestTokenError::ServerResponse(error))
             if error.error() == &openidconnect::core::CoreErrorResponseType::InvalidGrant =>
         {
-            let _ = entry(&issuer)?.delete_credential();
+            let _ = store.delete(&entry_key(&issuer, &session_client_id));
             *cached = None;
             return Ok(json!({"profile":null}));
         }
@@ -504,7 +656,7 @@ async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiRes
     };
     if let Some(refresh) = token.refresh_token() {
         saved.refresh = refresh.secret().clone();
-        save(&saved)?;
+        save_to_store(store, &saved, active_client_id)?;
     }
     let info = client
         .user_info(
@@ -521,7 +673,7 @@ async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiRes
         return Ok(current);
     }
     saved.profile = current["profile"].clone();
-    save(&saved)?;
+    save_to_store(store, &saved, active_client_id)?;
     *cached = Some(Session::new(saved.profile.clone(), &token));
     Ok(current)
 }
@@ -617,21 +769,13 @@ pub async fn community_account_sign_out(
         CANCEL.store(true, Ordering::Release);
         let issuer = issuer()?;
         let mut cached = cache().lock().await;
+        let active_client_id = client_id();
         let saved = load(&issuer).unwrap_or_else(|_| {
             crate::logging::shell_log!("Account credential could not be read before sign-out");
             None
         });
         let result = revoke_before_clear(&issuer, saved.as_ref(), || {
-            match entry(&issuer)?.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
-                Err(_) => {
-                    return Err(ApiError::new(
-                        "credential_store_unavailable",
-                        i18n::t("s.accountSessionRemoveFailed"),
-                    ))
-                }
-            }
-            Ok(())
+            clear_store_entries(&KeyringStore, &issuer, saved.as_ref(), &active_client_id)
         })
         .await;
         *cached = None;
@@ -714,7 +858,7 @@ mod revocation_tests {
                                 .collect();
                         assert_eq!(form["token"], "test-refresh+secret");
                         assert_eq!(form["token_type_hint"], "refresh_token");
-                        assert_eq!(form["client_id"], client_id());
+                        assert_eq!(form["client_id"], "tm-desktop-v1");
                         seen.store(true, Ordering::SeqCst);
                         socket.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
                         break;
@@ -723,6 +867,7 @@ mod revocation_tests {
             });
             let saved = Saved {
                 issuer: url.clone(),
+                client_id: Some("tm-desktop-v1".into()),
                 refresh: "test-refresh+secret".into(),
                 profile: json!({}),
             };
@@ -746,6 +891,7 @@ mod revocation_tests {
         drop(listener);
         let saved = Saved {
             issuer: issuer.clone(),
+            client_id: Some(DEFAULT_CLIENT_ID.into()),
             refresh: "test-only".into(),
             profile: json!({}),
         };
@@ -837,5 +983,253 @@ mod status_tests {
             status,
             json!({"signedIn": true, "authorId": "subject", "displayName": "Test", "email": "test@example.invalid", "offline": true})
         );
+    }
+}
+
+#[cfg(test)]
+mod client_id_migration_tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct MemoryStore {
+        entries: Mutex<HashMap<String, String>>,
+    }
+
+    impl MemoryStore {
+        fn get_raw(&self, key: &str) -> Option<String> {
+            self.entries.lock().unwrap().get(key).cloned()
+        }
+    }
+
+    impl CredentialStore for MemoryStore {
+        fn get(&self, key: &str) -> ApiResult<Option<String>> {
+            Ok(self.entries.lock().unwrap().get(key).cloned())
+        }
+
+        fn set(&self, key: &str, value: &str) -> ApiResult<()> {
+            self.entries
+                .lock()
+                .unwrap()
+                .insert(key.to_owned(), value.to_owned());
+            Ok(())
+        }
+
+        fn delete(&self, key: &str) -> ApiResult<()> {
+            self.entries.lock().unwrap().remove(key);
+            Ok(())
+        }
+    }
+
+    async fn read_http_request(socket: &mut tokio::net::TcpStream) -> (String, Vec<u8>) {
+        let mut bytes = Vec::new();
+        loop {
+            let mut buf = [0u8; 2048];
+            let n = socket.read(&mut buf).await.unwrap();
+            assert!(n > 0);
+            bytes.extend_from_slice(&buf[..n]);
+            if let Some(end) = bytes.windows(4).position(|v| v == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&bytes[..end]).to_string();
+                let len: usize = head
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                if bytes.len() < end + 4 + len {
+                    continue;
+                }
+                return (head, bytes[end + 4..end + 4 + len].to_vec());
+            }
+        }
+    }
+
+    #[test]
+    fn new_install_uses_product_client_id_and_restricts_override_to_debug() {
+        assert_eq!(resolve_client_id(None, true), "tm-gpt-sovits-fabric");
+        assert_eq!(resolve_client_id(None, false), "tm-gpt-sovits-fabric");
+        assert_eq!(
+            resolve_client_id(Some("tm-custom-dev"), true),
+            "tm-custom-dev"
+        );
+        assert_eq!(
+            resolve_client_id(Some("tm-custom-dev"), false),
+            "tm-gpt-sovits-fabric"
+        );
+        assert_eq!(resolve_client_id(Some("   "), true), "tm-gpt-sovits-fabric");
+
+        let store = MemoryStore::default();
+        let issuer = "https://account.turingmirror.com/api/auth";
+        assert!(load_from_store(&store, issuer, DEFAULT_CLIENT_ID)
+            .unwrap()
+            .is_none());
+
+        let saved = Saved {
+            issuer: issuer.into(),
+            client_id: None,
+            refresh: "fresh-refresh".into(),
+            profile: json!({"id": "user-1", "name": "Alice"}),
+        };
+        save_signed_in_session(&store, &saved, DEFAULT_CLIENT_ID).unwrap();
+
+        let new_key = entry_key(issuer, "tm-gpt-sovits-fabric");
+        assert!(store.get_raw(&new_key).is_some());
+        let loaded = load_from_store(&store, issuer, DEFAULT_CLIENT_ID)
+            .unwrap()
+            .unwrap();
+        assert_eq!(loaded.client_id.as_deref(), Some("tm-gpt-sovits-fabric"));
+    }
+
+    #[tokio::test]
+    async fn legacy_entry_is_migrated_and_refreshed_with_legacy_client_id() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let issuer = format!("{base}/api/auth");
+        let observed_client_id = Arc::new(Mutex::new(None::<String>));
+        let observed_refresh = Arc::new(Mutex::new(None::<String>));
+        let server_issuer = issuer.clone();
+        let server_cid = observed_client_id.clone();
+        let server_ref = observed_refresh.clone();
+
+        let server = tokio::spawn(async move {
+            for _ in 0..4 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let (head, body) = read_http_request(&mut socket).await;
+                let request_line = head.lines().next().unwrap_or("");
+                let json_body = if request_line
+                    .starts_with("GET /api/auth/.well-known/openid-configuration ")
+                {
+                    json!({
+                        "issuer": server_issuer,
+                        "authorization_endpoint": format!("{server_issuer}/oauth2/authorize"),
+                        "token_endpoint": format!("{server_issuer}/oauth2/token"),
+                        "userinfo_endpoint": format!("{server_issuer}/oauth2/userinfo"),
+                        "jwks_uri": format!("{server_issuer}/oauth2/jwks"),
+                        "response_types_supported": ["code"],
+                        "subject_types_supported": ["public"],
+                        "id_token_signing_alg_values_supported": ["RS256"]
+                    })
+                    .to_string()
+                } else if request_line.starts_with("GET /api/auth/oauth2/jwks ") {
+                    json!({ "keys": [] }).to_string()
+                } else if request_line.starts_with("POST /api/auth/oauth2/token ") {
+                    let form: HashMap<String, String> =
+                        url::form_urlencoded::parse(&body).into_owned().collect();
+                    *server_cid.lock().unwrap() = form.get("client_id").cloned();
+                    *server_ref.lock().unwrap() = form.get("refresh_token").cloned();
+                    json!({
+                        "access_token": "new-access-token",
+                        "token_type": "Bearer",
+                        "expires_in": 3600,
+                        "refresh_token": "legacy-refresh-rotated"
+                    })
+                    .to_string()
+                } else if request_line.starts_with("GET /api/auth/oauth2/userinfo ") {
+                    json!({
+                        "sub": "legacy-user",
+                        "name": "Legacy User",
+                        "email": "legacy@example.invalid",
+                        "email_verified": true
+                    })
+                    .to_string()
+                } else {
+                    panic!("unexpected request: {request_line}");
+                };
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
+                    json_body.len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+
+        let store = MemoryStore::default();
+        let legacy_key = entry_key(&issuer, LEGACY_CLIENT_ID);
+        // Simulate pre-migration entry without client_id field.
+        store
+            .set(
+                &legacy_key,
+                &json!({
+                    "issuer": issuer,
+                    "refresh": "legacy-refresh-initial",
+                    "profile": {"id": "legacy-user", "name": "Old Name"}
+                })
+                .to_string(),
+            )
+            .unwrap();
+
+        let mut cached = None;
+        let status =
+            refresh_session_with_store(issuer.clone(), &mut cached, &store, DEFAULT_CLIENT_ID)
+                .await
+                .unwrap();
+        server.await.unwrap();
+
+        assert_eq!(status["offline"], false);
+        assert_eq!(status["profile"]["id"], "legacy-user");
+        assert_eq!(status["profile"]["name"], "Legacy User");
+        assert_eq!(
+            observed_client_id.lock().unwrap().as_deref(),
+            Some("tm-desktop-v1")
+        );
+        assert_eq!(
+            observed_refresh.lock().unwrap().as_deref(),
+            Some("legacy-refresh-initial")
+        );
+
+        let reloaded = load_from_store(&store, &issuer, DEFAULT_CLIENT_ID)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reloaded.client_id.as_deref(), Some("tm-desktop-v1"));
+        assert_eq!(reloaded.refresh, "legacy-refresh-rotated");
+        assert!(store
+            .get_raw(&entry_key(&issuer, DEFAULT_CLIENT_ID))
+            .is_none());
+    }
+
+    #[test]
+    fn sign_in_after_migration_saves_new_key_and_removes_old_entry() {
+        let store = MemoryStore::default();
+        let issuer = "https://account.turingmirror.com/api/auth";
+        let legacy_key = entry_key(issuer, LEGACY_CLIENT_ID);
+        let new_key = entry_key(issuer, DEFAULT_CLIENT_ID);
+
+        store
+            .set(
+                &legacy_key,
+                &json!({
+                    "issuer": issuer,
+                    "refresh": "legacy-refresh",
+                    "profile": {"id": "legacy-user", "name": "Legacy"}
+                })
+                .to_string(),
+            )
+            .unwrap();
+
+        let migrated = load_from_store(&store, issuer, DEFAULT_CLIENT_ID)
+            .unwrap()
+            .unwrap();
+        assert_eq!(migrated.client_id.as_deref(), Some("tm-desktop-v1"));
+
+        let new_session = Saved {
+            issuer: issuer.into(),
+            client_id: Some(DEFAULT_CLIENT_ID.into()),
+            refresh: "new-product-refresh".into(),
+            profile: json!({"id": "legacy-user", "name": "Updated"}),
+        };
+        save_signed_in_session(&store, &new_session, DEFAULT_CLIENT_ID).unwrap();
+
+        assert!(store.get_raw(&legacy_key).is_none());
+        assert!(store.get_raw(&new_key).is_some());
+
+        let reloaded = load_from_store(&store, issuer, DEFAULT_CLIENT_ID)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reloaded.client_id.as_deref(), Some("tm-gpt-sovits-fabric"));
+        assert_eq!(reloaded.refresh, "new-product-refresh");
     }
 }

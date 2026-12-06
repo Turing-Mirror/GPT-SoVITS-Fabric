@@ -75,12 +75,17 @@ TAG_SETUP = "GSV-setup"
 TAG_COVERS = "GSV-covers"
 
 #: 2026-11-22 CNB 封禁了旧的 GSV 发布仓，11-24 重建的同名仓库只放清单等小文件，
-#: Release 附件与 LFS 全部不可用。清单里不再出现这两类地址，大文件改由 ModelScope
-#: 提供（catalog/modelscope.json）。
-RETIRED_PREFIXES = (f"{CNB_BASE}/-/releases/", f"{CNB_BASE}/-/lfs/")
+#: Release 附件与 LFS 全部不可用。清单里不再出现 CNB 的 Release 附件与 LFS 地址，
+#: 大文件改由 ModelScope 提供（catalog/modelscope.json）。
+RETIRED_PREFIXES = (
+    f"{CNB_BASE}/-/releases/",
+    f"{CNB_BASE}/-/lfs/",
+    "https://cnb.cool/Turing-Mirror/RVC-Fabric-Releases/-/releases/",
+    "https://cnb.cool/Turing-Mirror/RVC-Fabric-Releases/-/lfs/",
+)
 
-#: VC++ 运行库安装包与 RVC Fabric 是同一个文件（SHA-256 相同），从 RVC 的发布仓下载。
-VCREDIST_URL = "https://cnb.cool/Turing-Mirror/RVC-Fabric-Releases/-/releases/download/vcredist/vcredist-x64.zip"
+#: VC++ 运行库安装包（ModelScope）。
+VCREDIST_URL = "https://modelscope.cn/models/Kara251/kara-rvc-model/resolve/636f6284029fb1a51546d924f68a0857b68fbd98/fabric/vcredist/vcredist-x64.zip"
 
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -155,7 +160,6 @@ def build_runtimes(src: dict, rep: Report) -> dict:
                 "sha256": need_sha(rep, who, part),
                 "channel": "release",
                 "urls": [asset_url(TAG_RUNTIME, name)],
-                "sha256_urls": [raw_url(f"assets/runtime/{name}.sha256")],
             })
         if not parts:
             rep.error(f"runtimes.{variant}: 一个分片都没有")
@@ -304,12 +308,9 @@ def build(src: dict, rep: Report, modelscope: dict[str, str] | None = None) -> d
         "schema": 3,
         "format": "gsv_fabric_index",
         "product": "GPT-SoVITS Fabric",
-        "cnb_repo": CNB_ORG_REPO,
         "runtime_release_tag": TAG_RUNTIME,
         "manifest_urls": [
             "https://www.turingmirror.com/releases/gpt-sovits-fabric/index.json",
-            f"{CNB_BASE}/-/git/raw/main/index.json",
-            f"{CNB_BASE}/-/git/raw/main/catalog/online_catalog.snippet.json",
         ],
         "note": "由 scripts/build_catalog.py 从 catalog/sources.json 编译，勿手改",
     }
@@ -382,7 +383,6 @@ def build(src: dict, rep: Report, modelscope: dict[str, str] | None = None) -> d
             "size_bytes": need_size(rep, "engine_core", core),
             "sha256": need_sha(rep, "engine_core", core),
             "urls": [asset_url(TAG_CORE, name)],
-            "sha256_urls": [raw_url(f"assets/core/{name}.sha256")],
         }
     else:
         rep.warn("没有 engine_core 段：底模只能靠 extras 一条条补")
@@ -537,7 +537,8 @@ def main() -> int:
         # 内置清单是离线兜底，另有 community 等本脚本不管的段：只覆盖编译出的那几段。
         bp = Path(args.bundle)
         bundled = json.loads(bp.read_text(encoding="utf-8")) if bp.is_file() else {}
-        for k in ("schema", "format", "cnb_repo", "runtime_release_tag", "manifest_urls",
+        bundled.pop("cnb_repo", None)
+        for k in ("schema", "format", "runtime_release_tag", "manifest_urls",
                   "app", "engine_core", "runtimes", "roles", "voices", "extras", "gsv-cpp", "vcredist"):
             if k in doc:
                 bundled[k] = doc[k]

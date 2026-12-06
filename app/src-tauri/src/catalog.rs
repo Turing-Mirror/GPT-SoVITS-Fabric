@@ -8,16 +8,12 @@ use serde_json::Value;
 
 const CNB_HOST: &str = "https://cnb.cool";
 const CNB_ORG_REPO: &str = "Turing-Mirror/GPT-SoVITS-Fabric-Releases";
-const CNB_RAW_MAIN: &str =
-    "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main";
 const CNB_LFS_BASE: &str = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/lfs";
 pub(crate) const DEFAULT_RELEASE_TAG: &str = "GSV-runtime";
 
-/// Read the website catalog first, then the CNB fallbacks.
+/// Read the website catalog.
 const MANIFEST_URLS: &[&str] = &[
     "https://www.turingmirror.com/releases/gpt-sovits-fabric/index.json",
-    "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main/index.json",
-    "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main/catalog/online_catalog.snippet.json",
 ];
 
 const UA: &str = concat!("GPTSoVITSFabric-Shell/", env!("CARGO_PKG_VERSION"));
@@ -449,12 +445,6 @@ pub fn resolve_runtime_spec(variant: &str, prefer_remote: bool) -> Result<Runtim
         }
     }
     Ok(parse_spec(variant, &data))
-}
-
-/// Silence unused import warning for CNB_RAW_MAIN if needed later.
-#[allow(dead_code)]
-fn _raw_main() -> &'static str {
-    CNB_RAW_MAIN
 }
 
 #[cfg(test)]

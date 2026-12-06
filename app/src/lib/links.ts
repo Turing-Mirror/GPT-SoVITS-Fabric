@@ -34,12 +34,6 @@ export function repoLinks(): LinkEntry[] {
       desc: "Turing-Mirror/GPT-SoVITS-Fabric",
       url: "https://github.com/Turing-Mirror/GPT-SoVITS-Fabric",
     },
-    {
-      title: t("s.71031cc3ad"),
-      short: "CNB",
-      desc: "Turing-Mirror/GPT-SoVITS-Fabric-Releases",
-      url: "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases",
-    },
   ];
 }
 
@@ -108,7 +102,7 @@ export function allLinks(): LinkEntry[] {
   ];
 }
 
-/** 邀请关注时给的四个去处：三大社媒 + GitHub。CNB 是发制品的，不放在这里。 */
+/** 邀请关注时给的去处：社媒与 GitHub。 */
 export function followLinks(): LinkEntry[] {
   return [...socialLinks(), repoLinks()[0]];
 }

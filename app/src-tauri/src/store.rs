@@ -464,7 +464,6 @@ fn origin_display_name(origin: &str) -> String {
     let trimmed = origin.trim();
     match trimmed.to_ascii_lowercase().as_str() {
         "huggingface" | "hf" | "hugging-face" => "Hugging Face".into(),
-        "cnb" => "CNB".into(),
         other if !other.is_empty() => trimmed.to_string(),
         _ => String::new(),
     }

@@ -472,8 +472,6 @@ function originDisplayName(origin: string): string {
     case "hf":
     case "hugging-face":
       return "Hugging Face";
-    case "cnb":
-      return "CNB";
     default:
       return trimmed;
   }

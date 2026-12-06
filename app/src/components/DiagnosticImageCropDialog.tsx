@@ -1,4 +1,4 @@
-// Local adapter of TRM-UI b021f728 ImageCropDialog; only the error renderer differs.
+// Local adapter of TRM-UI ef9c889 ImageCropDialog; only the error renderer differs.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "trm-ui";
 import { useModalKeys, usePageActive, ModalLayer, useLeaving } from "../trm";
@@ -21,6 +21,25 @@ const RATIO_PAIRS: Record<Exclude<Ratio, "free">, [number, number]> = {
   "1:1": [1, 1],
 };
 
+const DEFAULT_MAX_BYTES = 1048576;
+const JPEG_QUALITIES = [0.85, 0.78, 0.7, 0.6, 0.5] as const;
+
+function dataUrlByteLength(dataUrl: string): number {
+  const comma = dataUrl.indexOf(",");
+  if (comma < 0) return Number.POSITIVE_INFINITY;
+  const base64 = dataUrl.slice(comma + 1);
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+}
+
+function encodeBoundedJpeg(canvas: HTMLCanvasElement, maxBytes: number): string | null {
+  for (const quality of JPEG_QUALITIES) {
+    const dataUrl = canvas.toDataURL("image/jpeg", quality);
+    if (dataUrlByteLength(dataUrl) <= maxBytes) return dataUrl;
+  }
+  return null;
+}
+
 function loadImageEl(src: string, error: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -36,12 +55,14 @@ export type ImageCropDialogProps = {
   pickImage: () => Promise<string | null>;
   /** Load the image being edited, if the caller has one. */
   loadInitialImage?: () => Promise<string>;
+  /** Maximum decoded JPEG size in bytes. Defaults to 1 MiB (1048576). */
+  maxBytes?: number;
   onClose: () => void;
   /** Save the full-resolution JPEG. The caller owns persistence and completion. */
   onSave: (dataUrl: string) => Promise<void>;
 };
 
-export function ImageCropDialog({ name, pickImage, loadInitialImage, onClose, onSave }: ImageCropDialogProps) {
+export function ImageCropDialog({ name, pickImage, loadInitialImage, maxBytes = DEFAULT_MAX_BYTES, onClose, onSave }: ImageCropDialogProps) {
   const { t: uiText } = useI18n();
   const active = usePageActive();
   const leaving = useLeaving();
@@ -408,11 +429,15 @@ export function ImageCropDialog({ name, pickImage, loadInitialImage, onClose, on
     try {
       const canvas = document.createElement("canvas");
       if (!paintCrop(canvas)) throw new Error(badImage);
-      let dataUrl: string;
+      let dataUrl: string | null;
       try {
-        dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        dataUrl = encodeBoundedJpeg(canvas, maxBytes);
       } catch {
         throw new Error(badImage);
+      }
+      if (!dataUrl) {
+        setErr(errorWithTitle(new Error(uiText("publication.coverInvalid")), "publication.coverInvalid", "importexport"));
+        return;
       }
       await onSave(dataUrl);
     } catch (error) {

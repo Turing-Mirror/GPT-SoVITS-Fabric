@@ -97,6 +97,9 @@ it("preserves specific localized titles and overrides misleading command-prefix 
   const pubView = diagnosticContent(publicationError({ code: "hash_mismatch" }, "submit"), "store");
   expect(pubView.title).toBe(t("publication.hashMismatch"));
 
+  const coverView = diagnosticContent(publicationError({ code: "invalid_cover" }, "submit"), "store");
+  expect(coverView.title).toBe(t("publication.coverInvalid"));
+
   const parameterized = diagnosticContent(errorWithTitle("C:/clips/sample.wav", "s.annot.playFailed", "annotation", { v0: "sample.wav" }), "annotation");
   expect(parameterized.title).toBe(t("s.annot.playFailed", { v0: "sample.wav" }));
   expect(parameterized.detail).toContain("C:/clips/sample.wav");

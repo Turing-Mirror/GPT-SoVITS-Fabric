@@ -26,9 +26,9 @@ pub const PACK_NAME: &str = "vcredist-x64.zip";
 /// 发布仓的 Release 标签，直连备用地址用它拼。
 /// 与发布仓的标签约定一致（`GSV-` 前缀那五条 + 这一条）。
 pub const RELEASE_TAG: &str = "GSV-vcredist";
-/// RVC Fabric 发布仓里的同一个安装包。
+/// ModelScope 上的 VC++ 运行库安装包备用地址。
 const RVC_PACK_URL: &str =
-    "https://cnb.cool/Turing-Mirror/RVC-Fabric-Releases/-/releases/download/vcredist/vcredist-x64.zip";
+    "https://modelscope.cn/models/Kara251/kara-rvc-model/resolve/636f6284029fb1a51546d924f68a0857b68fbd98/fabric/vcredist/vcredist-x64.zip";
 
 pub fn pack_dir(root: &Path) -> PathBuf {
     root.join("VCREDIST")

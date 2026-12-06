@@ -50,14 +50,14 @@ class CatalogMirrorTests(unittest.TestCase):
                 node = node[key]
             self.assertEqual(node["urls"], [MIRRORS[node["sha256"]]])
         self.assertEqual(result["vcredist"]["urls"], [bc.VCREDIST_URL])
-        self.assertNotIn("/-/releases/", json.dumps({k: v for k, v in result.items() if k != "vcredist"}))
+        self.assertNotIn("/-/releases/", json.dumps(result))
+        self.assertNotIn("cnb_repo", result)
+        self.assertNotIn("sha256_urls", result["runtimes"]["nvidia"]["parts"][0])
         target = "https://cdn.turingmirror.com/f/gpt-sovits-fabric/GPT-SoVITS-Fabric-Setup-1.0.0.exe"
         self.assertEqual(result["app"]["urls"], [target])
         self.assertEqual(result["app"]["gui"]["url"], target)
         self.assertEqual(result["manifest_urls"], [
             "https://www.turingmirror.com/releases/gpt-sovits-fabric/index.json",
-            f"{bc.CNB_BASE}/-/git/raw/main/index.json",
-            f"{bc.CNB_BASE}/-/git/raw/main/catalog/online_catalog.snippet.json",
         ])
 
     def test_an_asset_without_a_mirror_is_an_error(self):

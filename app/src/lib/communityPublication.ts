@@ -367,6 +367,7 @@ export function publicationError(error: unknown, action: "resolve" | "submit" | 
   if (code === "unauthorized" || (code === "auth_required" && action !== "resolve")) return text("publication.signInRequired");
   if (action === "submit" && ["read_source", "conflict", "not_found"].includes(String(code))) return text("publication.readAgain");
   if (code === "source_changed") return text("publication.sourceChanged");
+  if (code === "invalid_cover") return text("publication.coverInvalid");
   if (code === "base_version_required") return text("publication.chooseBaseModel");
   if (code === "unchanged_package") return text("publication.unchangedPackage");
   if (code === "unchanged_version") return text("publication.unchangedVersion");

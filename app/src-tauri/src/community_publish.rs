@@ -142,8 +142,10 @@ fn json_body(request: RequestBuilder, body: &Value) -> RequestBuilder {
         .body(body.to_string())
 }
 
+const MAX_COVER_UPLOAD_BYTES: usize = 1024 * 1024;
+
 fn cover_body(request: RequestBuilder, bytes: &[u8]) -> ApiResult<RequestBuilder> {
-    if bytes.len() > 2 * 1024 * 1024 || !bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+    if bytes.len() > MAX_COVER_UPLOAD_BYTES || !bytes.starts_with(&[0xff, 0xd8, 0xff]) {
         return Err(ApiError::new("invalid_cover", "Choose a JPEG cover."));
     }
     let boundary = format!("Fabric{:x}", Sha256::digest(bytes));
@@ -442,5 +444,22 @@ mod overview_tests {
         assert!(page["items"][1].get("coverUrl").is_none());
         assert_eq!(page["page"], 1);
         assert_eq!(page["totalPages"], 1);
+    }
+
+    #[test]
+    fn cover_upload_body_enforces_one_mib_limit() {
+        let client = Client::new();
+        let mut exact = vec![0u8; MAX_COVER_UPLOAD_BYTES];
+        exact[0..3].copy_from_slice(&[0xff, 0xd8, 0xff]);
+        assert!(cover_body(client.post("https://community.test/v1/community/uploads"), &exact).is_ok());
+
+        let mut too_large = vec![0u8; MAX_COVER_UPLOAD_BYTES + 1];
+        too_large[0..3].copy_from_slice(&[0xff, 0xd8, 0xff]);
+        let err = cover_body(
+            client.post("https://community.test/v1/community/uploads"),
+            &too_large,
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "invalid_cover");
     }
 }
