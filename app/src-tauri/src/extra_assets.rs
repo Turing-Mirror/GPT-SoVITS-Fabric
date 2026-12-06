@@ -12,7 +12,7 @@
 //!     "label": "人声分离模型",
 //!     "dest": "assets/pymss",
 //!     "files": [{"name": "...ckpt", "sha256": "...", "size_bytes": 1,
-//!                "channel": "release", "release_tag": "pymss"}]
+//!                "urls": ["https://..."]}]
 //!   }
 //! }
 //! ```
@@ -29,8 +29,6 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
 use crate::{catalog, download};
-
-const CNB_REPO: &str = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases";
 
 pub fn cancel(key: Option<&str>) {
     let id = key.map(|key| format!("extra:{key}"));
@@ -176,14 +174,6 @@ fn normalize_sha(s: &str) -> String {
         .to_ascii_lowercase()
 }
 
-fn release_url(tag: &str, name: &str) -> String {
-    format!("{CNB_REPO}/-/releases/download/{tag}/{name}")
-}
-
-fn lfs_url(sha: &str) -> String {
-    format!("{CNB_REPO}/-/lfs/{sha}")
-}
-
 /// 把清单里的一条 `extras` 解析成规格。任何一个文件不合法就整条丢掉 ——
 /// 下一半的模型不如没有。
 pub fn parse_spec(key: &str, blob: &Value) -> Option<ExtraSpec> {
@@ -214,11 +204,6 @@ pub fn parse_spec(key: &str, blob: &Value) -> Option<ExtraSpec> {
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     let order = blob.get("order").and_then(|v| v.as_i64()).unwrap_or(100) as i32;
-    let default_tag = blob
-        .get("release_tag")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
 
     let arr = blob.get("files")?.as_array()?;
     let mut files = Vec::new();
@@ -229,18 +214,7 @@ pub fn parse_spec(key: &str, blob: &Value) -> Option<ExtraSpec> {
             return None; // 没有可校验的哈希就不下：几百 MB 下错了没人看得出来
         }
         let size = f.get("size_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
-        let channel = f
-            .get("channel")
-            .and_then(|v| v.as_str())
-            .unwrap_or("release")
-            .to_ascii_lowercase();
-        let tag = f
-            .get("release_tag")
-            .and_then(|v| v.as_str())
-            .unwrap_or(&default_tag)
-            .to_string();
-
-        let mut urls: Vec<String> = f
+        let urls: Vec<String> = f
             .get("urls")
             .and_then(|v| v.as_array())
             .map(|a| {
@@ -252,18 +226,8 @@ pub fn parse_spec(key: &str, blob: &Value) -> Option<ExtraSpec> {
                     .collect()
             })
             .unwrap_or_default();
-        if channel == "lfs" || !tag.trim().is_empty() || urls.is_empty() {
-            let base = name.rsplit('/').next().unwrap_or(&name);
-            let fallback = if channel == "lfs" {
-                lfs_url(&sha)
-            } else if tag.trim().is_empty() {
-                return None;
-            } else {
-                release_url(&tag, base)
-            };
-            if !urls.contains(&fallback) {
-                urls.push(fallback);
-            }
+        if urls.is_empty() {
+            return None; // 清单没给下载地址就不列出来，免得点了下载才失败
         }
         files.push(ExtraFile {
             name,
@@ -331,8 +295,7 @@ fn extras_nonempty(data: &Value) -> bool {
 
 /// 优先线上，拿不到或 extras 为空时用内置清单顶上。
 ///
-/// 下载 URL 仍指向 CNB，所以「能列清单」≠「能下下来」；但至少用户能看清
-/// 训练 / 分离分别该下什么，而不是对着空列表发呆。
+/// 内置清单可能过旧，但至少用户能看清每类该下什么，而不是对着空列表发呆。
 fn catalog_for_extras(root: &Path, prefer_remote: bool) -> (Value, bool) {
     if prefer_remote {
         match catalog::fetch_remote_catalog_cached(12) {
@@ -565,7 +528,7 @@ fn download_inner(
     key: &str,
     job: &download::AssetJob<'_>,
 ) -> Result<Value, String> {
-    // 下载也允许内置清单：规格里已经带了 sha256 和 CNB URL，不依赖 index 在线。
+    // 下载也允许内置清单：规格里已经带了 sha256 和下载地址，不依赖 index 在线。
     let (data, _) = catalog_for_extras(root, true);
     // 用户主动点下载时再硬拉一次线上，避免内置过旧；失败就用刚才那份。
     let data = catalog::fetch_remote_catalog(20).unwrap_or(data);
@@ -650,8 +613,9 @@ mod tests {
     fn task_spec(key: &str, dest: &str, name: &str) -> ExtraSpec {
         parse_spec(
             key,
-            &json!({"dest": dest, "release_tag": "test", "files": [
-                {"name": name, "sha256": "a".repeat(64), "size_bytes": 4}
+            &json!({"dest": dest, "files": [
+                {"name": name, "sha256": "a".repeat(64), "size_bytes": 4,
+                 "urls": [format!("https://example.com/{name}")]}
             ]}),
         )
         .unwrap()
@@ -749,15 +713,17 @@ mod tests {
     }
 
     #[test]
-    fn extra_mirrors_keep_catalog_order_and_append_release_fallback() {
+    fn extra_mirrors_keep_catalog_order_without_deriving_fallbacks() {
         let mirror = "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/commit/model.pth";
+        let backup = "https://cdn.example.com/model.pth";
         let blob = json!({"dest": "models", "release_tag": "models", "files": [{
-            "name": "model.pth", "sha256": "a".repeat(64), "size_bytes": 12, "urls": [mirror]
+            "name": "model.pth", "sha256": "a".repeat(64), "size_bytes": 12,
+            "urls": [mirror, backup]
         }]});
         let spec = parse_spec("model", &blob).unwrap();
         assert_eq!(
             spec.files[0].urls,
-            vec![mirror.to_string(), release_url("models", "model.pth")]
+            vec![mirror.to_string(), backup.to_string()]
         );
         assert_eq!(spec.files[0].sha256, "a".repeat(64));
         assert_eq!(spec.files[0].size_bytes, 12);
@@ -821,94 +787,76 @@ mod tests {
         std::iter::repeat_n(c, 64).collect()
     }
 
+    fn file(name: &str, sha: String) -> Value {
+        json!({"name": name, "sha256": sha, "urls": [format!("https://example.com/{name}")]})
+    }
+
     #[test]
     fn a_file_without_a_usable_hash_is_dropped_whole() {
         // 六百 MB 下错了没人看得出来，所以宁可不给下也不给一条没法校验的。
         let blob = json!({
             "dest": "assets/pymss",
-            "files": [
-                {"name": "a.ckpt", "sha256": sha('a'), "release_tag": "pymss"},
-                {"name": "b.yaml", "release_tag": "pymss"}
-            ]
+            "files": [file("a.ckpt", sha('a')), file("b.yaml", String::new())]
         });
         assert!(parse_spec("pymss", &blob).is_none());
     }
 
     #[test]
-    fn urls_default_to_the_release_attachment() {
-        // 语言是进程级全局状态，cargo 默认多线程跑测试。不钉住的话，
-        // 断言里两次取文案可能落在不同语言上（实测到过法语 vs 韩语）。
-        let _g = crate::i18n::testing::pin("zh-CN");
+    fn urls_come_from_the_catalog() {
         let blob = json!({
-            "label": &crate::i18n::t("s.f6bccbff47"),
             "dest": "assets/pymss",
-            "release_tag": "pymss",
-            "files": [{"name": "a.ckpt", "sha256": sha('a'), "size_bytes": 10}]
+            "files": [{"name": "legacy_vr/vr_hp2/7_HP2-UVR.pth", "sha256": sha('a'), "size_bytes": 10,
+                       "urls": ["https://example.com/a.pth", "https://example.org/a.pth"]}]
         });
         let s = parse_spec("pymss", &blob).expect("spec");
         assert_eq!(s.total_bytes(), 10);
-        assert_eq!(
-            s.files[0].urls,
-            vec![format!("{CNB_REPO}/-/releases/download/pymss/a.ckpt")]
-        );
-    }
-
-    #[test]
-    fn nested_names_use_the_flat_base_name_in_urls() {
-        // 附件在 CNB 上是平铺的（上传时就是按 base name 传的），目录只决定本地摆哪。
-        let blob = json!({
-            "dest": "assets/pymss",
-            "release_tag": "pymss",
-            "files": [{"name": "legacy_vr/vr_hp2/7_HP2-UVR.pth", "sha256": sha('a')}]
-        });
-        let s = parse_spec("pymss", &blob).expect("spec");
         assert_eq!(s.files[0].base_name(), "7_HP2-UVR.pth");
         assert_eq!(
             s.files[0].urls,
-            vec![format!(
-                "{CNB_REPO}/-/releases/download/pymss/7_HP2-UVR.pth"
-            )]
+            vec!["https://example.com/a.pth", "https://example.org/a.pth"]
         );
     }
 
     #[test]
-    fn lfs_channel_addresses_by_hash() {
-        let blob = json!({
+    fn a_file_without_download_urls_is_rejected() {
+        // 清单没给地址就不再自己拼一个，拼出来的地址可能根本不存在。
+        let release_blob = json!({
+            "dest": "assets/pymss",
+            "release_tag": "pymss",
+            "files": [{"name": "a.ckpt", "sha256": sha('c')}]
+        });
+        assert!(parse_spec("pymss", &release_blob).is_none());
+        let lfs_blob = json!({
             "dest": "assets/pymss",
             "files": [{"name": "a.ckpt", "sha256": sha('b'), "channel": "lfs"}]
         });
-        let s = parse_spec("pymss", &blob).expect("spec");
-        assert!(s.files[0].urls[0].contains("/-/lfs/"));
-    }
-
-    #[test]
-    fn release_channel_without_a_tag_is_rejected() {
-        // 没 tag 拼不出地址；退一个默认值只会让用户下到别的东西。
-        let blob = json!({
-            "dest": "assets/pymss",
-            "files": [{"name": "a.ckpt", "sha256": sha('c')}]
-        });
-        assert!(parse_spec("pymss", &blob).is_none());
+        assert!(parse_spec("pymss", &lfs_blob).is_none());
     }
 
     #[test]
     fn non_https_urls_are_ignored() {
         let blob = json!({
             "dest": "assets/pymss",
+            "files": [{"name": "a.ckpt", "sha256": sha('d'),
+                       "urls": ["http://evil.example/a.ckpt", "https://example.com/a.ckpt"]}]
+        });
+        let s = parse_spec("pymss", &blob).expect("spec");
+        assert_eq!(s.files[0].urls, vec!["https://example.com/a.ckpt"]);
+
+        let only_http = json!({
+            "dest": "assets/pymss",
             "release_tag": "pymss",
             "files": [{"name": "a.ckpt", "sha256": sha('d'),
                        "urls": ["http://evil.example/a.ckpt"]}]
         });
-        let s = parse_spec("pymss", &blob).expect("spec");
-        assert_eq!(s.files[0].urls.len(), 1);
-        assert!(s.files[0].urls[0].starts_with("https://cnb.cool/"));
+        assert!(parse_spec("pymss", &only_http).is_none());
     }
 
     #[test]
     fn synthesis_catalog_group_is_preserved() {
         let catalog = json!({"extras": {"gsv-v5": {
             "group": "synth", "dest": "assets/gsv", "release_tag": "GSV-engine-core",
-            "files": [{"name": "vocoder.pth", "sha256": sha('a')}]
+            "files": [file("vocoder.pth", sha('a'))]
         }}});
         let specs = extras_from(&catalog);
         assert_eq!(specs.len(), 1);
@@ -932,11 +880,11 @@ mod tests {
         let catalog = json!({"extras": {
             "pymss-a": {
                 "dest": "assets/pymss", "release_tag": "pymss", "group": "separate",
-                "files": [{"name": "vocal/v1/a.ckpt", "sha256": sha('a'), "size_bytes": 4}]
+                "files": [{"name": "vocal/v1/a.ckpt", "sha256": sha('a'), "size_bytes": 4, "urls": ["https://example.com/file"]}]
             },
             "pymss-b": {
                 "dest": "assets/pymss", "release_tag": "pymss", "group": "separate",
-                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6}]
+                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6, "urls": ["https://example.com/file"]}]
             }
         }});
         (root, catalog)
@@ -970,11 +918,11 @@ mod tests {
         let cat = json!({"extras": {
             "pymss-a": {
                 "dest": "assets/pymss", "release_tag": "pymss", "group": "separate",
-                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6}]
+                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6, "urls": ["https://example.com/file"]}]
             },
             "pymss-b": {
                 "dest": "assets/pymss", "release_tag": "pymss", "group": "separate",
-                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6}]
+                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6, "urls": ["https://example.com/file"]}]
             }
         }});
         let specs = extras_from(&cat);
@@ -1023,11 +971,11 @@ mod tests {
         let cat = json!({"extras": {
             "pymss-b": {
                 "dest": "assets/pymss", "release_tag": "pymss", "group": "separate",
-                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6}]
+                "files": [{"name": "b.ckpt", "sha256": sha('b'), "size_bytes": 6, "urls": ["https://example.com/file"]}]
             },
             "pretrained-40k": {
                 "dest": "assets/pretrained_v2", "release_tag": "pretrained", "group": "train",
-                "files": [{"name": "G40k.pth", "sha256": sha('c'), "size_bytes": 3}]
+                "files": [{"name": "G40k.pth", "sha256": sha('c'), "size_bytes": 3, "urls": ["https://example.com/file"]}]
             }
         }});
         let specs = extras_from(&cat);

@@ -188,7 +188,6 @@ struct Pack<'a> {
     urls: Vec<String>,
     name: &'a str,
     sha: &'a str,
-    tag: &'a str,
     size: u64,
 }
 
@@ -196,21 +195,17 @@ fn pack<'a>(data: &'a Value, part: &str) -> Option<Pack<'a>> {
     let blob = &data[GROUP][part];
     let name = blob["name"].as_str()?;
     let sha = blob["sha256"].as_str()?;
-    let tag = blob["release_tag"].as_str()?;
     if !name.ends_with(".zip")
         || name.contains(['/', '\\', ':'])
         || sha.len() != 64
         || !sha.bytes().all(|b| b.is_ascii_hexdigit())
-        || tag.is_empty()
-        || tag.contains(['/', '\\', ':'])
     {
         return None;
     }
     Some(Pack {
-        urls: catalog::download_urls(blob, Vec::new()),
+        urls: catalog::file_download_urls(Some(blob), sha, Vec::new()),
         name,
         sha,
-        tag,
         size: blob["size_bytes"].as_u64()?,
     })
 }
@@ -231,12 +226,14 @@ fn install_pack(
     fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
     let archive = cache.join(pack.name);
     if download::verify_sha256(&archive, pack.sha).is_err() {
+        let urls = if !pack.urls.is_empty() {
+            pack.urls.clone()
+        } else {
+            engine_assets::bundled_urls_for_pack(root, pack.sha)
+        };
         download::download_request(
             download::DownloadRequest {
-                urls: catalog::download_urls(
-                    &json!({"urls": pack.urls}),
-                    engine_assets::release_urls(root, pack.tag, pack.name),
-                ),
+                urls,
                 root: Some(root.to_path_buf()),
                 dest: archive.clone(),
                 expected_sha256: pack.sha.to_string(),

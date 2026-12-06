@@ -20,9 +20,8 @@
 //! 解析，worker 的 cwd 就是安装根 —— 把底模放进 vendored 树里它们才看得见。
 //! 顶层再放一份 `pretrained_models/` 只会变成上游永远读不到的孤儿。
 //!
-//! 清单路径与命名沿用发布仓 `catalog/sources.json` 的 `engine_core` 段；制品挂
-//! `GSV-engine-core` Release 标签（发布仓 README 的标签约定）。sha256 见
-//! `BASE_MODEL_PACKS`，由 `scripts/build_engine_core.py` 打包时算出。
+//! 下载地址按 SHA-256 从线上清单解析，线上不可用时回退到安装目录下的内置清单
+//! `configs/online_catalog.json`；所有包均校验预期哈希。
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,18 +30,6 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use crate::{catalog, download, extract, paths};
-
-pub(crate) const CNB_REPO: &str = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases";
-
-/// 底模组制品的 Release 标签。
-///
-/// 必须和 `scripts/build_catalog.py` 的 `TAG_CORE` 一致 —— 在线清单里的
-/// URL 由那边生成，这里是清单拉不到时的内置兜底。两边写不同的标签，
-/// 兜底那条路就是一串 404，而且只有在 CNB 不通的时候才暴露出来。
-///
-/// 原来是 `base-models`（早期草案的标签名），而清单侧已经统一成
-/// `GSV-` 前缀的五条。
-const BASE_MODELS_TAG: &str = "GSV-engine-core";
 
 /// GSV 必装底模包清单：(Release 附件名 / 缓存名, sha256)。
 ///
@@ -132,31 +119,24 @@ fn catalog_size_for(root: &Path, cache_name: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// Match the pinned artifact before using its catalog URLs or size.
-fn pack_download_spec(
-    remote: &Value,
-    local: &Value,
-    name: &str,
-    sha: &str,
-    fallback: Vec<String>,
-) -> (Vec<String>, u64) {
-    let entry = [remote, local].into_iter().find_map(|data| {
-        artifact_entry(data, name).filter(|entry| {
-            entry["sha256"]
-                .as_str()
-                .is_some_and(|value| value.eq_ignore_ascii_case(sha))
-        })
-    });
-    let entry = entry.unwrap_or(&Value::Null);
-    (
-        catalog::download_urls(entry, fallback),
-        entry["size_bytes"].as_u64().unwrap_or(0),
-    )
+/// 按 sha256 在线上清单里找下载地址；线上清单拿不到时用安装目录里的内置清单。
+pub(crate) fn catalog_urls_for_pack(root: &Path, sha: &str) -> Vec<String> {
+    let remote = catalog::fetch_remote_catalog_cached(12).ok();
+    catalog_urls_for_pack_from(remote.as_ref(), root, sha)
 }
 
-fn download_spec(root: &Path, name: &str, sha: &str, fallback: Vec<String>) -> (Vec<String>, u64) {
-    let remote = catalog::fetch_remote_catalog_cached(12).unwrap_or(Value::Null);
-    pack_download_spec(&remote, &local_catalog(root), name, sha, fallback)
+fn catalog_urls_for_pack_from(remote: Option<&Value>, root: &Path, sha: &str) -> Vec<String> {
+    let urls = catalog::file_download_urls(remote, sha, Vec::new());
+    if !urls.is_empty() {
+        return urls;
+    }
+    let bundled = local_catalog(root);
+    catalog::file_download_urls(Some(&bundled), sha, Vec::new())
+}
+
+pub(crate) fn bundled_urls_for_pack(root: &Path, sha: &str) -> Vec<String> {
+    let bundled = local_catalog(root);
+    catalog::file_download_urls(Some(&bundled), sha, Vec::new())
 }
 
 // ---------------------------------------------------------------------------
@@ -304,32 +284,10 @@ pub fn engine_core_ready(root: &Path) -> bool {
 // Shared download + extract
 // ---------------------------------------------------------------------------
 
-/// 按 Release 标签直连的下载地址。
-///
-/// 底模组制品只挂 Release 附件（发布仓规则：禁用 Git LFS），所以底模不走
-/// 按 sha 寻址那条路，只按标签直连。基址列表从清单来（`mirrors::lfs_bases`），
-/// 官方仓库永远排第一，要加备份源改一行 JSON 就行，不用发新版本。
-pub fn release_urls(root: &Path, tag: &str, file: &str) -> Vec<String> {
-    crate::mirrors::lfs_bases(root)
-        .into_iter()
-        .map(|base| format!("{base}/-/releases/download/{tag}/{file}"))
-        .collect()
-}
-
-/// CNB LFS 的按 sha 寻址地址。只对当年还在用 git-lfs 时留下的老制品有效，
-/// 现在只有 VC++ 运行库还在用这条路兜底。
-fn lfs_urls(root: &Path, sha: &str) -> Vec<String> {
-    crate::mirrors::lfs_bases(root)
-        .into_iter()
-        .map(|base| format!("{base}/-/lfs/{sha}"))
-        .collect()
-}
-
-/// Use catalog URLs first, then the built-in release and legacy LFS fallbacks.
+/// Download a pack listed in the catalog, then extract it.
 pub fn fetch_pack_with_fallback(
     cache_name: &str,
     sha: &str,
-    extra: Vec<String>,
     dest_root: &Path,
     root: &Path,
     cancel: Arc<AtomicBool>,
@@ -340,16 +298,14 @@ pub fn fetch_pack_with_fallback(
     let archive = cache.join(cache_name);
     let cached_ok = archive.is_file() && download::verify_sha256(&archive, sha).is_ok();
     if !cached_ok {
-        let mut fallback = extra;
-        fallback.extend(lfs_urls(root, sha));
-        let (urls, size) = download_spec(root, cache_name, sha, fallback);
+        let urls = catalog_urls_for_pack(root, sha);
         download::download_request(
             download::DownloadRequest {
                 urls,
                 root: Some(root.to_path_buf()),
                 dest: archive.clone(),
                 expected_sha256: sha.to_string(),
-                size_hint: size,
+                size_hint: catalog_size_for(root, cache_name),
                 connections: None,
                 kind: download::DownloadKind::Dependency,
             },
@@ -364,8 +320,6 @@ pub fn fetch_pack_with_fallback(
 }
 
 /// 下载并解开一个底模包到安装根。
-///
-/// Use the catalog mirrors for the pinned checksum, then release URLs as fallback.
 fn fetch_base_pack(
     file: &str,
     sha: &str,
@@ -381,8 +335,7 @@ fn fetch_base_pack(
     let cached_ok =
         !sha.is_empty() && archive.is_file() && download::verify_sha256(&archive, sha).is_ok();
     if !cached_ok {
-        let (urls, size) =
-            download_spec(root, file, sha, release_urls(root, BASE_MODELS_TAG, file));
+        let urls = catalog_urls_for_pack(root, sha);
         // Passing progress through is what keeps the first-run gate honest:
         // without it the bar sits still while the NIC is busy for minutes.
         download::download_request(
@@ -391,7 +344,7 @@ fn fetch_base_pack(
                 root: Some(root.to_path_buf()),
                 dest: archive.clone(),
                 expected_sha256: sha.to_string(),
-                size_hint: size,
+                size_hint: catalog_size_for(root, file),
                 connections: None,
                 kind: download::DownloadKind::Dependency,
             },
@@ -579,36 +532,54 @@ mod tests {
     }
 
     #[test]
-    fn core_and_vcredist_use_verified_catalog_mirrors_before_cnb() {
-        let sha = "a".repeat(64);
-        let mirror = "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/commit/pack.zip";
-        let cnb = format!("{CNB_REPO}/-/releases/download/GSV-engine-core/pack.zip");
-        for section in ["engine_core", "vcredist", "extras"] {
-            let remote = json!({section: {"files": [{
-                "name": "pack.zip", "sha256": sha, "size_bytes": 12, "urls": [mirror, cnb]
-            }]}});
-            let spec =
-                pack_download_spec(&remote, &Value::Null, "pack.zip", &sha, vec![cnb.clone()]);
-            assert_eq!(spec, (vec![mirror.to_string(), cnb.clone()], 12));
-            assert_eq!(
-                pack_download_spec(&Value::Null, &remote, "pack.zip", &sha, vec![cnb.clone()]),
-                spec
-            );
-            assert_eq!(
-                pack_download_spec(
-                    &remote,
-                    &Value::Null,
-                    "pack.zip",
-                    &"b".repeat(64),
-                    vec![cnb.clone()]
-                ),
-                (vec![cnb.clone()], 0)
-            );
-        }
+    fn pack_urls_prefer_remote_and_fall_back_to_the_bundled_catalog_when_offline() {
+        let root = crate::testutil::scratch("pack-urls");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("configs")).unwrap();
+        let sha = "f".repeat(64);
+        let bundled_url = "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/commit/pack.zip";
+        let remote_url = "https://cdn.example.com/pack.zip";
+        std::fs::write(
+            root.join("configs").join("online_catalog.json"),
+            json!({"vcredist": {"sha256": sha, "urls": [bundled_url]}}).to_string(),
+        )
+        .unwrap();
+        let remote = json!({"vcredist": {"sha256": sha, "urls": [remote_url]}});
+        assert_eq!(
+            catalog_urls_for_pack_from(Some(&remote), &root, &sha),
+            vec![remote_url]
+        );
+        // 离线或远端未包含该哈希时回退到随包清单，不再拼 CNB 地址。
+        assert_eq!(
+            catalog_urls_for_pack_from(None, &root, &sha),
+            vec![bundled_url]
+        );
+        assert_eq!(
+            catalog_urls_for_pack_from(Some(&json!({})), &root, &sha),
+            vec![bundled_url]
+        );
+        assert!(catalog_urls_for_pack_from(None, &root, &"e".repeat(64)).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// 测试用的完整长度假 sha（lfs 寻址形态只看字符串本身）。
-    const TEST_SHA: &str = "ecb3231c7d26ad553e902ac24d40daf3d3fbe5786a7d8e78af8038fc389cab47";
+    #[test]
+    fn bundled_catalog_provides_https_urls_for_all_base_packs_and_vcredist() {
+        let bundled: Value = serde_json::from_str(include_str!(
+            "../engine-payload/configs/online_catalog.json"
+        ))
+        .unwrap();
+        for &(name, sha) in BASE_MODEL_PACKS {
+            let urls = catalog::file_download_urls(Some(&bundled), sha, Vec::new());
+            assert!(!urls.is_empty(), "{name}: missing urls in bundled catalog");
+            assert!(
+                urls.iter().all(|u| !u.contains("cnb.cool")),
+                "{name}: unexpected cnb url: {urls:?}"
+            );
+        }
+        let vcr = catalog::file_download_urls(Some(&bundled), crate::vcredist::PACK_SHA, Vec::new());
+        assert!(!vcr.is_empty(), "vcredist missing urls in bundled catalog");
+        assert!(vcr.iter().all(|u| !u.contains("cnb.cool")), "{vcr:?}");
+    }
 
     #[test]
     fn catalog_size_feeds_the_base_pack_download() {
@@ -639,23 +610,6 @@ mod tests {
     }
 
     #[test]
-    fn base_pack_urls_are_tag_addressed_under_base_models() {
-        // 底模组制品只挂 Release 附件（发布仓禁止 LFS），必须按标签直连。
-        let root = crate::testutil::scratch("base-url");
-        let _ = std::fs::remove_dir_all(&root);
-        for (file, _) in BASE_MODEL_PACKS {
-            let u = release_urls(&root, BASE_MODELS_TAG, file);
-            assert_eq!(u.len(), 1, "{file}: no catalog means official repo only");
-            assert!(u[0].starts_with(CNB_REPO), "{file}: {u:?}");
-            assert!(
-                u[0].ends_with(&format!("/-/releases/download/{BASE_MODELS_TAG}/{file}")),
-                "{file}: {}",
-                u[0]
-            );
-        }
-    }
-
-    #[test]
     fn base_pack_sha_is_empty_or_a_full_digest() {
         // M0 待回填：现在必须是空串（不伪造校验值）；回填后必须是完整摘要。
         for (name, sha) in BASE_MODEL_PACKS {
@@ -665,29 +619,6 @@ mod tests {
                 ok,
                 "{name}: sha256 must be empty or a full digest, got {sha:?}"
             );
-        }
-    }
-
-    /// Rust 的内置兜底标签必须和 `build_catalog.py` 生成清单时用的一致。
-    ///
-    /// 两边写不同的标签，兜底那条路就是一串 404 —— 而且只有在 CNB 拉不到
-    /// 清单的时候才暴露出来，也就是用户最需要兜底的那一刻。
-    #[test]
-    fn the_release_tags_match_the_catalog_builder() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/build_catalog.py"),
-        )
-        .expect("scripts/build_catalog.py 必须在");
-        for (rs, py) in [
-            (BASE_MODELS_TAG, "TAG_CORE"),
-            (crate::catalog::DEFAULT_RELEASE_TAG, "TAG_RUNTIME"),
-        ] {
-            let line = src
-                .lines()
-                .find(|l| l.starts_with(py))
-                .unwrap_or_else(|| panic!("build_catalog.py 里没有 {py}"));
-            let want = line.split('"').nth(1).unwrap_or("");
-            assert_eq!(rs, want, "{py} 两边对不上");
         }
     }
 
@@ -791,57 +722,5 @@ mod tests {
                 "{rel} 必须落在 GPT_SoVITS/ 下，上游按 <cwd>/GPT_SoVITS/... 解析"
             );
         }
-    }
-
-    #[test]
-    fn lfs_url_is_sha_addressed() {
-        let root = crate::testutil::scratch("lfs-url");
-        let _ = std::fs::remove_dir_all(&root);
-        let u = lfs_urls(&root, TEST_SHA);
-        // 没有清单时就只有官方仓库那一条
-        assert_eq!(u.len(), 1);
-        assert!(u[0].starts_with(CNB_REPO));
-        assert!(u[0].ends_with(TEST_SHA));
-        assert!(u[0].contains("/-/lfs/"));
-    }
-
-    #[test]
-    fn a_release_tag_url_is_built_for_every_mirror() {
-        // 备用源必须跟着镜像一起铺开，只有官方仓一条的话 CNB 一挂就全断。
-        let root = crate::testutil::scratch("rel-url");
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("configs")).unwrap();
-        std::fs::write(
-            root.join("configs").join("online_catalog.json"),
-            r#"{"download_mirrors":{"lfs":["https://backup.example.cn/Turing-Mirror/Rel"]}}"#,
-        )
-        .unwrap();
-        let u = release_urls(&root, "vcredist", "vcredist-x64.zip");
-        assert_eq!(u.len(), 2, "{u:?}");
-        assert!(u[0].starts_with(CNB_REPO), "官方仓库必须还是第一个");
-        assert!(
-            u[0].ends_with("/-/releases/download/vcredist/vcredist-x64.zip"),
-            "{}",
-            u[0]
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn lfs_urls_pick_up_catalog_mirrors() {
-        // 引擎资源是首次运行的必经之路，只有一个源的话 CNB 一挂谁都装不上。
-        let root = crate::testutil::scratch("lfs-mirror");
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("configs")).unwrap();
-        std::fs::write(
-            root.join("configs").join("online_catalog.json"),
-            r#"{"download_mirrors":{"lfs":["https://backup.example.cn/Turing-Mirror/Rel"]}}"#,
-        )
-        .unwrap();
-        let u = lfs_urls(&root, TEST_SHA);
-        assert_eq!(u.len(), 2, "{u:?}");
-        assert!(u[0].starts_with(CNB_REPO), "官方仓库必须还是第一个");
-        assert!(u[1].starts_with("https://backup.example.cn/"));
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

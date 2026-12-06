@@ -40,31 +40,9 @@ fn store_progress_payload(id: &str, phase: &str, done: u64, total: u64, message:
 }
 
 /// Expand a catalog URL to the download list. HF links become the domestic
-/// mirror chain. Official CNB packs also get a sha256 LFS fallback so a
-/// hanging `/-/releases/download/` endpoint can fail over.
-///
-/// 镜像顺序由 `mirrors::hf_endpoints` 解出来（用户指定 → 上次成功 → 清单
-/// 下发 → 编译进来的兜底），不再是写死在 `hf.rs` 里的那一串。
-fn voice_download_urls(root: &Path, url: &str, sha: &str) -> Vec<String> {
-    let mut urls = crate::hf::download_urls_with(url, &crate::mirrors::hf_endpoints(root));
-    let sha: String = sha
-        .chars()
-        .filter(|c| c.is_ascii_hexdigit())
-        .collect::<String>()
-        .to_ascii_lowercase();
-    let is_cnb = reqwest::Url::parse(url).ok().is_some_and(|url| {
-        url.host_str()
-            .is_some_and(|host| host == "cnb.cool" || host.ends_with(".cnb.cool"))
-    });
-    if sha.len() == 64 && is_cnb {
-        for base in crate::mirrors::lfs_bases(root) {
-            let lfs = format!("{base}/-/lfs/{sha}");
-            if !urls.iter().any(|u| u == &lfs) {
-                urls.push(lfs);
-            }
-        }
-    }
-    urls
+/// mirror chain; other links are used as written.
+fn voice_download_urls(root: &Path, url: &str) -> Vec<String> {
+    crate::hf::download_urls_with(url, &crate::mirrors::hf_endpoints(root))
 }
 
 /// Per-voice cancel flags. A single global flag meant that cancelling one
@@ -1090,7 +1068,7 @@ pub fn install_voice_entry(app: AppHandle, root: PathBuf, entry: Value) -> Resul
             );
         });
 
-        let fallback = voice_download_urls(&root, &pack_url, &sha);
+        let fallback = voice_download_urls(&root, &pack_url);
         let urls = if community {
             fallback
         } else {
@@ -1298,18 +1276,14 @@ mod tests {
     fn modelscope_pack_keeps_its_url_without_cnb_rewriting() {
         let root = crate::testutil::scratch("modelscope-voice");
         let url = "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve/commit/voice.zip";
-        assert_eq!(voice_download_urls(&root, url, &"a".repeat(64)), vec![url]);
-        let fallback = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/GSV-roles/voice.zip";
+        assert_eq!(voice_download_urls(&root, url), vec![url]);
+        let fallback = "https://cdn.example.com/voice.zip";
         let entry = parse_voice_entry(&json!({"id": "mirror-role", "urls": [url, fallback]}), None)
             .unwrap();
         assert_eq!(entry["pack_url"], url);
         assert_eq!(entry["urls"], json!([url, fallback]));
-        let urls = crate::catalog::download_urls(
-            &entry,
-            voice_download_urls(&root, fallback, &"a".repeat(64)),
-        );
-        assert_eq!(&urls[..2], &[url, fallback]);
-        assert_eq!(urls.len(), 3);
+        let urls = crate::catalog::download_urls(&entry, voice_download_urls(&root, fallback));
+        assert_eq!(urls, vec![url, fallback]);
     }
 
     /// 清单条目里的多语言字段必须一路走到本地 `config.json`。
@@ -1438,26 +1412,11 @@ mod tests {
     }
 
     #[test]
-    fn official_cnb_pack_gets_lfs_fallback() {
-        let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let url = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/releases/download/characters/pkg-v1.zip";
-        let root = crate::testutil::scratch("store-lfs");
-        let _ = std::fs::remove_dir_all(&root);
-        let list = voice_download_urls(&root, url, sha);
-        assert_eq!(list[0], url);
-        assert_eq!(
-            list[1],
-            format!("https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/lfs/{sha}")
-        );
-    }
-
-    #[test]
     fn hf_pack_does_not_get_cnb_lfs() {
-        let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let url = "https://huggingface.co/org/repo/resolve/main/a.zip";
         let root = crate::testutil::scratch("store-hf");
         let _ = std::fs::remove_dir_all(&root);
-        let list = voice_download_urls(&root, url, sha);
+        let list = voice_download_urls(&root, url);
         assert!(list.iter().all(|u| !u.contains("/-/lfs/")), "{list:?}");
         assert!(list[0].contains("hf-cdn.sufy.com"));
     }

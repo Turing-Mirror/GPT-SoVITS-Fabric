@@ -8,7 +8,7 @@
 //!
 //! * **Ads are identifiable.** `ad` / `sponsor`, or any entry with a sponsor
 //!   name, is flagged so the UI must badge it.
-//! * **Images come from the release site or CNB.** Other hosts are ignored.
+//! * **Images come from the release site.** Other hosts are ignored.
 //!
 //! Dismissibility is decided by *placement*, not by type: the plaza itself
 //! exists to carry ads and they are not dismissible there; the models page may
@@ -36,8 +36,6 @@ pub const PLACEMENT_MODELS: &str = "models_page";
 pub const MAX_PINNED: usize = 5;
 
 const RELEASE_SITE: &str = "https://www.turingmirror.com/releases/gpt-sovits-fabric";
-const CNB_RAW_MAIN: &str =
-    "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/git/raw/main";
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct PlazaItem {
@@ -108,7 +106,7 @@ fn safe_link(url: &str) -> String {
     }
 }
 
-/// The release site publishes absolute image URLs. Relative paths are for legacy CNB feeds.
+/// Feed images live on the release site; links to any other host are dropped.
 fn resolve_image_url(image: &str) -> String {
     let s = image.trim();
     if s.is_empty() {
@@ -121,21 +119,10 @@ fn resolve_image_url(image: &str) -> String {
     }
     let lower = s.to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") {
-        let host = lower
-            .split("//")
-            .nth(1)
-            .and_then(|rest| rest.split(['/', '?', '#']).next())
-            .map(|h| h.split('@').next_back().unwrap_or(h))
-            .map(|h| h.split(':').next().unwrap_or(h))
-            .unwrap_or("")
-            .to_string();
-        if host == "cnb.cool" || host.ends_with(".cnb.cool") {
-            return s.to_string();
-        }
         return String::new();
     }
     let rel = s.replace('\\', "/");
-    format!("{CNB_RAW_MAIN}/{}", rel.trim_start_matches('/'))
+    format!("{RELEASE_SITE}/{}", rel.trim_start_matches('/'))
 }
 
 impl PlazaItem {
@@ -490,13 +477,15 @@ mod tests {
     #[test]
     fn foreign_image_hosts_are_dropped() {
         assert_eq!(resolve_image_url("https://evil.example/x.jpg"), "");
+        assert_eq!(resolve_image_url("https://cnb.cool/a/b.jpg"), "");
         assert_eq!(
-            resolve_image_url("https://cnb.cool/a/b.jpg"),
-            "https://cnb.cool/a/b.jpg"
+            resolve_image_url("plaza/a.jpg"),
+            format!("{RELEASE_SITE}/plaza/a.jpg")
         );
-        assert!(resolve_image_url("plaza/a.jpg").starts_with(CNB_RAW_MAIN));
         let image = format!("{RELEASE_SITE}/images/a.webp");
         assert_eq!(resolve_image_url(&image), image);
+        assert_eq!(resolve_image_url("images/a.webp"), image);
+        assert_eq!(resolve_image_url("/images/a.webp"), image);
         assert_eq!(
             resolve_image_url(&format!("{RELEASE_SITE}/other/a.webp")),
             ""

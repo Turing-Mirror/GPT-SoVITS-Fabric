@@ -1,15 +1,12 @@
-//! Resolve Runtime download specs from CNB index / embedded fallback.
-//! Mirrors launcher/cnb_sources.py (URLs + channels).
+//! Resolve Runtime download specs from the website index or the embedded copy.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-const CNB_HOST: &str = "https://cnb.cool";
-const CNB_ORG_REPO: &str = "Turing-Mirror/GPT-SoVITS-Fabric-Releases";
-const CNB_LFS_BASE: &str = "https://cnb.cool/Turing-Mirror/GPT-SoVITS-Fabric-Releases/-/lfs";
-pub(crate) const DEFAULT_RELEASE_TAG: &str = "GSV-runtime";
+const RUNTIME_MIRROR: &str = "https://modelscope.cn/models/Kara251/kara-gsv-model/resolve";
+const DEFAULT_RELEASE_TAG: &str = "GSV-runtime";
 
 /// Read the website catalog.
 const MANIFEST_URLS: &[&str] = &[
@@ -66,24 +63,16 @@ fn default_channel() -> &'static str {
     "release"
 }
 
-fn lfs_url(sha: &str) -> String {
-    format!("{CNB_LFS_BASE}/{sha}")
-}
-
-fn release_url(tag: &str, name: &str) -> String {
-    format!("{CNB_HOST}/{CNB_ORG_REPO}/-/releases/download/{tag}/{name}")
-}
-
-/// CNB 连不上时的内置兜底。
+/// 官网清单连不上时的内置兜底。
 ///
 /// **两个变体的 sha 都是空的，这是有意的。** Runtime 由 `scripts/build_runtime.py`
 /// 构建，真值只写进发布仓 `catalog/sources.json` 编译出的清单；这里的兜底只
-/// 保证 spec 结构合法、URL 拼得出来。sha 留空 —— `run_provision` 那道 64 位
+/// 保证 spec 结构合法、ModelScope 地址可解析。sha 留空 —— `run_provision` 那道 64 位
 /// 十六进制校验会拒绝安装，用户看到的是「校验信息缺失」，而不是装完一个
 /// 来路不明的包。**带着一个真 sha 的兜底一旦和发布仓不同步，校验照样通过，
 /// 装进来的却可能是旧包。**
 fn fallback_blob(variant: &str) -> Value {
-    let (label, version, size, sha, name, channel) = match variant {
+    let (label, version, size, sha, name, channel, revision) = match variant {
         "cpu" => (
             "CPU".to_string(),
             "2026.10.31",
@@ -91,6 +80,7 @@ fn fallback_blob(variant: &str) -> Value {
             "",
             "runtime-cpu-2026.10.31.tar.gz",
             "release",
+            "ba30c8ae2d8a533926d664f1691e3b757a6c3902",
         ),
         _ => (
             "NVIDIA CUDA".to_string(),
@@ -99,13 +89,10 @@ fn fallback_blob(variant: &str) -> Value {
             "",
             "runtime-nvidia-2026.10.31.tar.gz",
             "release",
+            "ba30c8ae2d8a533926d664f1691e3b757a6c3902",
         ),
     };
-    let urls = if channel == "lfs" {
-        vec![lfs_url(sha)]
-    } else {
-        vec![release_url(DEFAULT_RELEASE_TAG, name)]
-    };
+    let urls = vec![format!("{RUNTIME_MIRROR}/{revision}/fabric/runtime/{name}")];
     serde_json::json!({
         "variant": variant,
         "label": label,
@@ -137,7 +124,7 @@ fn http_get_json_ex(url: &str, timeout_secs: u64, no_cache: bool) -> Result<Valu
         .get(url)
         .header("Accept", "application/json,text/plain,*/*");
     if no_cache {
-        // CNB git-raw 前面有 CDN。用户点「刷新」时必须绕过，否则新上架的音色
+        // 官网清单前面有 CDN。用户点「刷新」时必须绕过，否则新上架的音色
         // 要等缓存过期才看得见。
         req = req
             .header("Cache-Control", "no-cache")
@@ -194,7 +181,7 @@ pub(crate) fn get_json_retry(
 ///
 /// `provision_status` resolves a runtime spec, which fetches this. That command
 /// runs on app start and again every time the provision gate opens, so without
-/// a memo an offline or slow CNB meant repeating a 20-second request. Explicit
+/// a memo an offline or slow host meant repeating a 20-second request. Explicit
 /// user actions ("检查更新") deliberately bypass it — see `fetch_remote_catalog`.
 static CATALOG_MEMO: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 const CATALOG_TTL: Duration = Duration::from_secs(300);
@@ -257,7 +244,56 @@ pub(crate) fn download_urls(blob: &Value, fallback: Vec<String>) -> Vec<String> 
     urls
 }
 
-fn normalize_part(part: &Value, channel: &str, release_tag: &str) -> Option<RuntimePart> {
+/// Resolve a file by content hash, regardless of its section in index.json.
+/// Catalog order wins; fallback addresses are appended only if provided.
+pub(crate) fn file_download_urls(
+    data: Option<&Value>,
+    sha256: &str,
+    fallback: Vec<String>,
+) -> Vec<String> {
+    fn collect(value: &Value, sha256: &str, urls: &mut Vec<String>) {
+        match value {
+            Value::Object(fields) => {
+                if fields
+                    .get("sha256")
+                    .and_then(Value::as_str)
+                    .is_some_and(|sha| sha.trim().eq_ignore_ascii_case(sha256))
+                {
+                    urls.extend(download_urls(value, Vec::new()));
+                }
+                for child in fields.values() {
+                    collect(child, sha256, urls);
+                }
+            }
+            Value::Array(entries) => {
+                for entry in entries {
+                    collect(entry, sha256, urls);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let sha256 = sha256.trim();
+    let mut candidates = Vec::new();
+    if sha256.len() == 64 && sha256.bytes().all(|c| c.is_ascii_hexdigit()) {
+        if let Some(data) = data {
+            collect(data, sha256, &mut candidates);
+        }
+    }
+    candidates.extend(fallback);
+    let mut urls = Vec::new();
+    for candidate in candidates {
+        let url = candidate.trim();
+        // Same scheme rule as extra_assets: catalog files must use HTTPS.
+        if url.starts_with("https://") && !urls.iter().any(|item| item == url) {
+            urls.push(url.to_string());
+        }
+    }
+    urls
+}
+
+fn normalize_part(part: &Value, channel: &str) -> Option<RuntimePart> {
     let name = part
         .get("name")
         .or_else(|| part.get("file"))
@@ -277,14 +313,7 @@ fn normalize_part(part: &Value, channel: &str, release_tag: &str) -> Option<Runt
         ch = default_channel().into();
     }
 
-    let fallback = if ch == "lfs" && sha.len() == 64 {
-        vec![lfs_url(&sha)]
-    } else if !name.is_empty() {
-        vec![release_url(release_tag, &name)]
-    } else {
-        Vec::new()
-    };
-    let urls = download_urls(part, fallback);
+    let urls = download_urls(part, Vec::new());
 
     if urls.is_empty() {
         return None;
@@ -319,17 +348,11 @@ pub fn parse_spec(variant: &str, data: &Value) -> RuntimeSpec {
         .and_then(|v| v.as_str())
         .unwrap_or_else(|| default_channel())
         .to_ascii_lowercase();
-    let release_tag = blob
-        .get("release_tag")
-        .and_then(|v| v.as_str())
-        .or_else(|| data.get("runtime_release_tag").and_then(|v| v.as_str()))
-        .unwrap_or(DEFAULT_RELEASE_TAG)
-        .to_string();
 
     let mut part = None;
     if let Some(arr) = blob.get("parts").and_then(|v| v.as_array()) {
         for p in arr {
-            if let Some(rp) = normalize_part(p, &channel, &release_tag) {
+            if let Some(rp) = normalize_part(p, &channel) {
                 part = Some(rp);
                 break;
             }
@@ -342,7 +365,7 @@ pub fn parse_spec(variant: &str, data: &Value) -> RuntimeSpec {
                 "sha256": sha,
                 "size_bytes": blob.get("size_bytes").cloned().unwrap_or(Value::Null),
             });
-            part = normalize_part(&p, &channel, &release_tag);
+            part = normalize_part(&p, &channel);
         }
     }
     if part.is_none() {
@@ -351,7 +374,7 @@ pub fn parse_spec(variant: &str, data: &Value) -> RuntimeSpec {
             .get("parts")
             .and_then(|v| v.as_array())
             .and_then(|a| a.first())
-            .and_then(|p| normalize_part(p, &channel, &release_tag));
+            .and_then(|p| normalize_part(p, &channel));
         blob = fb;
     }
     let part = match part {
@@ -366,7 +389,6 @@ pub fn parse_spec(variant: &str, data: &Value) -> RuntimeSpec {
                     .and_then(|a| a.first())
                     .unwrap_or(&fb),
                 "release",
-                DEFAULT_RELEASE_TAG,
             )
             .expect("embedded nvidia fallback is valid")
         }
@@ -452,29 +474,75 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_urls_preserve_catalog_order_and_append_unique_fallbacks() {
+        let sha = "a".repeat(64);
+        let mirror = "https://modelscope.cn/models/test/resolve/main/pack.zip";
+        let backup = "https://cdn.example/pack.zip";
+        let release = "https://backup.example/tag/pack.zip";
+        let data = serde_json::json!({"engine_core": {
+            "sha256": sha.to_uppercase(),
+            "urls": [format!(" {mirror} "), backup, release, mirror]
+        }});
+        assert_eq!(
+            file_download_urls(Some(&data), &sha, vec![release.into(), "https://backup.example/other.zip".into()]),
+            vec![
+                mirror.to_string(),
+                backup.into(),
+                release.into(),
+                "https://backup.example/other.zip".into()
+            ]
+        );
+    }
+
+    #[test]
+    fn file_urls_accept_only_https_and_match_nested_entries() {
+        let sha = "b".repeat(64);
+        let mirror = "https://modelscope.cn/models/test/resolve/main/pack.zip";
+        let data = serde_json::json!({"engine_core": {"pack": {
+            "sha256": sha,
+            "urls": ["http://example.com/pack.zip", "file:///pack.zip", "", mirror, format!(" {mirror} ")]
+        }}});
+        assert_eq!(file_download_urls(Some(&data), &sha, vec![]), vec![mirror]);
+    }
+
+    #[test]
     fn runtime_mirrors_keep_catalog_order_for_both_channels() {
         let mirror = "https://modelscope.cn/models/Kara251/runtime/resolve/commit/runtime.tar";
         let cdn = "https://cdn.modelscope.cn/runtime.tar";
         for channel in ["release", "lfs"] {
             let sha = "a".repeat(64);
-            let fallback = if channel == "lfs" {
-                lfs_url(&sha)
-            } else {
-                release_url(DEFAULT_RELEASE_TAG, "runtime.tar")
-            };
             let data = serde_json::json!({"runtimes": {"nvidia": {
                 "channel": channel, "release_tag": DEFAULT_RELEASE_TAG,
                 "parts": [{"name": "runtime.tar", "sha256": sha, "size_bytes": 12,
-                           "urls": [mirror, cdn, fallback]}]
+                           "urls": [mirror, cdn]}]
             }}});
             let part = parse_spec("nvidia", &data).part;
-            assert_eq!(part.urls, vec![mirror, cdn, fallback.as_str()]);
+            assert_eq!(part.urls, vec![mirror, cdn]);
             assert_eq!(part.sha256, sha);
             assert_eq!(part.size_bytes, 12);
-            let mut missing_fallback = data.clone();
-            missing_fallback["runtimes"]["nvidia"]["parts"][0]["urls"] =
-                serde_json::json!([mirror, cdn]);
-            assert_eq!(parse_spec("nvidia", &missing_fallback).part.urls, part.urls);
+        }
+    }
+
+    #[test]
+    fn embedded_runtimes_download_from_modelscope() {
+        for variant in ["nvidia", "cpu"] {
+            let part = parse_spec(variant, &serde_json::json!({})).part;
+            assert_eq!(part.urls.len(), 1, "{variant}");
+            assert!(part.urls[0].starts_with(RUNTIME_MIRROR), "{}", part.urls[0]);
+            assert!(part.urls[0].ends_with(&part.name), "{}", part.urls[0]);
+        }
+    }
+
+    #[test]
+    fn a_runtime_part_without_urls_falls_back_to_the_embedded_copy() {
+        for variant in ["nvidia", "cpu"] {
+            let data = serde_json::json!({"runtimes": {variant: {
+                "parts": [{"name": "runtime.tar", "sha256": "a".repeat(64)}]
+            }}});
+            let part = parse_spec(variant, &data).part;
+            assert_eq!(part.urls.len(), 1, "{variant}");
+            assert!(part.urls[0].starts_with(RUNTIME_MIRROR), "{}", part.urls[0]);
+            assert!(part.urls[0].ends_with(&part.name), "{}", part.urls[0]);
         }
     }
 
@@ -558,6 +626,6 @@ mod tests {
             .part
             .urls
             .iter()
-            .all(|u| u.contains("/-/releases/download/")));
+            .all(|u| u.starts_with(RUNTIME_MIRROR)));
     }
 }
