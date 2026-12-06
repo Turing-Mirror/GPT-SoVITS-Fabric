@@ -239,7 +239,7 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
         setBatch(snapshot);
         setSubmitProgress(Object.values(snapshot.rows).filter((item) => item.submitted).length);
         if (results.items.some((item) => item.error?.code === "rate_limited")) {
-          setError(errorWithTitle(t("publication.retryQueued"), "publication.retryQueued", "store"));
+          setError(errorWithTitle(t("publication.rateLimitRetry"), "publication.rateLimitRetry", "store"));
           break;
         }
         // Account limits do not clear within this run, so the remaining rows wait.

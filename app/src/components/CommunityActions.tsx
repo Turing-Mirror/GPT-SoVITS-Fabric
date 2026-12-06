@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "../lib/invoke";
 import { setSubmissionsAccount, submissionsAccount } from "../lib/submissionsCache";
 import { Avatar, ConfirmDialog, useMenu, useNotify, type MenuItem } from "trm-ui";
-import { dataUrlBytes, publication, type Permissions } from "../lib/communityPublication";
+import { dataUrlBytes, publication, publicationError, type Permissions } from "../lib/communityPublication";
 import { useCommunityError } from "./review/useReviewPage";
 import { CommunityAvatarDialog, useAvatarPicker } from "./CommunityAvatarDialog";
 import { useErrorNoticeEffect } from "./ErrorNote";
@@ -58,7 +58,7 @@ export function useCommunityAccount() {
       tip(t(dataUrl ? "community.avatarSaved" : "community.avatarRemoved"));
       return true;
     } catch (cause) {
-      fail(cause);
+      fail(cause, dataUrl ? publicationError(cause, "avatar") : undefined);
       return false;
     }
   }
