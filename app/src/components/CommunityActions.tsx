@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "../lib/invoke";
 import { setSubmissionsAccount, submissionsAccount } from "../lib/submissionsCache";
 import { Avatar, ConfirmDialog, useMenu, useNotify, type MenuItem } from "trm-ui";
-import { dataUrlBytes, publication, publicationError, type Permissions } from "../lib/communityPublication";
+import { dataUrlBytes, publication, type Permissions } from "../lib/communityPublication";
+import { useCommunityError } from "./review/useReviewPage";
 import { CommunityAvatarDialog, useAvatarPicker } from "./CommunityAvatarDialog";
 import { useErrorNoticeEffect } from "./ErrorNote";
 import { errorWithTitle } from "../lib/diagnostics";
@@ -30,10 +31,13 @@ export function useCommunityAccount() {
   const [permissions, setPermissions] = useState<Permissions>();
   const { t } = useI18n();
   const { tip } = useNotify();
+  const fail = useCommunityError();
+  const [permissionsLoad, setPermissionsLoad] = useState(0);
   const signedIn = Boolean(account?.signedIn);
   const authorId = account?.authorId;
 
   // The reviewer role and avatar belong to the signed-in account; they reset when it changes.
+  // A failed read stays silent and is tried again when the plaza refreshes.
   useEffect(() => {
     setPermissions(undefined);
     if (!signedIn) return;
@@ -42,8 +46,9 @@ export function useCommunityAccount() {
       .then((value) => { if (active) setPermissions(value); })
       .catch(() => {});
     return () => { active = false; };
-  }, [signedIn, authorId]);
+  }, [signedIn, authorId, permissionsLoad]);
 
+  /** Saves or removes the avatar; failures show in the error notice. Returns whether it succeeded. */
   async function changeAvatar(dataUrl: string | null) {
     try {
       const next = dataUrl
@@ -51,9 +56,10 @@ export function useCommunityAccount() {
         : await publication<Permissions>({ action: "remove_avatar" });
       setPermissions((value) => value && { ...value, avatarId: next.avatarId ?? null, avatarUrl: next.avatarUrl });
       tip(t(dataUrl ? "community.avatarSaved" : "community.avatarRemoved"));
+      return true;
     } catch (cause) {
-      setError(publicationError(cause, "list"));
-      throw cause;
+      fail(cause);
+      return false;
     }
   }
 
@@ -95,7 +101,7 @@ export function useCommunityAccount() {
     }
   }
 
-  return { links, account, loading, action, run, error, setError, permissions, changeAvatar };
+  return { links, account, loading, action, run, error, setError, permissions, changeAvatar, refreshPermissions: () => setPermissionsLoad((n) => n + 1) };
 }
 
 export type CommunityAccount = ReturnType<typeof useCommunityAccount>;
@@ -111,7 +117,7 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor, onR
   const { tip } = useNotify();
   const menu = useMenu();
   const picker = useAvatarPicker();
-  const [removing, setRemoving] = useState(false);
+  const [removing, setRemoving] = useState<"confirm" | "busy">();
   const { links, account, loading, action, run, permissions, changeAvatar } = auth;
   useErrorNoticeEffect(auth.error, { key: "community-auth", feature: "store" });
   if (!links) return null;
@@ -129,7 +135,7 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor, onR
       id: "avatar", label: t(permissions.avatarId ? "community.changeAvatar" : "community.setAvatar"),
       onSelect: () => void picker.pick().catch(() => tip(t("publication.coverError"))),
     });
-    if (permissions.avatarId) items.push({ id: "removeAvatar", label: t("community.removeAvatar"), onSelect: () => setRemoving(true) });
+    if (permissions.avatarId) items.push({ id: "removeAvatar", label: t("community.removeAvatar"), onSelect: () => setRemoving("confirm") });
   }
   if (links.accountUrl) {
     const url = links.accountUrl;
@@ -155,11 +161,14 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor, onR
       )}
       {menu.node}
       <CommunityAvatarDialog source={picker.source} onClose={picker.close}
-        onSave={async (dataUrl) => { await changeAvatar(dataUrl); picker.close(); }} />
-      <ConfirmDialog open={removing} title={t("community.removeAvatar")} text={t("community.removeAvatarText")} danger busy={false}
-        confirm={t("community.removeAvatar")}
-        onClose={() => setRemoving(false)}
-        onConfirm={() => { setRemoving(false); void changeAvatar(null).catch(() => {}); }} />
+        onSave={async (dataUrl) => { if (await changeAvatar(dataUrl)) picker.close(); }} />
+      <ConfirmDialog open={Boolean(removing)} title={t("community.removeAvatar")} text={t("community.removeAvatarText")} danger
+        busy={removing === "busy"} confirm={t("community.removeAvatar")}
+        onClose={() => setRemoving(undefined)}
+        onConfirm={() => {
+          setRemoving("busy");
+          void changeAvatar(null).then((done) => setRemoving(done ? undefined : "confirm"));
+        }} />
     </>
   );
 }

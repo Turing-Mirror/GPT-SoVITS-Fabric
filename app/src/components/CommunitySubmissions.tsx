@@ -1,6 +1,6 @@
 import { useErrorNoticeEffect } from "./ErrorNote";
 import { useEffect, useRef, useState } from "react";
-import { Modal, SegmentControl, useMenu, useNotify, usePageActive, usePaneOn, type MenuItem } from "trm-ui";
+import { ConfirmDialog, SegmentControl, useMenu, useNotify, usePageActive, usePaneOn, type MenuItem } from "trm-ui";
 import { useI18n } from "../i18n";
 import { draftBaseVersion, PUBLICATION_PAGE_SIZE, publication, publicationError, type CatalogModel, type Draft, type ReviewState, type Submission } from "../lib/communityPublication";
 import { submissionsAccount, useSubmissionsCache } from "../lib/submissionsCache";
@@ -200,16 +200,9 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
       </CatalogTransition>
       {!publishedModels && pages > 1 && <Pager page={current} pages={pages} onChange={setPage} />}
       {menu.node}
-      <Modal open={active && Boolean(confirm)} onClose={() => { if (!applying) setConfirm(undefined); }}
-        label={t(confirmText.title)} width={400}>
-        <div className="space-y-4 p-6">
-        <p className="mt-0 text-[13px]">{t(confirmText.text)}</p>
-        <div className="flex justify-end gap-2">
-          <Btn disabled={applying} onClick={() => setConfirm(undefined)}>{t("ui.common.cancel")}</Btn>
-          <Btn primary busy={applying} onClick={() => void apply()}>{t("ui.common.confirm")}</Btn>
-        </div>
-        </div>
-      </Modal>
+      <ConfirmDialog open={active && Boolean(confirm)} title={t(confirmText.title)} text={t(confirmText.text)}
+        confirm={t(confirmText.title)} danger={confirm?.kind !== "withdraw"} busy={applying}
+        onClose={() => setConfirm(undefined)} onConfirm={() => void apply()} />
     </PagePad>
   );
 }
