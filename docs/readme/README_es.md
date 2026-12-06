@@ -8,7 +8,7 @@
 
 GPT-SoVITS Fabric es una aplicación de síntesis de voz para Windows desarrollada a partir de [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS).<br>La síntesis, la gestión de personajes, la anotación y el entrenamiento se realizan en un mismo cliente. Tras la instalación, basta con seguir las indicaciones para empezar a utilizarlo.
 
-**[Descargar para Windows](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)**
+**[Descargar para Windows](https://www.turingmirror.com/releases/gpt-sovits-fabric/setup.exe)**　　[Sitio web oficial](https://www.turingmirror.com/products/gpt-sovits-fabric/)　　[Versiones publicadas](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)
 
 </div>
 
@@ -32,7 +32,7 @@ Antes de guardar, el editor de anotaciones comprueba si faltan audios, si hay te
 
 ### Recursos de la comunidad
 
-En la página de la comunidad puede explorar y descargar paquetes de personajes, recursos del motor, modelos base y modelos de separación de voz. Las descargas admiten varios hilos y se pueden reanudar tras una interrupción. Inicie sesión con su cuenta de Project TRM para enviar sus propios personajes.
+En la página de la comunidad puede explorar y descargar paquetes de personajes, recursos del motor, modelos base y modelos de separación de voz. Las descargas admiten varios hilos y se pueden reanudar tras una interrupción. Inicie sesión con su cuenta TRM para enviar sus propios personajes.
 
 ### API local y MCP
 

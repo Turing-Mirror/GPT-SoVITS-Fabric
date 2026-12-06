@@ -8,7 +8,7 @@
 
 GPT-SoVITS Fabric is a Windows speech synthesis application built on [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS).<br>Synthesis, character management, annotation, and training are all handled in one client. After installation, follow the setup guide to get started.
 
-**[Download for Windows](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)**
+**[Download for Windows](https://www.turingmirror.com/releases/gpt-sovits-fabric/setup.exe)**　　[Official website](https://www.turingmirror.com/products/gpt-sovits-fabric/)　　[Releases](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)
 
 </div>
 

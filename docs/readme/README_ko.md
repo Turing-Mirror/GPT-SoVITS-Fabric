@@ -8,7 +8,7 @@
 
 GPT-SoVITS Fabric은 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)를 기반으로 개발한 Windows용 음성 합성 소프트웨어입니다.<br>합성, 캐릭터 관리, 라벨링, 학습을 하나의 클라이언트에서 수행할 수 있으며, 설치 후 안내에 따라 사용할 수 있습니다.
 
-**[Windows 버전 다운로드](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)**
+**[Windows 버전 다운로드](https://www.turingmirror.com/releases/gpt-sovits-fabric/setup.exe)**　　[공식 웹사이트](https://www.turingmirror.com/products/gpt-sovits-fabric/)　　[릴리스](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)
 
 </div>
 

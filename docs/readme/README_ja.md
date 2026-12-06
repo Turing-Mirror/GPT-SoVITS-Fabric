@@ -8,7 +8,7 @@
 
 GPT-SoVITS Fabric は、[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) を基に開発された Windows 向けの音声合成ソフトウェアです。<br>音声合成、キャラクター管理、注釈、学習を一つのクライアントで行えます。インストール後は、案内に従って利用を開始できます。
 
-**[Windows 版をダウンロード](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)**
+**[Windows 版をダウンロード](https://www.turingmirror.com/releases/gpt-sovits-fabric/setup.exe)**　　[公式サイト](https://www.turingmirror.com/products/gpt-sovits-fabric/)　　[リリース](https://github.com/Turing-Mirror/GPT-SoVITS-Fabric/releases)
 
 </div>
 
