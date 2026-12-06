@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../lib/invoke";
 import { setSubmissionsAccount, submissionsAccount } from "../lib/submissionsCache";
-import { useMenu, type MenuItem } from "trm-ui";
+import { Avatar, ConfirmDialog, useMenu, useNotify, type MenuItem } from "trm-ui";
+import { dataUrlBytes, publication, publicationError, type Permissions } from "../lib/communityPublication";
+import { CommunityAvatarDialog, useAvatarPicker } from "./CommunityAvatarDialog";
 import { useErrorNoticeEffect } from "./ErrorNote";
 import { errorWithTitle } from "../lib/diagnostics";
 import { useI18n } from "../i18n";
@@ -25,6 +27,35 @@ export function useCommunityAccount() {
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<AccountAction>();
   const [error, setError] = useState("");
+  const [permissions, setPermissions] = useState<Permissions>();
+  const { t } = useI18n();
+  const { tip } = useNotify();
+  const signedIn = Boolean(account?.signedIn);
+  const authorId = account?.authorId;
+
+  // The reviewer role and avatar belong to the signed-in account; they reset when it changes.
+  useEffect(() => {
+    setPermissions(undefined);
+    if (!signedIn) return;
+    let active = true;
+    void publication<Permissions>({ action: "permissions" })
+      .then((value) => { if (active) setPermissions(value); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [signedIn, authorId]);
+
+  async function changeAvatar(dataUrl: string | null) {
+    try {
+      const next = dataUrl
+        ? await publication<Permissions>({ action: "avatar", bytes: dataUrlBytes(dataUrl) })
+        : await publication<Permissions>({ action: "remove_avatar" });
+      setPermissions((value) => value && { ...value, avatarId: next.avatarId ?? null, avatarUrl: next.avatarUrl });
+      tip(t(dataUrl ? "community.avatarSaved" : "community.avatarRemoved"));
+    } catch (cause) {
+      setError(publicationError(cause, "list"));
+      throw cause;
+    }
+  }
 
   useEffect(() => {
     if (!isDesktop()) return;
@@ -64,20 +95,24 @@ export function useCommunityAccount() {
     }
   }
 
-  return { links, account, loading, action, run, error, setError };
+  return { links, account, loading, action, run, error, setError, permissions, changeAvatar };
 }
 
 export type CommunityAccount = ReturnType<typeof useCommunityAccount>;
 
-export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor }: {
+export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor, onReview }: {
   auth: CommunityAccount;
   onPublish: () => void;
   onSubmissions: () => void;
   onAuthor: () => void;
+  onReview: () => void;
 }) {
   const { t } = useI18n();
+  const { tip } = useNotify();
   const menu = useMenu();
-  const { links, account, loading, action, run } = auth;
+  const picker = useAvatarPicker();
+  const [removing, setRemoving] = useState(false);
+  const { links, account, loading, action, run, permissions, changeAvatar } = auth;
   useErrorNoticeEffect(auth.error, { key: "community-auth", feature: "store" });
   if (!links) return null;
 
@@ -88,6 +123,14 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor }: {
   }
   items.push({ id: "submissions", label: t("community.submissions"), onSelect: onSubmissions });
   if (account?.authorId) items.push({ id: "author", label: t("s.voiceLinkAuthor"), onSelect: onAuthor });
+  if (permissions?.reviewer) items.push({ id: "review", label: t("community.review"), onSelect: onReview });
+  if (permissions) {
+    items.push({
+      id: "avatar", label: t(permissions.avatarId ? "community.changeAvatar" : "community.setAvatar"),
+      onSelect: () => void picker.pick().catch(() => tip(t("publication.coverError"))),
+    });
+    if (permissions.avatarId) items.push({ id: "removeAvatar", label: t("community.removeAvatar"), onSelect: () => setRemoving(true) });
+  }
   if (links.accountUrl) {
     const url = links.accountUrl;
     items.push({
@@ -102,12 +145,21 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor }: {
       <Btn onClick={onPublish}>{t("community.publish")}</Btn>
       {account?.signedIn ? (
         <Btn busy={action === "sign_out"} ariaLabel={name} onClick={(event) => menu.open(event.currentTarget, items)}>
-          <span className="block max-w-40 truncate" title={name}>{name}</span>
+          <span className="flex items-center gap-2">
+            <Avatar name={name} src={permissions?.avatarUrl} size={20} />
+            <span className="block max-w-40 truncate" title={name}>{name}</span>
+          </span>
         </Btn>
       ) : (
         <Btn disabled={loading} busy={action === "sign_in"} onClick={() => void run("sign_in")}>{t("community.signIn")}</Btn>
       )}
       {menu.node}
+      <CommunityAvatarDialog source={picker.source} onClose={picker.close}
+        onSave={async (dataUrl) => { await changeAvatar(dataUrl); picker.close(); }} />
+      <ConfirmDialog open={removing} title={t("community.removeAvatar")} text={t("community.removeAvatarText")} danger busy={false}
+        confirm={t("community.removeAvatar")}
+        onClose={() => setRemoving(false)}
+        onConfirm={() => { setRemoving(false); void changeAvatar(null).catch(() => {}); }} />
     </>
   );
 }

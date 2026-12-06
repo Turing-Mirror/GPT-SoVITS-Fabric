@@ -1,6 +1,6 @@
 import { useErrorNoticeEffect } from "./ErrorNote";
 import { useEffect, useRef, useState } from "react";
-import { Modal, SegmentControl, useMenu, usePageActive, usePaneOn, type MenuItem } from "trm-ui";
+import { Modal, SegmentControl, useMenu, useNotify, usePageActive, usePaneOn, type MenuItem } from "trm-ui";
 import { useI18n } from "../i18n";
 import { draftBaseVersion, PUBLICATION_PAGE_SIZE, publication, publicationError, type CatalogModel, type Draft, type ReviewState, type Submission } from "../lib/communityPublication";
 import { submissionsAccount, useSubmissionsCache } from "../lib/submissionsCache";
@@ -33,6 +33,7 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
   onOpenPublished: (item: CatalogModel) => void;
 }) {
   const { t, locale } = useI18n();
+  const { tip } = useNotify();
   const menu = useMenu();
   const paneActive = usePaneOn();
   const pageActive = usePageActive();
@@ -43,7 +44,7 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
   const [batch, setBatch] = useState<string | undefined>(recent?.batchId);
   const publishedModels = filter === "published" && !batch;
   const ownedModels = useCommunityModels({ account, active: active && publishedModels });
-  const [confirm, setConfirm] = useState<{ id: string; kind: "draft" | "withdraw" }>();
+  const [confirm, setConfirm] = useState<{ id: string; kind: "draft" | "withdraw" | "takeDown" }>();
   const [applying, setApplying] = useState(false);
   const [actionError, setActionError] = useState("");
   const { entry: remote, rejected, counts, busy, error: cacheError, refresh, changed } = useSubmissionsCache({
@@ -108,6 +109,13 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
     setActionError("");
     setApplying(true);
     try {
+      if (confirm.kind === "takeDown") {
+        await publication({ action: "withdraw_asset", id: confirm.id });
+        setConfirm(undefined);
+        ownedModels.refresh();
+        tip(t("publication.takenDown"));
+        return;
+      }
       await publication<Submission>({ action: "withdraw", id: confirm.id });
       setConfirm(undefined);
       setFilter("withdrawn");
@@ -119,6 +127,12 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
       setApplying(false);
     }
   }
+
+  const confirmText = {
+    draft: { title: "publication.removeDraft", text: "publication.removeDraftConfirm" },
+    withdraw: { title: "publication.withdraw", text: "publication.withdrawConfirm" },
+    takeDown: { title: "publication.takeDown", text: "publication.takeDownConfirm" },
+  }[confirm?.kind ?? "withdraw"];
 
   const showError = Boolean(error && account !== null && filter !== "draft" && !publishedModels);
   useErrorNoticeEffect(showError ? error : "", {
@@ -172,7 +186,8 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
             </Btn>}
           </>
         ) : publishedModels ? (
-          <CommunityModelList key={account} list={ownedModels} hideRetry onManage={onManage} onView={onOpenPublished} />
+          <CommunityModelList key={account} list={ownedModels} hideRetry onManage={onManage} onView={onOpenPublished}
+            onWithdraw={(item) => setConfirm({ id: item.id, kind: "takeDown" })} />
         ) : items.length ? (
           <CommunityPublicationCards>
             {items.map(renderCard)}
@@ -186,9 +201,9 @@ export function CommunitySubmissions({ auth, drafts, recent, onAuthor, onBack, o
       {!publishedModels && pages > 1 && <Pager page={current} pages={pages} onChange={setPage} />}
       {menu.node}
       <Modal open={active && Boolean(confirm)} onClose={() => { if (!applying) setConfirm(undefined); }}
-        label={t(confirm?.kind === "draft" ? "publication.removeDraft" : "publication.withdraw")} width={400}>
+        label={t(confirmText.title)} width={400}>
         <div className="space-y-4 p-6">
-        <p className="mt-0 text-[13px]">{t(confirm?.kind === "draft" ? "publication.removeDraftConfirm" : "publication.withdrawConfirm")}</p>
+        <p className="mt-0 text-[13px]">{t(confirmText.text)}</p>
         <div className="flex justify-end gap-2">
           <Btn disabled={applying} onClick={() => setConfirm(undefined)}>{t("ui.common.cancel")}</Btn>
           <Btn primary busy={applying} onClick={() => void apply()}>{t("ui.common.confirm")}</Btn>

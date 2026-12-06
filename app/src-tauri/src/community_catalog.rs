@@ -1,4 +1,5 @@
 //! Adapter from the published model catalog to the existing store cards and installer.
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -11,6 +12,9 @@ use trm_app_protocol::{ApiError, ApiResult};
 pub(crate) const PRODUCT_ID: &str = "com.turingmirror.gpt-sovits-fabric";
 pub(crate) const FAMILY: &str = "gpt-sovits";
 const DEFAULT_API: &str = "https://api.turingmirror.com/v1/community";
+const DEFAULT_ACCOUNT: &str = "https://account.turingmirror.com";
+/// Sent with every Community and Account request, so the service can tell releases apart.
+pub(crate) const USER_AGENT: &str = concat!("GPT-SoVITS-Fabric/", env!("CARGO_PKG_VERSION"));
 
 fn setting(root: &Path, env: &str, key: &str) -> Option<String> {
     std::env::var(env)
@@ -37,9 +41,20 @@ fn public_url(value: &str) -> Result<Url, String> {
     Ok(url)
 }
 
+/// Release builds always use the official service; other addresses are for development.
 fn api_setting(root: &Path) -> String {
-    setting(root, "TRM_COMMUNITY_API_URL", "community_api_url")
+    cfg!(debug_assertions)
+        .then(|| setting(root, "TRM_COMMUNITY_API_URL", "community_api_url"))
+        .flatten()
         .unwrap_or_else(|| DEFAULT_API.to_owned())
+}
+
+/// The TRM Account address, fixed to the official one in release builds.
+pub(crate) fn account_setting() -> String {
+    cfg!(debug_assertions)
+        .then(|| std::env::var("TRM_ACCOUNT_URL").ok())
+        .flatten()
+        .unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned())
 }
 
 pub(crate) fn endpoint(api: &Url, segments: &[&str]) -> Url {
@@ -56,8 +71,7 @@ pub(crate) fn endpoint(api: &Url, segments: &[&str]) -> Url {
 }
 
 pub fn links(root: &Path) -> Value {
-    let account = std::env::var("TRM_ACCOUNT_URL")
-        .unwrap_or_else(|_| "https://account.turingmirror.com".into());
+    let account = account_setting();
     json!({
         "enabled": publication_base(root).is_ok(),
         "accountUrl": public_url(&account).ok().as_ref().map(Url::as_str),
@@ -69,9 +83,8 @@ pub(crate) fn publication_base(root: &Path) -> ApiResult<Url> {
     let production = base.as_str().trim_end_matches('/') == DEFAULT_API;
     let local = cfg!(debug_assertions)
         && matches!(base.host_str(), Some("localhost" | "127.0.0.1"))
-        && std::env::var("TRM_ACCOUNT_URL")
+        && Url::parse(&account_setting())
             .ok()
-            .and_then(|value| Url::parse(&value).ok())
             .is_some_and(|url| matches!(url.host_str(), Some("localhost" | "127.0.0.1")));
     if !(production || local) {
         return Err(ApiError::new(
@@ -102,14 +115,21 @@ fn request(client: &Client, url: Url) -> Result<Value, String> {
 
 fn client() -> Result<Client, String> {
     Client::builder()
+        .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(45))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())
 }
 
 fn field<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// IDs become URL path segments and folder names, so path separators are refused.
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && !matches!(id, "." | "..") && !id.contains(['/', '\\'])
 }
 
 fn good_hash(value: &str) -> bool {
@@ -124,8 +144,7 @@ fn entry(asset: &Value, api: &Url) -> Option<Value> {
     let file_id = field(package, "id");
     let sha = field(package, "sha256");
     let size = package["sizeBytes"].as_u64()?;
-    if id.is_empty() || version_id.is_empty() || file_id.is_empty() || !good_hash(sha) || size == 0
-    {
+    if ![id, version_id, file_id].into_iter().all(valid_id) || !good_hash(sha) || size == 0 {
         return None;
     }
     let meta = &asset["metadata"];
@@ -183,6 +202,7 @@ fn entry(asset: &Value, api: &Url) -> Option<Value> {
 fn load_entries(api: &Url) -> Result<Vec<Value>, String> {
     let client = client()?;
     let mut entries = Vec::new();
+    let mut cursors = HashSet::new();
     let mut cursor = String::new();
     loop {
         let mut url = endpoint(api, &["assets"]);
@@ -201,7 +221,7 @@ fn load_entries(api: &Url) -> Result<Vec<Value>, String> {
         if next.is_empty() {
             return Ok(entries);
         }
-        if next == cursor {
+        if !cursors.insert(next.to_owned()) {
             return Err("Invalid Community catalog cursor".into());
         }
         cursor = next.to_owned();
@@ -295,6 +315,7 @@ pub fn catalog(root: &Path, prefer_remote: bool) -> Option<Value> {
 
 /// Tells the service a download failed, so it rechecks the source within the hour.
 /// Runs in the background and never affects the install result.
+/// Reports need a signed-in account; without one nothing is sent.
 pub fn report_failure(root: &Path, entry: &Value) {
     let Ok(api) = public_url(&api_setting(root)) else {
         return;
@@ -304,8 +325,9 @@ pub fn report_failure(root: &Path, entry: &Value) {
         &["files", field(entry, "community_file_id"), "report"],
     );
     std::thread::spawn(move || {
-        if let Ok(client) = client() {
-            let _ = client.post(url).send();
+        let token = tauri::async_runtime::block_on(crate::community_account::signed_in_token());
+        if let (Some(token), Ok(client)) = (token, client()) {
+            let _ = client.post(url).bearer_auth(token).send();
         }
     });
 }

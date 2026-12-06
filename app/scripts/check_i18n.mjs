@@ -187,6 +187,12 @@ const DYNAMIC_PREFIXES = [
   "extras.items.",
   "extras.baseModels.", // ExtrasPanel resolves labels from base-package names.
   "settings.tabs.",
+  // Community report reasons and review page labels, keyed by server values.
+  "community.reason.",
+  "review.area.",
+  "review.state.",
+  "review.operation.",
+  "review.badge.",
   "s.annot.issue.",
   // TRM UI 组件库的文案（随 app/src/trm 整段同步），本产品没用到的组件也保留原样。
   "ui.",

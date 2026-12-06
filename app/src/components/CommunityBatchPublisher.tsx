@@ -15,6 +15,10 @@ import { Pager } from "./Pager";
 import { joinClauses } from "../lib/text";
 import type { CommunityAccount } from "./CommunityActions";
 
+/** Account limits that end a batch run; the rest of the rows stay queued. */
+const limitCodes = ["pending_submissions_limit", "upload_bytes_limit", "unattached_uploads_limit"];
+const stopCodes = ["rate_limited", "unauthorized", ...limitCodes];
+
 const steps = ["source", "details", "preview"] as const;
 const pageSize = 10;
 const previewPageSize = 6;
@@ -208,7 +212,7 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
             items.push(pending);
             target.set(pending.key, id);
           } catch (cause) {
-            if (typeof cause === "object" && cause && "code" in cause && ["rate_limited", "unauthorized"].includes(String(cause.code))) throw cause;
+            if (typeof cause === "object" && cause && "code" in cause && stopCodes.includes(String(cause.code))) throw cause;
             snapshot = { ...snapshot, rows: { ...snapshot.rows, [id]: { draft: item.draft, error: publicationError(cause, "submit") } } };
           }
         }
@@ -236,6 +240,12 @@ export function CommunityBatchPublisher({ auth, sourceLink = "", onBack, onSubmi
         setSubmitProgress(Object.values(snapshot.rows).filter((item) => item.submitted).length);
         if (results.items.some((item) => item.error?.code === "rate_limited")) {
           setError(errorWithTitle(t("publication.retryQueued"), "publication.retryQueued", "store"));
+          break;
+        }
+        // Account limits do not clear within this run, so the remaining rows wait.
+        const limit = results.items.find((item) => limitCodes.includes(item.error?.code ?? ""));
+        if (limit) {
+          setError(publicationError(limit.error, "submit"));
           break;
         }
       }

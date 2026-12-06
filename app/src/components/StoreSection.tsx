@@ -31,7 +31,7 @@ import { Select, Toggle } from "./controls";
 import { SegmentControl } from "./SegmentControl";
 import { Pager } from "./Pager";
 import { CatalogTransition } from "./CatalogTransition";
-import { CatalogCover, Collapse, SearchBox, useDir, useMenu, type MenuItem } from "trm-ui";
+import { Avatar, CatalogCover, Collapse, SearchBox, useDir, useMenu, type MenuItem } from "trm-ui";
 import { resolveCover, useCoverCache } from "../lib/cover";
 import { t, getTLocale } from "../i18n/t";
 import {
@@ -141,9 +141,11 @@ type Props = {
   onOpenModel?: (id: string, title: string, versionId?: string) => void;
   assetId?: string;
   detail?: boolean;
+  /** The owner's avatar on the detail page, shown when the voice is credited to the owner. */
+  authorAvatar?: string;
 };
 
-export function StoreSection({ reloadToken, onInstalled, onAuthor, onOpenModel, assetId, detail }: Props) {
+export function StoreSection({ reloadToken, onInstalled, onAuthor, onOpenModel, assetId, detail, authorAvatar }: Props) {
   const { locale } = useI18n();
   const [cat, setCat] = useState<StoreCatalog | null>(null);
   const [loading, setLoading] = useState(false);
@@ -513,7 +515,7 @@ export function StoreSection({ reloadToken, onInstalled, onAuthor, onOpenModel, 
   if (detail) {
     const model = list[0];
     return <>
-      {model ? <VoiceCard {...cardProps(model)} detail /> : <Empty loading={loading || !cat} unpublished={false} />}
+      {model ? <VoiceCard {...cardProps(model)} detail authorAvatar={authorAvatar} /> : <Empty loading={loading || !cat} unpublished={false} />}
     </>;
   }
 
@@ -854,6 +856,7 @@ function VoiceCard({
   onAuthor,
   onOpenModel,
   detail,
+  authorAvatar,
 }: {
   v: StoreVoice;
   busy: boolean;
@@ -872,6 +875,7 @@ function VoiceCard({
   onAuthor?: () => void;
   onOpenModel?: () => void;
   detail?: boolean;
+  authorAvatar?: string;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const lastMove = useRef({ at: 0, done: -1 });
@@ -1013,9 +1017,12 @@ function VoiceCard({
       <div className="grid items-start gap-6 sm:grid-cols-[minmax(220px,320px)_minmax(0,1fr)]">
         <div>{cover}</div>
         <div className="min-w-0 space-y-3 pt-1">
-          {author && (onAuthor
-            ? <Btn text onClick={onAuthor}>{author}</Btn>
-            : <p className="m-0 text-[15px] font-semibold">{author}</p>)}
+          {author && <div className="flex items-center gap-2">
+            {v.community_author_id && <Avatar name={author} src={authorAvatar} size={24} />}
+            {onAuthor
+              ? <Btn text onClick={onAuthor}>{author}</Btn>
+              : <p className="m-0 text-[15px] font-semibold">{author}</p>}
+          </div>}
           {meta && <p className="m-0 break-words text-[13px] text-[var(--help)]">{meta}</p>}
           {otherNames.length ? <p className="m-0 break-words text-[13px] text-[var(--help)]">{t("store.otherNames", { v0: formatLocalizedList(otherNames, loc) })}</p> : null}
           {v.description && <p className="m-0 whitespace-pre-wrap break-words text-[15px]">{v.description}</p>}

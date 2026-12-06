@@ -49,8 +49,15 @@ afterEach(() => {
   Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
 });
 
+/** The visible label, without decorative parts such as the avatar letter. */
+function labelOf(node: Element) {
+  const copy = node.cloneNode(true) as Element;
+  copy.querySelectorAll("[aria-hidden]").forEach((part) => part.remove());
+  return copy.textContent?.trim();
+}
+
 function button(label: string, scope: HTMLElement = host) {
-  const result = [...scope.querySelectorAll("button")].find(node => node.textContent?.trim() === label);
+  const result = [...scope.querySelectorAll("button")].find(node => labelOf(node) === label);
   if (!result) throw new Error("Missing button " + label);
   return result;
 }
@@ -58,7 +65,7 @@ function button(label: string, scope: HTMLElement = host) {
 it("keeps Publish and account before Refresh and replaces Sign in after authentication", async () => {
   await act(async () => root.render(<I18nProvider><NoticeProvider><PlazaPage feed={feed} /></NoticeProvider></I18nProvider>));
   const toolbar = button("Refresh").parentElement!;
-  const labels = () => [...toolbar.querySelectorAll("button")].map(node => node.textContent?.trim());
+  const labels = () => [...toolbar.querySelectorAll("button")].map(node => labelOf(node));
   expect(labels()).toEqual(["Publish", "Sign in", "Refresh"]);
   await act(async () => button("Sign in").click());
   expect(invoke).toHaveBeenCalledWith("community_account_sign_in");

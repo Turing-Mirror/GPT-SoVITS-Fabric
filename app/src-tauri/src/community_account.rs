@@ -116,8 +116,7 @@ impl CredentialStore for KeyringStore {
     }
 }
 fn issuer() -> ApiResult<String> {
-    let base = std::env::var("TRM_ACCOUNT_URL")
-        .unwrap_or_else(|_| "https://account.turingmirror.com".into());
+    let base = crate::community_catalog::account_setting();
     let url = url::Url::parse(&base).map_err(ApiError::invalid)?;
     if url.scheme() != "https"
         && !(cfg!(debug_assertions)
@@ -144,7 +143,10 @@ fn issuer() -> ApiResult<String> {
 }
 fn resolve_client_id(env_override: Option<&str>, allow_override: bool) -> String {
     if allow_override {
-        if let Some(value) = env_override.map(str::trim).filter(|value| !value.is_empty()) {
+        if let Some(value) = env_override
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
             return value.to_owned();
         }
     }
@@ -241,6 +243,7 @@ fn clear_store_entries(
 }
 fn http() -> ApiResult<reqwest::Client> {
     reqwest::Client::builder()
+        .user_agent(crate::community_catalog::USER_AGENT)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(30))
         .build()
@@ -526,6 +529,18 @@ async fn sign_in(app: tauri::AppHandle) -> ApiResult {
         if CANCEL.load(Ordering::Acquire) {
             return Err(ApiError::canceled());
         }
+        // Revoke the old shared-client sign-in on the server too, not only locally.
+        if active_client_id != LEGACY_CLIENT_ID {
+            if let Ok(Some(raw)) = KeyringStore.get(&entry_key(&issuer, LEGACY_CLIENT_ID)) {
+                if let Ok(legacy) = parse_saved(&raw, LEGACY_CLIENT_ID) {
+                    if let Err(reason) =
+                        revoke_refresh(&issuer, &legacy.refresh, LEGACY_CLIENT_ID).await
+                    {
+                        crate::logging::shell_log!("Legacy sign-in revocation failed ({reason})");
+                    }
+                }
+            }
+        }
         save_signed_in_session(
             &KeyringStore,
             &Saved {
@@ -596,17 +611,34 @@ pub(crate) async fn access_token() -> ApiResult<String> {
         return Ok(session.access.clone());
     }
     let status = refresh_session(issuer()?, &mut cached).await?;
+    if let Some(session) = cached
+        .as_ref()
+        .filter(|session| session.expires > std::time::Instant::now())
+    {
+        return Ok(session.access.clone());
+    }
     if status["offline"] == true {
         return Err(ApiError::new(
             "unavailable",
             crate::i18n::t("s.accountUnavailable"),
         ));
     }
-    cached
-        .as_ref()
-        .filter(|session| session.expires > std::time::Instant::now())
-        .map(|session| session.access.clone())
-        .ok_or_else(|| ApiError::new("auth_required", crate::i18n::t("s.accountSignInRequired")))
+    Err(ApiError::new(
+        "auth_required",
+        crate::i18n::t("s.accountSignInRequired"),
+    ))
+}
+
+/// The access token when an account is signed in, or None without one or offline.
+pub(crate) async fn signed_in_token() -> Option<String> {
+    access_token().await.ok()
+}
+
+/// Called after the Community rejected the cached token: the next request refreshes it.
+pub(crate) async fn expire_access_token() {
+    if let Some(session) = cache().lock().await.as_mut() {
+        session.expires = std::time::Instant::now();
+    }
 }
 
 async fn refresh_session(issuer: String, cached: &mut Option<Session>) -> ApiResult {
@@ -636,8 +668,11 @@ async fn refresh_session_with_store(
         Ok(value) => value,
         Err(_) => return Ok(json!({"profile":saved.profile,"offline":true})),
     };
-    let client =
-        CoreClient::from_provider_metadata(metadata, ClientId::new(session_client_id.clone()), None);
+    let client = CoreClient::from_provider_metadata(
+        metadata,
+        ClientId::new(session_client_id.clone()),
+        None,
+    );
     let token = match client
         .exchange_refresh_token(&RefreshToken::new(saved.refresh.clone()))
         .map_err(|_| ApiError::new("account_unavailable", i18n::t("s.accountRefreshFailed")))?
@@ -670,6 +705,13 @@ async fn refresh_session_with_store(
         .await;
     let current = profile_after_user_info(&saved.profile, info)?;
     if current["offline"] == true {
+        // The refresh token was already rotated; keep its access token so the next call
+        // does not rotate again. The profile is checked again on the next status read.
+        let mut session = Session::new(saved.profile.clone(), &token);
+        session.checked = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(61))
+            .unwrap_or(session.checked);
+        *cached = Some(session);
         return Ok(current);
     }
     saved.profile = current["profile"].clone();

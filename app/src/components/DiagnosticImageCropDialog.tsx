@@ -1,4 +1,4 @@
-// Local adapter of TRM-UI ef9c889 ImageCropDialog; only the error renderer differs.
+// Local adapter of TRM-UI 4b046ad ImageCropDialog; only the error renderer differs.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "trm-ui";
 import { useModalKeys, usePageActive, ModalLayer, useLeaving } from "../trm";
@@ -14,7 +14,9 @@ export function coverSize(width: number, height: number): [number, number] {
 }
 
 
-type Ratio = "4:3" | "1:1" | "free";
+export type CropRatio = "4:3" | "1:1" | "free";
+type Ratio = CropRatio;
+const ALL_RATIOS: Ratio[] = ["4:3", "1:1", "free"];
 
 const RATIO_PAIRS: Record<Exclude<Ratio, "free">, [number, number]> = {
   "4:3": [4, 3],
@@ -57,12 +59,14 @@ export type ImageCropDialogProps = {
   loadInitialImage?: () => Promise<string>;
   /** Maximum decoded JPEG size in bytes. Defaults to 1 MiB (1048576). */
   maxBytes?: number;
+  /** Selectable crop ratios; the first is the initial one. A single ratio hides the choice. */
+  ratios?: CropRatio[];
   onClose: () => void;
   /** Save the full-resolution JPEG. The caller owns persistence and completion. */
   onSave: (dataUrl: string) => Promise<void>;
 };
 
-export function ImageCropDialog({ name, pickImage, loadInitialImage, maxBytes = DEFAULT_MAX_BYTES, onClose, onSave }: ImageCropDialogProps) {
+export function ImageCropDialog({ name, pickImage, loadInitialImage, maxBytes = DEFAULT_MAX_BYTES, ratios = ALL_RATIOS, onClose, onSave }: ImageCropDialogProps) {
   const { t: uiText } = useI18n();
   const active = usePageActive();
   const leaving = useLeaving();
@@ -73,7 +77,7 @@ export function ImageCropDialog({ name, pickImage, loadInitialImage, maxBytes = 
   const dragCleanup = useRef<(() => void) | null>(null);
   const [picking, setPicking] = useState(false);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [ratio, setRatio] = useState<Ratio>("4:3");
+  const [ratio, setRatio] = useState<Ratio>(ratios[0]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [outputSize, setOutputSize] = useState("");
@@ -90,7 +94,7 @@ export function ImageCropDialog({ name, pickImage, loadInitialImage, maxBytes = 
   // 变换与选区放 ref 里：拖动是每帧的事，不该牵着 React 重渲染。
   const tf = useRef({ scale: 1, ox: 0, oy: 0 });
   const crop = useRef({ x: 0, y: 0, w: 0, h: 0 });
-  const ratioRef = useRef<Ratio>("4:3");
+  const ratioRef = useRef<Ratio>(ratios[0]);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   const clampCrop = useCallback(() => {
@@ -526,16 +530,18 @@ export function ImageCropDialog({ name, pickImage, loadInitialImage, maxBytes = 
                       {uiText("ui.crop.zoom100")}
                     </Btn>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12.5px] text-[var(--meta)]">
-                      {uiText("ui.crop.ratioLabel")}
-                    </span>
-                    {(["4:3", "1:1", "free"] as Ratio[]).map((r) => (
-                      <Btn disabled={busy || picking} key={r} on={ratio === r} onClick={() => changeRatio(r)}>
-                        {r === "free" ? uiText("ui.crop.free") : r}
-                      </Btn>
-                    ))}
-                  </div>
+                  {ratios.length > 1 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12.5px] text-[var(--meta)]">
+                        {uiText("ui.crop.ratioLabel")}
+                      </span>
+                      {ratios.map((r) => (
+                        <Btn disabled={busy || picking} key={r} on={ratio === r} onClick={() => changeRatio(r)}>
+                          {r === "free" ? uiText("ui.crop.free") : r}
+                        </Btn>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
