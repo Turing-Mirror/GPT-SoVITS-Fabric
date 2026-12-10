@@ -709,7 +709,7 @@ pub fn run_provision(
         }
 
         emit_progress(&app, "catalog", 0, 1, &crate::i18n::t("s.bd45f9d523"));
-        let spec = catalog::resolve_runtime_spec(&var, true)?;
+        let spec = catalog::resolve_runtime_spec_for_download(&var)?;
         let part = &spec.part;
         if part.urls.is_empty() {
             return Err(crate::i18n::t("s.33d04e20c0"));

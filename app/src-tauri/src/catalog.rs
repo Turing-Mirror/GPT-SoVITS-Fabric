@@ -67,10 +67,9 @@ fn default_channel() -> &'static str {
 ///
 /// **两个变体的 sha 都是空的，这是有意的。** Runtime 由 `scripts/build_runtime.py`
 /// 构建，真值只写进发布仓 `catalog/sources.json` 编译出的清单；这里的兜底只
-/// 保证 spec 结构合法、ModelScope 地址可解析。sha 留空 —— `run_provision` 那道 64 位
-/// 十六进制校验会拒绝安装，用户看到的是「校验信息缺失」，而不是装完一个
-/// 来路不明的包。**带着一个真 sha 的兜底一旦和发布仓不同步，校验照样通过，
-/// 装进来的却可能是旧包。**
+/// 保证 spec 结构合法、ModelScope 地址可解析，供状态页显示。下载走
+/// `resolve_runtime_spec_for_download`，官网清单读不到时直接报网络错误。
+/// **带着一个真 sha 的兜底一旦和发布仓不同步，校验照样通过，装进来的却可能是旧包。**
 fn fallback_blob(variant: &str) -> Value {
     let (label, version, size, sha, name, channel, revision) = match variant {
         "cpu" => (
@@ -422,51 +421,65 @@ pub fn parse_spec(variant: &str, data: &Value) -> RuntimeSpec {
 
 /// Remote catalog wins; embedded fallback if offline.
 pub fn resolve_runtime_spec(variant: &str, prefer_remote: bool) -> Result<RuntimeSpec, String> {
+    let remote = if prefer_remote {
+        fetch_remote_catalog_cached(20).ok()
+    } else {
+        None
+    };
+    Ok(merge_runtime_spec(variant, remote.as_ref()))
+}
+
+/// The embedded fallback has no sha256 and cannot be downloaded, so a download
+/// reports the catalog's network error instead of falling back.
+pub fn resolve_runtime_spec_for_download(variant: &str) -> Result<RuntimeSpec, String> {
+    let remote = fetch_remote_catalog_cached(20)?;
+    Ok(merge_runtime_spec(variant, Some(&remote)))
+}
+
+fn merge_runtime_spec(variant: &str, remote: Option<&Value>) -> RuntimeSpec {
     let mut data = serde_json::json!({
         "runtimes": {
             "nvidia": fallback_blob("nvidia"),
             "cpu": fallback_blob("cpu"),
         }
     });
-    if prefer_remote {
-        if let Ok(remote) = fetch_remote_catalog_cached(20) {
-            if let Some(rem_rt) = remote.get("runtimes").and_then(|v| v.as_object()) {
-                let mut merged = data
-                    .get("runtimes")
-                    .cloned()
-                    .unwrap_or_else(|| serde_json::json!({}));
-                if let Some(m) = merged.as_object_mut() {
-                    for (k, rem_blob) in rem_rt {
-                        if !rem_blob.is_object() {
-                            continue;
-                        }
-                        let base = m.get(k).cloned().unwrap_or_else(|| fallback_blob(k));
-                        let mut out = base;
-                        if let (Some(bo), Some(ro)) = (out.as_object_mut(), rem_blob.as_object()) {
-                            for (rk, rv) in ro {
-                                if rv.is_null() {
-                                    continue;
-                                }
-                                if rk == "parts" {
-                                    if rv.as_array().map(|a| !a.is_empty()).unwrap_or(false) {
-                                        bo.insert(rk.clone(), rv.clone());
-                                    }
-                                } else if !(rv.is_string() && rv.as_str() == Some("")) {
+    if let Some(remote) = remote {
+        if let Some(rem_rt) = remote.get("runtimes").and_then(|v| v.as_object()) {
+            let mut merged = data
+                .get("runtimes")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            if let Some(m) = merged.as_object_mut() {
+                for (k, rem_blob) in rem_rt {
+                    if !rem_blob.is_object() {
+                        continue;
+                    }
+                    let base = m.get(k).cloned().unwrap_or_else(|| fallback_blob(k));
+                    let mut out = base;
+                    if let (Some(bo), Some(ro)) = (out.as_object_mut(), rem_blob.as_object()) {
+                        for (rk, rv) in ro {
+                            if rv.is_null() {
+                                continue;
+                            }
+                            if rk == "parts" {
+                                if rv.as_array().map(|a| !a.is_empty()).unwrap_or(false) {
                                     bo.insert(rk.clone(), rv.clone());
                                 }
+                            } else if !(rv.is_string() && rv.as_str() == Some("")) {
+                                bo.insert(rk.clone(), rv.clone());
                             }
                         }
-                        m.insert(k.clone(), out);
                     }
+                    m.insert(k.clone(), out);
                 }
-                data["runtimes"] = merged;
             }
-            if let Some(tag) = remote.get("runtime_release_tag") {
-                data["runtime_release_tag"] = tag.clone();
-            }
+            data["runtimes"] = merged;
+        }
+        if let Some(tag) = remote.get("runtime_release_tag") {
+            data["runtime_release_tag"] = tag.clone();
         }
     }
-    Ok(parse_spec(variant, &data))
+    parse_spec(variant, &data)
 }
 
 #[cfg(test)]
@@ -521,6 +534,16 @@ mod tests {
             assert_eq!(part.sha256, sha);
             assert_eq!(part.size_bytes, 12);
         }
+    }
+
+    #[test]
+    fn runtime_sha_comes_only_from_the_remote_catalog() {
+        let sha = "c".repeat(64);
+        let remote = serde_json::json!({"runtimes": {"nvidia": {
+            "parts": [{"name": "runtime.tar", "sha256": sha, "urls": [RUNTIME_MIRROR]}]
+        }}});
+        assert_eq!(merge_runtime_spec("nvidia", Some(&remote)).part.sha256, sha);
+        assert!(merge_runtime_spec("nvidia", None).part.sha256.is_empty());
     }
 
     #[test]
@@ -622,10 +645,6 @@ mod tests {
         assert_eq!(spec.variant, "cpu");
         assert_eq!(spec.part.sha256.len(), 0);
         assert!(spec.part.name.starts_with("runtime-cpu"));
-        assert!(spec
-            .part
-            .urls
-            .iter()
-            .all(|u| u.starts_with(RUNTIME_MIRROR)));
+        assert!(spec.part.urls.iter().all(|u| u.starts_with(RUNTIME_MIRROR)));
     }
 }
