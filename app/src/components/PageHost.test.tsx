@@ -54,10 +54,10 @@ it("keeps Community mounted and restores the same scroll and form after changing
   const container = document.createElement("div");
   const root = createRoot(container);
   const render = (page: PageId) => act(() => root.render(
-    <PageHost page={page}>{id => id === "plaza" ? <input aria-label="Community search" /> : <button>Home</button>}</PageHost>,
+    <PageHost page={page}>{id => id === "community" ? <input aria-label="Community search" /> : <button>Home</button>}</PageHost>,
   ));
   try {
-    render("plaza");
+    render("community");
     const initialPane = container.querySelector<HTMLElement>("[data-page-scroll]")!;
     const field = initialPane.querySelector("input")!;
     field.value = "Yuuka";
@@ -67,7 +67,7 @@ it("keeps Community mounted and restores the same scroll and form after changing
     expect(initialPane.inert).toBe(true);
     expect(initialPane.querySelector("input")).toBe(field);
     initialPane.scrollTop = 0;
-    render("plaza");
+    render("community");
     expect(container.querySelector("[data-page-scroll]")).toBe(initialPane);
     expect(field.value).toBe("Yuuka");
     expect(initialPane.scrollTop).toBe(130);

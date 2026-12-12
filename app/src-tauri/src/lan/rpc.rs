@@ -30,7 +30,7 @@ pub const READ_COMMANDS: &[&str] = &[
     "store_staged",
     "community_links",
     "cover_resolve_many",
-    "plaza_fetch",
+    "changelog_fetch",
 ];
 pub const WRITE_COMMANDS: &[&str] = &[
     "lan_config_set",
@@ -936,7 +936,7 @@ fn annotation_command(c: &Command) -> Result<Option<Value>> {
     Ok(Some(value))
 }
 
-/// Downloads, the character store and the plaza feed. `None` when the command belongs to another group.
+/// Downloads, the character store and the release notes. `None` when the command belongs to another group.
 fn catalog_command(c: &Command) -> Result<Option<Value>> {
     use crate::store;
     let Command { cmd, args, .. } = *c;
@@ -978,10 +978,8 @@ fn catalog_command(c: &Command) -> Result<Option<Value>> {
                 store::install_staged(app()?.clone(), root.clone(), entry).map_err(failure)?
             }
         }
-        "plaza_fetch" => {
-            let app = app()?;
-            use tauri::Manager;
-            tauri::async_runtime::block_on(crate::plaza_fetch(app.state())).map_err(|e| Error {
+        "changelog_fetch" => {
+            tauri::async_runtime::block_on(crate::changelog_fetch()).map_err(|e| Error {
                 code: "command_failed".into(),
                 message: Some(e.message),
                 diagnostic: Some(json!(e.diagnostic)),

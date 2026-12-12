@@ -18,7 +18,7 @@ type Action = {
   run: () => void;
 };
 
-/** 去主窗口广场的下载区，带上分组筛选。工具窗里也管用（会把主窗口叫到前面）。 */
+/** 去主窗口社区页的下载区，带上分组筛选。工具窗里也管用（会把主窗口叫到前面）。 */
 function toDownloads(reason: string, filter: ExtrasFilter): () => void {
   return () => openDownloadModels({ reason, filter });
 }
@@ -31,7 +31,7 @@ function toHelp(section: string): () => void {
 }
 
 const CODE_ACTIONS: Record<string, Action> = {
-  // 引擎底模缺件：都住在广场的「下载模型」区，引擎资源那组就在最上面，
+  // 引擎底模缺件：都住在社区页的「下载模型」区，引擎资源那组就在最上面，
   // 不带筛选词。
   "train.bert_missing": {
     labelKey: "s.errActDownload",

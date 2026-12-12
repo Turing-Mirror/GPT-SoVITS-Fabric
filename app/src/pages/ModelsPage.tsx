@@ -9,12 +9,10 @@ import { Field, Select } from "../components/controls";
 import { remoteCovers, roleCoverSrc, useCoverCache } from "../lib/cover";
 import { invoke } from "../lib/invoke";
 import { CropCoverDialog } from "../components/CropCoverDialog";
-import { AdBanner } from "../components/AdBanner";
 import { Modal } from "../components/Modal";
 import { Leave } from "../components/Presence";
 import { CatalogTransition } from "../components/CatalogTransition";
 import { FlowList, Pager, SearchBox, Tag, useDir, useMenu, usePaged, type MenuItem } from "../trm";
-import type { PlazaItem } from "../lib/plaza";
 import { ModelCard } from "../components/ModelCard";
 import { RoleAssetsDialog } from "../components/RoleAssetsDialog";
 import { MODEL_GRID_CLASS, useModelGrid } from "../hooks/useModelGrid";
@@ -57,14 +55,11 @@ type Sort = "name" | "refs";
 const refCount = (r: Role) => (r.lists ?? []).reduce((n, l) => n + (l.rows?.length ?? 0), 0);
 
 export function ModelsPage({
-  onOpenPlaza,
-  banner,
+  onOpenCommunityPage,
   active = true,
 }: {
-  onOpenPlaza?: () => void;
+  onOpenCommunityPage?: () => void;
   active?: boolean;
-  /** 广场投放到本页的那一条（`plaza::pick_models_banner`，至多一条且必须可关）。 */
-  banner?: PlazaItem | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -204,7 +199,7 @@ export function ModelsPage({
         title={t("library.title")}
         actions={
           <>
-            <Btn onClick={() => onOpenPlaza?.()}>{t("library.goPlaza")}</Btn>
+            <Btn onClick={() => onOpenCommunityPage?.()}>{t("library.goCommunity")}</Btn>
             <Btn onClick={() => goTo("train")}>{t("library.goTrain")}</Btn>
             {roles.length > 0 && <Btn onClick={() => { setExportInstance((n) => n + 1); setExportOpen(true); }}>{t("publication.exportPacks")}</Btn>}
             <Btn disabled={busy} onClick={() => (isTauri() ? setImportingWeights(true) : setMsg(t("library.demoImport")))}>
@@ -228,7 +223,6 @@ export function ModelsPage({
         />
       ) : null}</Leave>
       <ExportCharacterPackages key={exportInstance} open={active && exportOpen} roles={roles} onClose={() => setExportOpen(false)} />
-      <AdBanner banner={banner ?? null} />
 
       <Block
         title={t("library.listTitle")}

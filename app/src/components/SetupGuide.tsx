@@ -5,7 +5,7 @@ import { Btn } from "./ui";
 import { t } from "../i18n/t";
 import { setConfig } from "../lib/config";
 import { issueLink, qqGroupLink } from "../lib/links";
-import { openExternal } from "../lib/plaza";
+import { openExternal } from "../lib/external";
 import type { PageId } from "../lib/nav";
 
 /**
@@ -84,7 +84,7 @@ export function SetupGuide({ open, step, onStep, onMinimize, onFinish, onNavigat
       done: !!st.voice,
       body: (
         <StepBody lead={t("guide.role.body")} done={st.voice ? t("guide.role.done") : undefined}>
-          <Btn primary={!st.voice} onClick={() => away("plaza")}>{t("guide.role.plaza")}</Btn>
+          <Btn primary={!st.voice} onClick={() => away("community")}>{t("guide.role.community")}</Btn>
           <Btn onClick={() => away("models")}>{t("guide.role.import")}</Btn>
           <Btn onClick={() => away("train")}>{t("guide.role.train")}</Btn>
         </StepBody>

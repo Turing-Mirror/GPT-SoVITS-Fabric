@@ -8,7 +8,7 @@
 
 首页最近合成使用紧凑白色条目，按可用宽度换行，只显示完整放得下的条目。首页不产生纵向滚动。切页时离场页面停止接收交互；配置写入按顺序执行，离开页面前提交待保存的更改，避免状态回退。
 
-“其他”页移除重复的“资源与高级”区域，模型下载集中在广场。训练数据页的“去除伴奏”与标注文件使用同样的面板结构。训练队列见 [训练队列 v1](training-queue-v1.md)。
+“其他”页移除重复的“资源与高级”区域，模型下载集中在社区页。训练数据页的“去除伴奏”与标注文件使用同样的面板结构。训练队列见 [训练队列 v1](training-queue-v1.md)。
 
 ## 本地角色
 
@@ -32,7 +32,7 @@
 
 ## 发布资源
 
-CNB 发布仓管理 `catalog/sources.json` 与生成的 `index.json`，另提供 `plaza.json`、`changelog.json`。大文件使用 Release 附件；Git 只存清单、文档和 SHA-256 校验文件。
+CNB 发布仓管理 `catalog/sources.json` 与生成的 `index.json`，另提供 `changelog.json`。大文件使用 Release 附件；Git 只存清单、文档和 SHA-256 校验文件。
 
 `GSV-engine-core` 包含五个基础资源包与三个 V5 权重；`GSV-runtime` 包含 NVIDIA 和 CPU 运行环境。人声分离资源复用 RVC Fabric 的公共发布附件。本地角色权重与语料不在此次公共资源发布中。
 

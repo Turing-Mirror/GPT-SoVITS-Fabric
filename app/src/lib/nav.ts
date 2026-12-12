@@ -1,4 +1,4 @@
-/** Navigation order — must match product shell (首页 广场 模型 设置 说明 其他). */
+/** Navigation order of the product shell. */
 
 import { tStatic } from "../i18n";
 
@@ -8,7 +8,7 @@ export type PageId =
   | "synth"
   | "annot"
   | "train"
-  | "plaza"
+  | "community"
   | "settings"
   | "help"
   | "more";
@@ -17,7 +17,6 @@ type NavDef = {
   id: PageId;
   /** i18n key under nav.* */
   labelKey: string;
-  badge?: boolean;
 };
 
 const NAV_DEFS: readonly NavDef[] = [
@@ -26,18 +25,17 @@ const NAV_DEFS: readonly NavDef[] = [
   { id: "synth", labelKey: "nav.synth" },
   { id: "annot", labelKey: "nav.annot" },
   { id: "train", labelKey: "nav.train" },
-  { id: "plaza", labelKey: "nav.plaza", badge: true },
+  { id: "community", labelKey: "nav.community" },
   { id: "settings", labelKey: "nav.settings" },
   { id: "help", labelKey: "nav.help" },
   { id: "more", labelKey: "nav.more" },
 ] as const;
 
 /** Resolved labels for the current static locale (call after locale is set). */
-export function navPages(): { id: PageId; label: string; badge?: boolean }[] {
+export function navPages(): { id: PageId; label: string }[] {
   return NAV_DEFS.map((p) => ({
     id: p.id,
     label: tStatic(p.labelKey),
-    ...(p.badge ? { badge: true as const } : {}),
   }));
 }
 
@@ -50,7 +48,6 @@ export const NAV_PAGES = NAV_DEFS.map((p) => ({
   get label() {
     return tStatic(p.labelKey);
   },
-  ...(p.badge ? { badge: true as const } : {}),
 }));
 
 /** Every page id, in navigation order. */

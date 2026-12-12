@@ -50,7 +50,8 @@ import {
   formatLocalizedList,
 } from "../lib/voiceDisplay";
 import { askConfirm } from "trm-ui/fabric";
-import { formatDate, openExternal } from "../lib/plaza";
+import { formatDate } from "../lib/changelog";
+import { openExternal } from "../lib/external";
 import { synthWithRole } from "../lib/intent";
 import { AuthorsDialog } from "./AuthorsDialog";
 import type { VoiceAuthor } from "../lib/voices";
@@ -109,9 +110,9 @@ function groupFocusKey(parent: string, group: string): string {
 }
 
 /**
- * 社区音色。原来是模型页上弹出来的一个对话框，现在是广场的第一块。
+ * 社区音色。原来是模型页上弹出来的一个对话框，现在是社区页的第一块。
  *
- * 换位置带来的真正变化是宽度：对话框最宽 720px，只放得下一列列表行；广场是
+ * 换位置带来的真正变化是宽度：对话框最宽 720px，只放得下一列列表行；社区页是
  * 整页，所以改成和模型页一样的封面网格 —— 默认窗口一行五个、一页三行。挑音色
  * 是看脸的事，一行文字加一个 56px 的小图标没法挑。
  *
@@ -129,9 +130,9 @@ const DEPARTMENTS_PER_PAGE = 8;
 
 type Props = {
   /**
-   * 外面（广场的「刷新」）每加一次这个数，就重新拉一次清单。
+   * 外面（社区页的「刷新」）每加一次这个数，就重新拉一次清单。
    *
-   * 广场只有一个刷新按钮，一次点击刷新全部内容 —— 音色清单、投放、更新日志。
+   * 社区页只有一个刷新按钮，一次点击刷新全部内容 —— 音色清单、公告、更新日志。
    * 用计数器而不是回调句柄：父组件不需要拿到子组件的方法，加一就行。
    */
   reloadToken: number;
@@ -164,7 +165,7 @@ export function StoreSection({ reloadToken, onInstalled, onAuthor, onOpenModel, 
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [cols, setCols] = useState(5);
-  // Jobs live in storeJobs so leaving the plaza does not drop an in-flight pack.
+  // Jobs live in storeJobs so leaving the community page does not drop an in-flight pack.
   const jobs = useStoreJobs();
   const running = jobs.running;
   const queued = jobs.queued;

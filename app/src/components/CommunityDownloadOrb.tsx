@@ -16,7 +16,7 @@ import { cancelStoreJob, storeJobLabel, useStoreJobs } from "../lib/storeJobs";
 type Props = {
   activePage: string;
   orbSlot?: number;
-  onOpenPlaza: () => void;
+  onOpenCommunityPage: () => void;
   onOpenDownloads: () => void;
 };
 
@@ -41,7 +41,7 @@ function jobItem(job: DownloadJob): DownloadListItem {
 export function CommunityDownloadOrb({
   activePage,
   orbSlot = 0,
-  onOpenPlaza,
+  onOpenCommunityPage,
   onOpenDownloads,
 }: Props) {
   useI18n();
@@ -75,8 +75,8 @@ export function CommunityDownloadOrb({
     if (!running && !failed && extras.jobs.length > 0) dismissFinished();
   }, [running, failed, extras.jobs.length]);
 
-  const offPlaza = activePage !== "plaza";
-  const open = offPlaza && items.length > 0;
+  const offCommunity = activePage !== "community";
+  const open = offCommunity && items.length > 0;
 
   const cancel = (id: string) => {
     if (id.startsWith(STORE_PREFIX)) cancelStoreJob(id.slice(STORE_PREFIX.length));
@@ -98,7 +98,7 @@ export function CommunityDownloadOrb({
       onOpenPage={() => {
         setMinimized(true);
         if (hasExtras) onOpenDownloads();
-        else onOpenPlaza();
+        else onOpenCommunityPage();
       }}
       slot={orbSlot}
     />

@@ -327,7 +327,8 @@ pub fn feature_for(command: &str) -> Feature {
         Feature::Download
     } else if command.starts_with("store_")
         || command.starts_with("community_")
-        || command.starts_with("plaza_")
+        || command.starts_with("changelog_")
+        || command.starts_with("announcements_")
     {
         Feature::Store
     } else if command.starts_with("role_")

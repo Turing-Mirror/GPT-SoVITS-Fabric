@@ -54,7 +54,7 @@ describe("roleCoverSrc", () => {
     expect(roleCoverSrc(role)).toBe("");
     expect(roleCoverSrc(role, { cache: { [REMOTE]: "" } })).toBe("");
     expect(roleCoverSrc(role, { cache: { [REMOTE]: REMOTE } })).toBe("");
-    // Store/plaza retain their existing direct fallback.
+    // Store and community covers retain their existing direct fallback.
     expect(resolveCover(REMOTE, {})).toBe(REMOTE);
   });
 });

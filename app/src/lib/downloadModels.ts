@@ -4,7 +4,7 @@
  * 合成与训练都依赖引擎底模组（cnhubert / roberta / s1v3 / v2ProPlus / sv /
  * g2pw）。缺了就打开「下载模型」：先补引擎资源，再允许下分离/训练附加包。
  *
- * - 合成台、训练台、分离窗：前置检查发现缺引擎资源 → 跳转广场「下载模型」
+ * - 合成台、训练台、分离窗：前置检查发现缺引擎资源 → 跳转社区页「下载模型」
  */
 
 import { invoke } from "./invoke";
@@ -34,16 +34,16 @@ export function registerDownloadModelsOpener(fn: ModelsOpener | null): void {
 }
 
 /**
- * 打开「广场 → 下载模型」。
+ * 打开「社区页 → 下载模型」。
  *
- * 主窗口里有注册好的 opener，直接跳广场。工具窗口（人声分离 / 标注管理）
- * 是独立的 webview，没有广场也没有 App —— 那边改成把主窗口叫到
+ * 主窗口里有注册好的 opener，直接跳社区页。工具窗口（人声分离 / 标注管理）
+ * 是独立的 webview，没有社区页也没有 App —— 那边改成把主窗口叫到
  * 前面再跳，而不是就地弹一个塞不下的框。
  */
 export async function openDownloadModels(opts?: OpenDownloadModelsOpts): Promise<void> {
   // 工具窗是独立 webview。以前只要模块里挂过 opener（或 hash 丢了误挂
-  // 整棵 App）就会在小窗里 setPage("plaza")，看起来像旧的「下载分离模型」
-  // 弹窗，主窗口广场根本没动。不是主窗就一律绕回主窗口。
+  // 整棵 App）就会在小窗里 setPage("community")，看起来像旧的「下载分离模型」
+  // 弹窗，主窗口社区页根本没动。不是主窗就一律绕回主窗口。
   let isMain = false;
   try {
     isMain = getCurrentWindow().label === "main";

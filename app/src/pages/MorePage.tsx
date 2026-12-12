@@ -6,7 +6,7 @@ import { invoke } from "../lib/invoke";
 import { Block, Btn, Group, ListItem, PageHead, PagePad } from "../components/ui";
 import { QrDialog } from "../components/QrDialog";
 import { MainGpuPicker, MAIN_GPU_AUTO, mainGpuTip } from "../components/MainGpuPicker";
-import { openExternal } from "../lib/plaza";
+import { openExternal } from "../lib/external";
 import { allLinks } from "../lib/links";
 import { tip } from "../lib/glossary";
 import type { EngineStatus, ProvisionStatus } from "../lib/engine";

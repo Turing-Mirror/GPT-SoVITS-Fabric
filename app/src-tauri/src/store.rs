@@ -225,7 +225,7 @@ fn parse_voice_entry(d: &Value, force_official: Option<bool>) -> Option<Value> {
         "official": official,
     });
     // 上面那张表是**白名单**：没列的字段一律丢掉。清单里的 `name_i18n` /
-    // `tag_i18n` / `description_i18n` 就是这么被吃掉的 —— 广场页拿不到译名，
+    // `tag_i18n` / `description_i18n` 就是这么被吃掉的 —— 社区页页拿不到译名，
     // 装到本地的 config.json 里更没有，于是英文界面下载 Chihaya Anon，
     // 模型页显示的还是「千早爱音」。
     //
@@ -306,7 +306,7 @@ fn safe_model_dir_name(name: &str) -> Result<String, String> {
 ///
 /// 判据必须和安装落点、以及合成台的扫描目录三者一致 —— 这里以前查的是
 /// `User_Data/models/<id>/` 下有没有 `.pth`，那是 RVC 音色的位置。装进
-/// characters 之后 models 下什么都没有，于是广场上每一张卡片都永远显示
+/// characters 之后 models 下什么都没有，于是社区页上每一张卡片都永远显示
 /// 「未安装」，用户会把同一个包反复装下来。
 ///
 /// 「装上了」的定义跟着 `characters::install_zip` 的硬校验走：两份权重齐全。
@@ -827,7 +827,7 @@ fn copy_i18n_fields(entry: &Value, extra: &mut Map<String, Value>) {
     }
 }
 
-/// `entry` 是清单里那条（广场下载时有，本地导入 zip 时没有）。它带着
+/// `entry` 是清单里那条（社区页下载时有，本地导入 zip 时没有）。它带着
 /// `name_i18n` 之类的多语言字段，装进本地 `config.json` 才能让模型页按当前
 /// 语言显示名字。
 #[allow(clippy::too_many_arguments)]
@@ -839,7 +839,7 @@ fn copy_i18n_fields(entry: &Value, extra: &mut Map<String, Value>) {
 /// 单位也不是一份权重而是一整个角色（`config.json` + `models/sovits.pth` +
 /// `models/gpt.ckpt` + `dataset/<id>.list` + `audios/`）。
 ///
-/// 后果是：用户在广场点安装、进度跑完、卡片显示「已安装」，回到合成台角色
+/// 后果是：用户在社区页点安装、进度跑完、卡片显示「已安装」，回到合成台角色
 /// 下拉依然是空的 —— 装是真装了，装进了一个引擎从来不看的目录。
 ///
 /// 现在统一走 `characters::install_zip`：那条路径的 zip-slip 防护、单条目与
@@ -1579,7 +1579,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// 广场装下来的角色，必须落在合成台扫的那个目录里。
+    /// 社区页装下来的角色，必须落在合成台扫的那个目录里。
     ///
     /// 这条以前是不成立的：`install_voice_pack_zip` 装到
     /// `User_Data/models/<id>/`，而 `synth::list_characters` 扫的是
@@ -1587,7 +1587,7 @@ mod tests {
     /// 合成台角色下拉依然是空的 —— 而且 `is_voice_installed` 查的也是
     /// models，所以卡片其实连「已安装」都显示不出来，用户会反复重装。
     #[test]
-    fn a_pack_from_the_plaza_lands_where_the_synth_page_looks() {
+    fn a_pack_from_the_community_lands_where_the_synth_page_looks() {
         use std::io::Write;
         use zip::write::SimpleFileOptions;
 

@@ -27,8 +27,8 @@ use crate::{catalog, download, extract, paths, ui_assets};
 ///
 /// 别改回手写字符串。1.3.1 就是这么翻的车：版本号 bump 改了 5 个地方，漏了
 /// 这一个，于是发出去的 1.3.1 对外自称 1.3.0 —— 「其他」页显示错、遥测把
-/// 一整批用户记成上一版、广场的版本定向全部落空。这几处都读 APP_VERSION：
-/// shell_version / telemetry::tick / plaza 定向 / 更新检查 / min_app_version。
+/// 一整批用户记成上一版、按版本投放的内容全部落空。这几处都读 APP_VERSION：
+/// shell_version / telemetry::tick / 公告版本范围 / 更新检查 / min_app_version。
 ///
 /// 现在它跟着 Cargo.toml 走，漏不掉。剩下四处手写的版本号（Cargo.toml、
 /// tauri.conf.json、package.json、Inno 的 .iss）由 tests/test_version_sync.py
@@ -154,7 +154,7 @@ fn applied_ui_version() -> String {
 /// 整包更新之后 exe 比界面新，这时要以 exe 为准 —— 整包里自带的 frontend
 /// 会把旧补丁覆盖掉，但如果没覆盖干净，也不能让旧的 tm_package.json 把
 /// 版本号拉回去。
-fn effective_version() -> String {
+pub(crate) fn effective_version() -> String {
     let ui = applied_ui_version();
     if !ui.is_empty() && compare_versions(APP_VERSION, &ui) < 0 {
         ui

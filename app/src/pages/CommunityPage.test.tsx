@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FLOW_MS, NoticeProvider } from "trm-ui";
 import { I18nProvider } from "../i18n";
 import { ensurePack } from "../trm/i18n/packs";
-import { PlazaPage } from "./PlazaPage";
+import { CommunityPage } from "./CommunityPage";
 import { setSubmissionsAccount } from "../lib/submissionsCache";
 import { editListingDraft, newDraft, newVersionDraft, prepareSubmission, type CatalogModel, type CommunityAsset, type Draft, type PublishedVersion } from "../lib/communityPublication";
 
@@ -14,7 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("../components/StoreSection", () => ({ StoreSection: () => null }));
 vi.mock("../components/ExtrasDialog", () => ({ ExtrasPanel: () => null }));
 
-const feed = { items: [], banner: null, changelog: [], errors: [], app_version: "", newest: "", unread: false };
+const changelog = { changelog: [], errors: [], app_version: "" };
 const guest = { signedIn: false, authorId: null, displayName: null, email: null, offline: false };
 const signedIn = { signedIn: true, authorId: "publisher", displayName: "Test publisher", email: "publisher@example.test", offline: false };
 const accountUrl = "https://account.example.test/";
@@ -63,7 +63,7 @@ function button(label: string, scope: HTMLElement = host) {
 }
 
 it("keeps Publish and account before Refresh and replaces Sign in after authentication", async () => {
-  await act(async () => root.render(<I18nProvider><NoticeProvider><PlazaPage feed={feed} /></NoticeProvider></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><CommunityPage changelog={changelog} announcements={[]} announcementsLoaded /></NoticeProvider></I18nProvider>));
   const toolbar = button("Refresh").parentElement!;
   const labels = () => [...toolbar.querySelectorAll("button")].map(node => labelOf(node));
   expect(labels()).toEqual(["Publish", "Sign in", "Refresh"]);
@@ -81,7 +81,7 @@ it("keeps Publish and account before Refresh and replaces Sign in after authenti
 });
 
 it("opens character publishing and My submissions in the signed-in desktop window", async () => {
-  await act(async () => root.render(<I18nProvider><NoticeProvider><PlazaPage feed={feed} /></NoticeProvider></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><CommunityPage changelog={changelog} announcements={[]} announcementsLoaded /></NoticeProvider></I18nProvider>));
   await act(async () => button("Sign in").click());
   await act(async () => button("Publish").click());
   const editor = host.querySelector<HTMLElement>('[data-trm-pane="publish"]')!;
@@ -154,7 +154,7 @@ it("keeps one published read across status switches and preserves results during
     await new Promise((resolve) => setTimeout(resolve, FLOW_MS + 25));
   });
 
-  await act(async () => root.render(<I18nProvider><NoticeProvider><PlazaPage feed={feed} /></NoticeProvider></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><CommunityPage changelog={changelog} announcements={[]} announcementsLoaded /></NoticeProvider></I18nProvider>));
   await act(async () => button("Test publisher").click());
   await act(async () => button("My submissions", document.querySelector<HTMLElement>('[role="menu"]:not([inert])')!).click());
   await settleSlide();
@@ -216,7 +216,7 @@ it("can jump straight to the last owned page and return from the public author p
     return {};
   });
   const settleSlide = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, FLOW_MS + 25)); });
-  await act(async () => root.render(<I18nProvider><NoticeProvider><PlazaPage feed={feed} /></NoticeProvider></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><CommunityPage changelog={changelog} announcements={[]} announcementsLoaded /></NoticeProvider></I18nProvider>));
   await act(async () => button(signedIn.displayName).click());
   await act(async () => button("My submissions", document.body).click());
   await settleSlide();
@@ -288,7 +288,7 @@ it("manages an owned model in My submissions and requires its updated ZIP for a 
     };
     return {};
   });
-  await act(async () => root.render(<I18nProvider><NoticeProvider><PlazaPage feed={feed} /></NoticeProvider></I18nProvider>));
+  await act(async () => root.render(<I18nProvider><NoticeProvider><CommunityPage changelog={changelog} announcements={[]} announcementsLoaded /></NoticeProvider></I18nProvider>));
   await act(async () => button("Test publisher").click());
   await act(async () => button("My submissions", document.body).click());
   await settleSlide();

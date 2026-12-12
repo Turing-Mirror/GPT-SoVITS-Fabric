@@ -7,7 +7,7 @@ import { SetupGuide } from "./SetupGuide";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-vi.mock("../lib/plaza", () => ({ openExternal: vi.fn() }));
+vi.mock("../lib/external", () => ({ openExternal: vi.fn() }));
 
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;

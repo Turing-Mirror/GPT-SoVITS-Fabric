@@ -153,7 +153,7 @@ export function commandFeature(command: string): Feature {
   if (command.startsWith("update_")) return "update";
   if (/^(provision|assets|vcredist)_/.test(command)) return "provision";
   if (/^extras?_/.test(command)) return "download";
-  if (/^(store|community|plaza)_/.test(command)) return "store";
+  if (/^(store|community|changelog|announcements)_/.test(command)) return "store";
   if (/^(role|character|publication|model_version)/.test(command)) return "importexport";
   if (/^(config|autostart|wallpaper)_/.test(command)) return "settings";
   if (/^(engine|legacy)_/.test(command)) return "enginestart";

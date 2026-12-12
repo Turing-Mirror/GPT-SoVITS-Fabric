@@ -43,7 +43,7 @@ The CUDA engine runs `Runtime\\pythonw.exe tools\\synth_worker.py --resident` ov
 - Index panel: bind / use / unbind `.index` (copied next to `.pth`)
 - Profiles: list / switch / save / import / export `.tmvp`
 - Import `.pth` / `.index` / `.zip`; delete / rename / promote legacy
-- Community voices live on the **Plaza** page (dual-source catalog, series zone,
+- Community voices live on the **Community** page (dual-source catalog, series zone,
   third-party disclaimer). Multi-connection download via shared `download.rs`
   (`DownloadKind::VoicePack`). Display names follow `name_i18n` + UI locale.
 
@@ -54,7 +54,7 @@ The CUDA engine runs `Runtime\\pythonw.exe tools\\synth_worker.py --resident` ov
   `User_Data/update_cache/runtime`, safe-extract to `Runtime/`, write
   `package_meta.json`. Progress events: `provision-progress`.
 - First-run UI: `LanguageGate` (locale) then `ProvisionGate` (Runtime + VB-Cable pack).
-- **engine-core** (hubert / rmvpe / ffmpeg) is **on-demand** via Plaza → 下载模型
+- **engine-core** (hubert / rmvpe / ffmpeg) is **on-demand** via Community → 下载模型
   (`assets_ensure_engine_core`), not part of the first Runtime gate.
 
 ### Shared downloader (`src-tauri/src/download.rs`)

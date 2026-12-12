@@ -1,7 +1,7 @@
 /**
- * Plaza voice downloads live here, not in StoreSection.
+ * Community voice downloads live here, not in StoreSection.
  *
- * PageHost unmounts the plaza as soon as you leave it. If the queue and the
+ * PageHost unmounts the community page as soon as you leave it. If the queue and the
  * in-flight invoke sit in that component, the UI forgets the job and the user
  * has to click Download again. Rust keeps transferring; this module keeps the
  * JS side of the same job until it finishes or the user cancels.

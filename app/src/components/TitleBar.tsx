@@ -29,7 +29,6 @@ function labelCap(widths: number[], target: number): number | null {
 type Props = {
   page: PageId;
   onPage: (id: PageId) => void;
-  plazaUnread?: boolean;
   compactNav?: boolean;
   /** 网页端手机布局：显示 44px 轻顶栏与当前页名。 */
   phone?: boolean;
@@ -40,7 +39,6 @@ type Props = {
 export function TitleBar({
   page,
   onPage,
-  plazaUnread = true,
   compactNav = false,
   phone = false,
   previewPage = null,
@@ -139,12 +137,6 @@ export function TitleBar({
           >
             {p.label}
           </span>
-          {"badge" in p && p.badge && plazaUnread ? (
-            <span
-              className="inline-block w-[5px] h-[5px] rounded-full bg-[var(--notify)] ml-1.5 align-middle animate-[pulse_2.4s_var(--ease)_infinite]"
-              aria-label={t("nav.newContent")}
-            />
-          ) : null}
         </span>
       ),
     };

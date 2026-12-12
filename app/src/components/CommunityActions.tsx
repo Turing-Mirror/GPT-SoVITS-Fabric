@@ -8,7 +8,7 @@ import { CommunityAvatarDialog, useAvatarPicker } from "./CommunityAvatarDialog"
 import { useErrorNoticeEffect } from "./ErrorNote";
 import { errorWithTitle } from "../lib/diagnostics";
 import { useI18n } from "../i18n";
-import { openExternal } from "../lib/plaza";
+import { openExternal } from "../lib/external";
 import { Btn } from "./ui";
 import { isDesktop } from "../lib/host";
 
@@ -36,8 +36,8 @@ export function useCommunityAccount() {
   const signedIn = Boolean(account?.signedIn);
   const authorId = account?.authorId;
 
-  // The reviewer role and avatar belong to the signed-in account; they reset when it changes.
-  // A failed read stays silent and is tried again when the plaza refreshes.
+  // The reviewer and announcer roles and the avatar belong to the signed-in account; they reset when it changes.
+  // A failed read stays silent and is tried again when the community page refreshes.
   useEffect(() => setPermissions(undefined), [signedIn, authorId]);
   useEffect(() => {
     if (!signedIn) return;
@@ -129,7 +129,7 @@ export function CommunityActions({ auth, onPublish, onSubmissions, onAuthor, onR
   }
   items.push({ id: "submissions", label: t("community.submissions"), onSelect: onSubmissions });
   if (account?.authorId) items.push({ id: "author", label: t("s.voiceLinkAuthor"), onSelect: onAuthor });
-  if (permissions?.reviewer) items.push({ id: "review", label: t("community.review"), onSelect: onReview });
+  if (permissions?.reviewer || permissions?.announcer) items.push({ id: "review", label: t("community.review"), onSelect: onReview });
   if (permissions) {
     items.push({
       id: "avatar", label: t(permissions.avatarId ? "community.changeAvatar" : "community.setAvatar"),

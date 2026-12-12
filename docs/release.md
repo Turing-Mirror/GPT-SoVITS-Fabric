@@ -54,4 +54,4 @@ python scripts/cnb_release.py --publish
 
 ## 5. 同步官网
 
-在官网仓库运行 `npm run sync:releases -- gpt-sovits-fabric X.Y.Z`，从本地发布仓同步完整 `index.json`、updater、更新日志和公告图片，构建后推送 `main`，Cloudflare Pages 自动部署。部署完成后确认 `https://www.turingmirror.com/releases/gpt-sovits-fabric/updater.json` 是新版本。
+在官网仓库运行 `npm run sync:releases -- gpt-sovits-fabric X.Y.Z`，从本地发布仓同步完整 `index.json`、updater 和更新日志，构建后推送 `main`，Cloudflare Pages 自动部署。部署完成后确认 `https://www.turingmirror.com/releases/gpt-sovits-fabric/updater.json` 是新版本。

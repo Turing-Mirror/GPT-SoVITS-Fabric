@@ -12,14 +12,17 @@ import { followLinks } from "./lib/links";
 import { QrDialog } from "./components/QrDialog";
 import { WebDialogHost } from "./components/WebDialog";
 import { NativeDialogHint } from "./components/NativeDialogHint";
-import { openExternal } from "./lib/plaza";
+import { openExternal } from "./lib/external";
 import { PageHost } from "./components/PageHost";
 import { ProvisionGate } from "./components/ProvisionGate";
 import { CommunityDownloadOrb } from "./components/CommunityDownloadOrb";
 import { LanguageGate } from "./components/LanguageGate";
 import { TitleBar } from "./components/TitleBar";
 import { useEngine } from "./hooks/useEngine";
-import { usePlaza } from "./hooks/usePlaza";
+import { useChangelog } from "./hooks/useChangelog";
+import { useAnnouncements } from "./hooks/useAnnouncements";
+import { AnnouncementDialog, AnnouncementNudge } from "./components/Announcements";
+import type { Announcement } from "./lib/announcements";
 import { forceKillEngine } from "./lib/engine";
 import { invoke } from "./lib/invoke";
 import { applyAppearance } from "./lib/appearance";
@@ -29,7 +32,7 @@ import { HelpPage } from "./pages/HelpPage";
 import { AnnotPage } from "./pages/AnnotPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { MorePage } from "./pages/MorePage";
-import { PlazaPage } from "./pages/PlazaPage";
+import { CommunityPage } from "./pages/CommunityPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SynthPage } from "./pages/SynthPage";
 import { TrainPage } from "./pages/TrainPage";
@@ -193,7 +196,11 @@ export default function App() {
       offs.forEach((f) => f());
     };
   }, []);
-  const plaza = usePlaza();
+  const changelog = useChangelog();
+  const announcements = useAnnouncements();
+  /** One important dialog and one notice per launch; the rest wait for the next start. */
+  const [announcementShown, setAnnouncementShown] = useState({ important: false, notice: false });
+  const [announcementDetail, setAnnouncementDetail] = useState<Announcement | null>(null);
   const { refreshProvision } = engine;
 
   // Telemetry consent: ask only after the user has actually got value out of
@@ -487,23 +494,22 @@ export default function App() {
     setHelpFocusNonce((n) => n + 1);
     setPage("help");
   }, [setPage]);
-  // 「下载模型」现在住在广场，「其他」页和工具入口都是跳过来。
+  // 「下载模型」在社区页，「其他」页和工具入口都是跳过来。
   //
   // 以前它是「其他」页上弹的一个框。同一件事在两个地方各有一份实现，改一个
   // 忘一个是迟早的；而且用户在弹框里下完东西，关掉之后回到的还是「其他」页，
   // 跟他刚做的事没有任何关系。
   const openDownloadModels = useCallback(
     (reason?: string, filter?: ExtrasFilter) => {
-      plaza.markSeen();
-      setPage("plaza");
+      setPage("community");
       setExtrasReason(reason || "");
       // 别在这儿收窄组别：清单里将来多一个类，这行会把它悄悄改成 "all"，
       // 跳过去落在哪个页签全凭运气。合法性由 ExtrasFilter 这个类型管。
       setExtrasFilter(filter || "all");
-      // 加一 = 「再滚一次」。广场很长，不滚过去用户看不见自己被带到哪了。
+      // 加一 = 「再滚一次」。社区页很长，不滚过去用户看不见自己被带到哪了。
       setScrollToDownloads((n) => n + 1);
     },
-    [plaza, setPage],
+    [setPage],
   );
 
   useEffect(() => {
@@ -518,7 +524,7 @@ export default function App() {
   }, [openDownloadModels]);
 
   // 工具窗口（人声分离 / 训练音色）点「下载模型」时发过来的。那边是独立的
-  // webview，没有广场可去，只能把主窗口叫到前面再让它跳。
+  // webview，没有社区页可去，只能把主窗口叫到前面再让它跳。
   useEffect(() => {
     let un: (() => void) | undefined;
     void listen<{ reason?: string; filter?: string }>(
@@ -561,14 +567,13 @@ export default function App() {
     });
     return () => un?.();
   }, [openHelp]);
-  // 进广场同时把小红点消掉 —— 和顶栏点「广场」是同一件事，不能只有一条路
-  // 清红点，否则从模型页进来的用户那个点永远亮着。
-  const openPlaza = useCallback(() => {
-    plaza.markSeen();
-    setPage("plaza");
-  }, [plaza, setPage]);
-  const { reload: plazaReload } = plaza;
-  const reloadPlaza = useCallback(() => void plazaReload(), [plazaReload]);
+  const openCommunityPage = useCallback(() => setPage("community"), [setPage]);
+  const { reload: changelogReload } = changelog;
+  const { reload: announcementsReload } = announcements;
+  const reloadCommunity = useCallback(() => {
+    void changelogReload();
+    void announcementsReload();
+  }, [changelogReload, announcementsReload]);
 
   useEffect(() => {
     let disposed = false;
@@ -594,11 +599,25 @@ export default function App() {
   const handlePageSelect = useCallback(
     (id: PageId) => {
       setDialPreview(null);
-      if (id === "plaza") plaza.markSeen();
       setPage(id);
     },
-    [plaza, setPage],
+    [setPage],
   );
+
+  const startupClear = langGateChecked && !showLangGate && !showProvision && !guide.open;
+  const unseenAnnouncements = announcements.items.filter((item) => !announcements.seen.has(item.id));
+  const importantAnnouncement = !announcementShown.important && startupClear
+    ? unseenAnnouncements.find((item) => item.level === "important") ?? null
+    : null;
+  const announcementDialog = announcementDetail ?? importantAnnouncement;
+  const noticeAnnouncement = !announcementShown.notice && !announcementDialog
+    ? unseenAnnouncements.find((item) => item.level === "notice") ?? null
+    : null;
+  const closeAnnouncement = (item: Announcement) => {
+    announcements.markSeen(item.id);
+    setAnnouncementShown((shown) => ({ ...shown, [item.level]: true }));
+    setAnnouncementDetail(null);
+  };
 
   return (
     // 根容器不铺底色：底色在 html 上，壁纸层夹在中间。这里再铺一层不透明的
@@ -607,7 +626,6 @@ export default function App() {
       <TitleBar
         page={page}
         onPage={handlePageSelect}
-        plazaUnread={plaza.unread}
         compactNav={compactNav}
         phone={layout.isPhone}
         previewPage={dialPreview}
@@ -634,7 +652,7 @@ export default function App() {
       <CommunityDownloadOrb
         activePage={page}
         orbSlot={showProvision && !showLangGate && provisionMinimized ? 1 : 0}
-        onOpenPlaza={openPlaza}
+        onOpenCommunityPage={openCommunityPage}
         onOpenDownloads={() => openDownloadModels()}
       />
 
@@ -646,12 +664,14 @@ export default function App() {
               return (
                 <HomePage onNavigate={setPage} active={page === "home"} />
               );
-            case "plaza":
+            case "community":
               return (
-                <PlazaPage
-                  feed={plaza.feed}
-                  loading={plaza.loading}
-                  onReload={reloadPlaza}
+                <CommunityPage
+                  changelog={changelog.feed}
+                  loading={changelog.loading}
+                  announcements={announcements.items}
+                  announcementsLoaded={announcements.loaded}
+                  onReload={reloadCommunity}
                   downloadReason={extrasReason}
                   extrasFilter={extrasFilter}
                   scrollToDownloads={scrollToDownloads}
@@ -659,7 +679,7 @@ export default function App() {
               );
             case "models":
               return (
-                <ModelsPage onOpenPlaza={openPlaza} banner={plaza.feed.banner} active={page === "models"} />
+                <ModelsPage onOpenCommunityPage={openCommunityPage} active={page === "models"} />
               );
             case "synth":
               return <SynthPage />;
@@ -818,6 +838,12 @@ export default function App() {
           onAccept={() => void acceptUpdate()}
           onDismiss={dismissUpdate}
         />
+      ) : noticeAnnouncement ? (
+        <AnnouncementNudge
+          item={noticeAnnouncement}
+          onDismiss={() => closeAnnouncement(noticeAnnouncement)}
+          onDetail={() => setAnnouncementDetail(noticeAnnouncement)}
+        />
       ) : askTelemetry ? (
         <Nudge
           title={t("s.b9feeeb3a8")}
@@ -864,7 +890,6 @@ export default function App() {
           items={navPages().map((p) => ({
             id: p.id,
             label: p.label,
-            badge: Boolean("badge" in p && p.badge && plaza.unread),
           }))}
           value={page}
           onPreview={setDialPreview}
@@ -878,6 +903,11 @@ export default function App() {
       <Leave>{qr ? (
         <QrDialog src={qr.src} label={qr.label} onClose={() => setQr(null)} />
       ) : null}</Leave>
+
+      <AnnouncementDialog
+        item={announcementDialog}
+        onClose={() => { if (announcementDialog) closeAnnouncement(announcementDialog); }}
+      />
 
       <WebDialogHost />
       <NativeDialogHint />
