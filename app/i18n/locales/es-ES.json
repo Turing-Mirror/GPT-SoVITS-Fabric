@@ -421,7 +421,6 @@
     "56ce781723": "Generando el paquete de diagnóstico…",
     "58a0882f6f": "Descompresión completada",
     "5abed96e7d": "No listo (requiere instalación)",
-    "5b254c438b": "Volver a Comunidad",
     "5ca337dd03": "Formato de suma de verificación no válido.",
     "5ca65185f2": "Este personaje no tiene configurada una dirección de descarga.",
     "5d5815647c": "Contraer",
@@ -1906,9 +1905,9 @@
       "submissions": "Publicaciones",
       "reports": "Denuncias",
       "claims": "Reclamaciones",
-      "sources": "Fuentes de descarga",
+      "sources": "Fuentes",
       "accounts": "Cuentas",
-      "acceptance": "Limpieza de pruebas",
+      "acceptance": "Limpieza",
       "announcements": "Avisos"
     },
     "state": {
@@ -2028,6 +2027,7 @@
       "publish": "Publicar",
       "preview": "Vista previa",
       "discard": "Descartar",
+      "discardText": "Los cambios no se guardarán.",
       "none": "Todavía no hay avisos.",
       "saved": "Guardado.",
       "published": "Publicado.",

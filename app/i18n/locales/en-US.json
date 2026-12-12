@@ -421,7 +421,6 @@
     "56ce781723": "Generating diagnostic pack…",
     "58a0882f6f": "Extraction done",
     "5abed96e7d": "Not ready (setup required)",
-    "5b254c438b": "Back to Community",
     "5ca337dd03": "Invalid checksum format.",
     "5ca65185f2": "No download address is configured for this character.",
     "5d5815647c": "Collapse",
@@ -1906,9 +1905,9 @@
       "submissions": "Submissions",
       "reports": "Reports",
       "claims": "Claims",
-      "sources": "Download sources",
+      "sources": "Sources",
       "accounts": "Accounts",
-      "acceptance": "Acceptance cleanup",
+      "acceptance": "Test cleanup",
       "announcements": "Announcements"
     },
     "state": {
@@ -2028,6 +2027,7 @@
       "publish": "Publish",
       "preview": "Preview",
       "discard": "Discard",
+      "discardText": "Your changes will not be saved.",
       "none": "No announcements yet.",
       "saved": "Saved.",
       "published": "Published.",

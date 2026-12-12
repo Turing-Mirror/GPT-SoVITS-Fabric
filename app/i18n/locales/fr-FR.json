@@ -421,7 +421,6 @@
     "56ce781723": "Génération du pack de diagnostic…",
     "58a0882f6f": "Extraction terminée",
     "5abed96e7d": "Pas prêt (installation requise)",
-    "5b254c438b": "Retour à la Communauté",
     "5ca337dd03": "Format de somme de contrôle invalide.",
     "5ca65185f2": "Aucune adresse de téléchargement n’est configurée pour ce personnage.",
     "5d5815647c": "Replier",
@@ -1906,9 +1905,9 @@
       "submissions": "Publications",
       "reports": "Signalements",
       "claims": "Revendications",
-      "sources": "Sources de téléchargement",
+      "sources": "Sources",
       "accounts": "Comptes",
-      "acceptance": "Nettoyage des tests",
+      "acceptance": "Nettoyage",
       "announcements": "Annonces"
     },
     "state": {
@@ -2028,6 +2027,7 @@
       "publish": "Publier",
       "preview": "Aperçu",
       "discard": "Abandonner",
+      "discardText": "Vos modifications ne seront pas enregistrées.",
       "none": "Aucune annonce pour l’instant.",
       "saved": "Enregistrée.",
       "published": "Publiée.",
