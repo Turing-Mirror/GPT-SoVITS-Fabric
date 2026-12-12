@@ -904,7 +904,7 @@ fn ui_log(line: String) {
 
 /// Release notes from the website.
 #[tauri::command]
-pub(crate) async fn changelog_fetch() -> Result<Value, diagnostics::CommandError> {
+async fn changelog_fetch() -> Result<Value, diagnostics::CommandError> {
     let result = tauri::async_runtime::spawn_blocking(|| {
         let (changelog, errors) = match release_feed::fetch_changelog(12) {
             Ok(rows) => (rows, Vec::new()),

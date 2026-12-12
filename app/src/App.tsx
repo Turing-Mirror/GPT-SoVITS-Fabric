@@ -610,7 +610,7 @@ export default function App() {
     ? unseenAnnouncements.find((item) => item.level === "important") ?? null
     : null;
   const announcementDialog = announcementDetail ?? importantAnnouncement;
-  const noticeAnnouncement = !announcementShown.notice && !announcementDialog
+  const noticeAnnouncement = !announcementShown.notice && !announcementDialog && startupClear
     ? unseenAnnouncements.find((item) => item.level === "notice") ?? null
     : null;
   const closeAnnouncement = (item: Announcement) => {
