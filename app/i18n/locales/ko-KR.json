@@ -1074,7 +1074,6 @@
     "pSteps": "샘플링 단계",
     "pStepsTip": "단계가 많을수록 음질이 섬세해지고 시간이 더 걸립니다. 기본값은 모델 버전에 따릅니다.",
     "pSuper": "슈퍼 샘플링",
-    "pSuperOn": "사용",
     "pSuperTip": "v3의 24kHz 출력을 업샘플링합니다. 시간이 더 걸립니다.",
     "pTemp": "샘플링 온도(temperature)",
     "pTempTip": "샘플링 온도. 높을수록 무작위적이며 너무 낮으면 단조로워집니다.",
@@ -1843,10 +1842,8 @@
     "tools": "사용 가능한 기능",
     "docs": "사용 안내",
     "openai": "OpenAI 호환 API",
-    "openaiOn": "켜짐",
     "openaiPort": "포트",
     "copyUrl": "URL 복사",
-    "openaiOff": "꺼짐",
     "openaiMissing": "현재 버전에서는 이 API를 지원하지 않습니다.",
     "openaiError": {
       "port_in_use": "이 포트는 다른 앱에서 사용 중입니다. 다른 포트로 변경하십시오.",
@@ -1877,8 +1874,6 @@
   },
   "lanAccess": {
     "title": "LAN 액세스",
-    "on": "켜짐",
-    "off": "꺼짐",
     "address": "네트워크 어댑터",
     "add": "장치 추가",
     "addDesc": "휴대폰으로 스캔하거나, 컴퓨터 브라우저에서 주소를 열고 코드를 입력합니다.",

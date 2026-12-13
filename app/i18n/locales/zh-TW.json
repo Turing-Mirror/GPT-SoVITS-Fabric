@@ -1074,7 +1074,6 @@
     "pSteps": "取樣步數",
     "pStepsTip": "步數越多音質越細，耗時越長。預設值依模型版本而定。",
     "pSuper": "音訊超取樣",
-    "pSuperOn": "啟用",
     "pSuperTip": "將 v3 輸出的 24 kHz 音訊提升取樣率，耗時增加。",
     "pTemp": "取樣溫度（temperature）",
     "pTempTip": "取樣溫度。越高越隨機，過低會導致語調平淡。",
@@ -1843,10 +1842,8 @@
     "tools": "可用功能",
     "docs": "使用說明",
     "openai": "OpenAI 相容 API",
-    "openaiOn": "已開啟",
     "openaiPort": "連接埠",
     "copyUrl": "複製網址",
-    "openaiOff": "未開啟",
     "openaiMissing": "目前版本不支援此 API。",
     "openaiError": {
       "port_in_use": "此連接埠已被其他軟體使用，請更換連接埠。",
@@ -1877,8 +1874,6 @@
   },
   "lanAccess": {
     "title": "區域網路存取",
-    "on": "已開啟",
-    "off": "已關閉",
     "address": "網路卡",
     "add": "新增裝置",
     "addDesc": "手機掃描，或在電腦瀏覽器開啟位址後輸入驗證碼。",

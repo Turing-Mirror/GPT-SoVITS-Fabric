@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../lib/invoke";
-import { Block, Btn, Group, ListItem, Select, Toggle } from "../trm";
+import { Block, Btn, Group, ListItem, Select, Switch } from "../trm";
 import { t } from "../i18n/t";
 
 /**
@@ -101,12 +101,11 @@ export function LanSection() {
           title={t("lanAccess.title")}
           desc={error || status?.error || (enabled ? status?.url : undefined)}
           right={
-            <Toggle
-              look="compact"
-              label={enabled ? t("lanAccess.on") : t("lanAccess.off")}
+            <Switch
               checked={enabled}
-              disabled={!status || busy}
               onChange={(v) => void apply(v)}
+              label={t("lanAccess.title")}
+              disabled={!status || busy}
             />
           }
         />
@@ -125,7 +124,7 @@ export function LanSection() {
         {enabled ? (
           <ListItem
             title={t("lanAccess.add")}
-            desc={t("lanAccess.addDesc")}
+            titleTip={t("lanAccess.addDesc")}
             right={<Btn busy={busy} onClick={() => void addDevice()}>{t(invite && left > 0 ? "lanAccess.refresh" : "lanAccess.add")}</Btn>}
           />
         ) : null}

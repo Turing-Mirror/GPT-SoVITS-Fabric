@@ -191,7 +191,7 @@ export function StorageSection() {
         {vulkanCacheBytes > 0 ? (
           <ListItem
             title={t("storage.vulkanCache")}
-            desc={t("storage.vulkanCacheNote")}
+            titleTip={t("storage.vulkanCacheNote")}
             meta={human(vulkanCacheBytes)}
             right={<Btn danger disabled={busy} onClick={() => void clearVulkanCache()}>{t("s.cacheClear")}</Btn>}
           />

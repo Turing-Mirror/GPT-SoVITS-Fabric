@@ -1074,7 +1074,6 @@
     "pSteps": "Pasos de muestreo",
     "pStepsTip": "Más pasos dan un audio más fino pero tardan más. El valor predeterminado depende de la versión del modelo.",
     "pSuper": "Supermuestreo",
-    "pSuperOn": "Activar",
     "pSuperTip": "Aumenta la frecuencia de muestreo de la salida de 24 kHz de v3. Tarda más.",
     "pTemp": "Temperatura de muestreo (temperature)",
     "pTempTip": "Temperatura de muestreo. Más alta: más aleatoria; demasiado baja suena plana.",
@@ -1843,10 +1842,8 @@
     "tools": "Funciones disponibles",
     "docs": "Instrucciones de uso",
     "openai": "API compatible con OpenAI",
-    "openaiOn": "Activado",
     "openaiPort": "Puerto",
     "copyUrl": "Copiar URL",
-    "openaiOff": "Desactivado",
     "openaiMissing": "Esta versión no admite esta API.",
     "openaiError": {
       "port_in_use": "Otra aplicación está usando este puerto. Elija otro puerto.",
@@ -1877,8 +1874,6 @@
   },
   "lanAccess": {
     "title": "Acceso LAN",
-    "on": "Activado",
-    "off": "Desactivado",
     "address": "Adaptador de red",
     "add": "Añadir dispositivo",
     "addDesc": "Escanee con el teléfono o abra la dirección en el navegador de un ordenador e introduzca el código.",

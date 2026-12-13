@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../lib/invoke";
 import { openExternal } from "../lib/external";
-import { Block, Btn, Group, ListItem, TextInput, Toggle } from "../trm";
+import { Block, Btn, Group, ListItem, Switch, TextInput } from "../trm";
 import { t } from "../i18n/t";
 
 /** MCP 客户端配置里使用的服务名。 */
@@ -100,12 +100,11 @@ export function ApiSection() {
               <Btn disabled={!openai?.running} onClick={() => openai && void copy("url", openai.url)}>
                 {t("api.copyUrl")}
               </Btn>
-              <Toggle
-                look="compact"
-                label={openai?.enabled ? t("api.openaiOn") : t("api.openaiOff")}
+              <Switch
                 checked={openai?.enabled ?? false}
-                disabled={!openai || busy}
                 onChange={(v) => openai && void applyOpenai(v, openai.port)}
+                label={t("api.openai")}
+                disabled={!openai || busy}
               />
             </>
           }

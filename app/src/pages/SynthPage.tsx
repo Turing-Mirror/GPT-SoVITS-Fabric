@@ -17,7 +17,7 @@ import { useRoleParams } from "../hooks/useRoleParams";
 import { SYNTH_DEFAULTS } from "../lib/synthRoleParams";
 import { t } from "../i18n/t";
 import { goTo, onHandoff, openInAnnot, take } from "../lib/intent";
-import { artOf, TextArea } from "trm-ui";
+import { artOf, Switch, TextArea } from "trm-ui";
 import { Icon, Pager, SearchBox, SegmentControl, useDir, usePaged } from "../trm";
 import { CatalogTransition } from "../components/CatalogTransition";
 import { HelpMark } from "../components/Tooltip";
@@ -1191,7 +1191,8 @@ export function SynthPage() {
                   <Field
                     label={t("synth.pSuper")}
                     tip={t("synth.pSuperTip")}
-                    control={<Toggle checked={adv.super_sampling} onChange={(v) => setAdvKey("super_sampling", v)} label={t("synth.pSuperOn")} />}
+                    inline
+                    control={<Switch checked={adv.super_sampling} onChange={(v) => setAdvKey("super_sampling", v)} label={t("synth.pSuper")} />}
                   />
                 ) : null}
               </div>

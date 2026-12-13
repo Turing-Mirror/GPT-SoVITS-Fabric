@@ -1074,7 +1074,6 @@
     "pSteps": "Sampling steps",
     "pStepsTip": "More steps give finer audio but take longer. The default depends on the model version.",
     "pSuper": "Super sampling",
-    "pSuperOn": "Enable",
     "pSuperTip": "Upsamples the 24 kHz output of v3. Takes longer.",
     "pTemp": "Sampling temperature (temperature)",
     "pTempTip": "Sampling temperature. Higher is more random; too low sounds flat.",
@@ -1843,10 +1842,8 @@
     "tools": "Available functions",
     "docs": "Usage instructions",
     "openai": "OpenAI-compatible API",
-    "openaiOn": "On",
     "openaiPort": "Port",
     "copyUrl": "Copy URL",
-    "openaiOff": "Off",
     "openaiMissing": "This API is not supported in this version.",
     "openaiError": {
       "port_in_use": "This port is already in use by another app. Enter a different port.",
@@ -1877,8 +1874,6 @@
   },
   "lanAccess": {
     "title": "LAN access",
-    "on": "On",
-    "off": "Off",
     "address": "Network adapter",
     "add": "Add device",
     "addDesc": "Scan with a phone, or open the address in a computer browser and enter the code.",

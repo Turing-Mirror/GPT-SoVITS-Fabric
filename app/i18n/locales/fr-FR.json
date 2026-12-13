@@ -1074,7 +1074,6 @@
     "pSteps": "Étapes d'échantillonnage",
     "pStepsTip": "Plus d'étapes donnent un son plus fin mais prennent plus de temps. La valeur par défaut dépend de la version du modèle.",
     "pSuper": "Suréchantillonnage",
-    "pSuperOn": "Activer",
     "pSuperTip": "Suréchantillonne la sortie 24 kHz de v3. Plus lent.",
     "pTemp": "Température d’échantillonnage (temperature)",
     "pTempTip": "Température d’échantillonnage. Plus haute : plus aléatoire ; trop basse : monotone.",
@@ -1843,10 +1842,8 @@
     "tools": "Fonctions disponibles",
     "docs": "Instructions d'utilisation",
     "openai": "API compatible OpenAI",
-    "openaiOn": "Activé",
     "openaiPort": "Port",
     "copyUrl": "Copier l'URL",
-    "openaiOff": "Désactivé",
     "openaiMissing": "Cette version ne prend pas en charge cette API.",
     "openaiError": {
       "port_in_use": "Ce port est déjà utilisé par une autre application. Choisissez un autre port.",
@@ -1877,8 +1874,6 @@
   },
   "lanAccess": {
     "title": "Accès LAN",
-    "on": "Activé",
-    "off": "Désactivé",
     "address": "Carte réseau",
     "add": "Ajouter un appareil",
     "addDesc": "Scannez avec un téléphone, ou ouvrez l’adresse dans le navigateur d’un ordinateur et saisissez le code.",

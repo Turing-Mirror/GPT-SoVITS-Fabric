@@ -44,7 +44,8 @@ it("enables the API using the existing port without credential setup", async () 
   const root = createRoot(host);
   try {
     await act(async () => { root.render(<ApiSection />); });
-    const toggle = host.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    const toggle = host.querySelector<HTMLInputElement>('input[role="switch"]');
+    expect(toggle?.getAttribute("aria-label")).toBe(t("api.openai"));
     expect(toggle?.checked).toBe(false);
     await act(async () => { toggle!.click(); });
     expect(bridge).toHaveBeenCalledWith("openai_api_set", { enabled: true, port: 9881 });
