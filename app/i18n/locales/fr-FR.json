@@ -36,7 +36,8 @@
     "tabs": {
       "appearance": "Apparence",
       "general": "Général",
-      "update": "Mise à jour"
+      "update": "Mise à jour",
+      "credits": "Remerciements"
     },
     "language": "Langue",
     "languageTip": "Certains journaux du moteur et la WebUI d’origine restent en chinois.",
@@ -45,28 +46,24 @@
     "themeLight": "Clair",
     "themeDark": "Sombre",
     "autoStart": "Se lancer au démarrage",
-    "autoStartOn": "Activé",
-    "autoStartOff": "Désactivé",
     "hfEndpoint": "Miroir Hugging Face",
     "hfEndpointTip": "Ne concerne que les personnages tiers téléchargés depuis Hugging Face. Lorsque « Miroirs doubles par défaut » est sélectionné, hf-cdn.sufy.com et hf-mirror.com sont essayés dans l’ordre avant l’adresse officielle de Hugging Face.",
     "hfEndpointDefault": "Miroirs doubles par défaut",
     "compatRender": "Rendu de compatibilité",
     "compatRenderTip": "Activez cette option si l’interface affiche des zones noires, des artefacts ou des déchirures. Elle prend effet au redémarrage. Le processeur dessine alors l’interface ; les transitions et le flou peuvent être un peu moins fluides.",
-    "compatRenderOn": "Activé",
-    "compatRenderOff": "Désactivé",
     "bannerText": "Texte de la bannière d'accueil",
     "bannerTextPlaceholder": "Vide = titre par défaut",
     "bannerTextReset": "Rétablir par défaut",
     "bannerOpacity": "Opacité de la bannière",
     "hotkeys": "Raccourcis globaux",
     "hotkeysTip": "Les raccourcis globaux réservent la combinaison de touches. Une combinaison enregistrée ici ne fonctionne plus dans les autres logiciels.",
-    "hotkeysOn": "Activés",
-    "hotkeysOff": "Désactivés",
     "hotkeyToggleWindow": "Afficher ou masquer la fenêtre principale",
     "hotkeyToggleWindowTip": "Exemples : CmdOrCtrl+F11, Alt+Shift+G. Après modification, cliquez ailleurs pour enregistrer la combinaison.",
     "hotkeyTaken": "Les raccourcis suivants sont déjà utilisés par un autre programme et n’ont pas pu être enregistrés : {v0}.",
     "bannerSub": "Sous-titre de la bannière d'accueil",
-    "bannerSubPlaceholder": "Vide = pas de sous-titre"
+    "bannerSubPlaceholder": "Vide = pas de sous-titre",
+    "search": "Rechercher dans les paramètres",
+    "searchNoHit": "Aucun paramètre correspondant."
   },
   "locale": {
     "zh-CN": "简体中文",
@@ -494,7 +491,6 @@
     "9546e0b7e2": "Lors de la vérification quotidienne des mises à jour, un identifiant anonyme aléatoire, la version de l'application et le mode d'accélération GPU sont envoyés. Aucun compte, enregistrement ni information de localisation n'est inclus. Désactivable dans Réglages → Général.",
     "9a9349a407": "Avis d’utilisation du personnage\n\n",
     "9f44b201ee": "Échec de l’ouverture de l’archive : {e}.",
-    "a056bc39f4": "Participe",
     "a11c1a6602": "Bilibili @Turing Mirror",
     "a22a5eeab1": "Action lors d’un clic sur le bouton de fermeture ou d’un appui sur Alt+F4 : « Toujours demander » affiche une confirmation ; « Réduire dans la zone de notification » masque la fenêtre tout en poursuivant les tâches en cours ; « Quitter immédiatement » arrête les tâches en cours et ferme le programme.",
     "a24d69a01d": "Nouvelle tentative réseau…",
@@ -576,7 +572,6 @@
     "ec982d9c98": "Impossible de créer le dossier : {e}",
     "eca157a71e": "Une installation est déjà en cours",
     "ed2172fd78": "Tout voir",
-    "ef92935b07": "Ne participe pas",
     "efbfd16623": "Xiaohongshu @Turing Mirror",
     "f0098a67e2": "Le paquet de mise à jour est incomplet et n’a pas été appliqué.",
     "f0332ff72a": "Mise à jour en ligne",
@@ -937,7 +932,8 @@
     "accountLinkInvalid": "Saisissez un lien HTTPS public.",
     "accountRetryLater": "Réessayez plus tard.",
     "errCommunityUnavailable": "Le service communautaire est temporairement indisponible. Réessayez plus tard.",
-    "errCommunityLoadFailed": "Impossible de charger la liste des personnages de la communauté."
+    "errCommunityLoadFailed": "Impossible de charger la liste des personnages de la communauté.",
+    "helpSearch": "Rechercher dans l'aide"
   },
   "extras": {
     "engineTitle": "Ressources moteur",
@@ -2046,5 +2042,12 @@
       "view": "Afficher",
       "editingTag": "En cours de modification"
     }
+  },
+  "credits": {
+    "core": "Modèles acoustiques principaux et fondations du projet",
+    "vulkan": "Moteur d’inférence Vulkan",
+    "desktop": "Architecture et interface de bureau",
+    "separation": "Moteurs et modèles de séparation vocale",
+    "audio": "Traitement et découpage audio"
   }
 }

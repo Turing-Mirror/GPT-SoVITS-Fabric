@@ -33,7 +33,7 @@ import { AnnotPage } from "./pages/AnnotPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { MorePage } from "./pages/MorePage";
 import { CommunityPage } from "./pages/CommunityPage";
-import { SettingsPage } from "./pages/SettingsPage";
+import { SettingsPage, type SettingsTab } from "./pages/SettingsPage";
 import { SynthPage } from "./pages/SynthPage";
 import { TrainPage } from "./pages/TrainPage";
 import { getAssetsStatus, registerDownloadModelsOpener } from "./lib/downloadModels";
@@ -73,6 +73,7 @@ export default function App() {
   void locale;
 
   const [page, setPage] = usePageNavigation("home");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
   const [compactNav, setCompactNav] = useState(false);
   const layout = useLanLayout();
   useSyncLanLayout(layout);
@@ -695,6 +696,8 @@ export default function App() {
                   updateBusy={updateBusy}
                   onOpenHelp={openHelp}
                   onOpenCommunity={openCommunity}
+                  selectedTab={settingsTab}
+                  onTabChange={setSettingsTab}
                 />
               );
             case "help":

@@ -11,6 +11,7 @@ import { SearchBox } from "../trm";
 import { useGlossary, useGlossarySectionTitle } from "../lib/glossary";
 import { useI18n } from "../i18n";
 import { t } from "../i18n/t";
+import { scheduleScrollToId } from "../lib/scrollPane";
 import { useLanLayout } from "../lib/layout";
 
 /**
@@ -191,7 +192,6 @@ function HelpPageImpl({
   const landed = useRef(0);
   useEffect(() => {
     if (!focus || !focusNonce || landed.current === focusNonce) return;
-    landed.current = focusNonce;
     const [sec, itemId] = focus.split("#");
     if (!sec || !HELP_ANCHORS.has(sec)) return;
     if (sec === "glossary") {
@@ -203,14 +203,9 @@ function HelpPageImpl({
       const first = sections.find((s) => s.anchor === sec)?.items[0].id;
       if (first) setOpen(first);
     }
-    const el = document.getElementById(`help-${sec}`);
-    const pane = el?.closest(".overflow-y-auto");
-    if (el && pane instanceof HTMLElement) {
-      // offsetTop 不受 transform 影响；换页动画期间 scrollIntoView 落点会漂。
-      pane.scrollTop = Math.max(0, el.offsetTop - 12);
-    } else {
-      el?.scrollIntoView({ block: "start" });
-    }
+    return scheduleScrollToId(`help-${sec}`, 12, () => {
+      landed.current = focusNonce;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sections 随语言重建，focus 才是触发源
   }, [focus, focusNonce]);
 
@@ -220,9 +215,14 @@ function HelpPageImpl({
         title={t("help.title")}
         actions={
           <>
-            <div className={layout.isPhone ? "w-full flex" : "w-[240px] flex"}>
-              <SearchBox value={query} onChange={setQuery} />
-            </div>
+            <SearchBox
+              fit
+              value={query}
+              onChange={setQuery}
+              placeholder={t("s.helpSearch")}
+              ariaLabel={t("s.helpSearch")}
+              className={layout.isPhone ? "w-full" : "w-[240px]"}
+            />
             {onOpenCommunity ? <Btn onClick={() => onOpenCommunity()}>{t("s.contactCommunity")}</Btn> : null}
           </>
         }

@@ -36,7 +36,8 @@
     "tabs": {
       "appearance": "Appearance",
       "general": "General",
-      "update": "Updates"
+      "update": "Updates",
+      "credits": "Credits"
     },
     "language": "Language",
     "languageTip": "Some engine logs and the original WebUI remain in Chinese.",
@@ -45,28 +46,24 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "autoStart": "Launch at startup",
-    "autoStartOn": "On",
-    "autoStartOff": "Off",
     "hfEndpoint": "Hugging Face mirror",
     "hfEndpointTip": "Affects only third-party characters downloaded from Hugging Face. When “Default dual mirrors” is selected, hf-cdn.sufy.com and hf-mirror.com are tried in order before falling back to Hugging Face.",
     "hfEndpointDefault": "Default dual mirrors",
     "compatRender": "Compatibility rendering",
     "compatRenderTip": "Turn this on if the interface shows black areas, corruption, or tearing. It takes effect after a restart. The CPU then draws the interface, so page transitions and blur may be slightly less smooth.",
-    "compatRenderOn": "On",
-    "compatRenderOff": "Off",
     "bannerText": "Home banner text",
     "bannerTextPlaceholder": "Empty = default title",
     "bannerTextReset": "Reset to default",
     "bannerOpacity": "Banner opacity",
     "hotkeys": "Global hotkeys",
     "hotkeysTip": "Global hotkeys take exclusive use of a key combination. A combination registered here no longer works in other software.",
-    "hotkeysOn": "On",
-    "hotkeysOff": "Off",
     "hotkeyToggleWindow": "Show or hide the main window",
     "hotkeyToggleWindowTip": "Examples: CmdOrCtrl+F11, Alt+Shift+G. Click elsewhere after editing to register the new combination.",
     "hotkeyTaken": "The following shortcuts are already used by another program and could not be registered: {v0}.",
     "bannerSub": "Home banner subtitle",
-    "bannerSubPlaceholder": "Leave empty to hide the subtitle"
+    "bannerSubPlaceholder": "Leave empty to hide the subtitle",
+    "search": "Search settings",
+    "searchNoHit": "No matching settings."
   },
   "locale": {
     "zh-CN": "简体中文",
@@ -494,7 +491,6 @@
     "9546e0b7e2": "When checking for updates each day, a random anonymous ID, the app version and the GPU acceleration mode are sent. No account, recording or location information is included. This can be turned off in Settings → General.",
     "9a9349a407": "Character usage notice\n\n",
     "9f44b201ee": "Failed to open archive: {e}.",
-    "a056bc39f4": "Joined",
     "a11c1a6602": "Bilibili @Turing Mirror",
     "a22a5eeab1": "Action when clicking the window close button or pressing Alt+F4: Ask every time prompts for confirmation; Minimize to tray hides the window and keeps running tasks active; Quit immediately stops running tasks and exits.",
     "a24d69a01d": "Retrying network…",
@@ -576,7 +572,6 @@
     "ec982d9c98": "Unable to create directory: {e}",
     "eca157a71e": "Setup already in progress",
     "ed2172fd78": "View all",
-    "ef92935b07": "Not joined",
     "efbfd16623": "Xiaohongshu @Turing Mirror",
     "f0098a67e2": "The update package is incomplete and was discarded.",
     "f0332ff72a": "Online updates",
@@ -937,7 +932,8 @@
     "accountLinkInvalid": "Enter a public HTTPS link.",
     "accountRetryLater": "Try again later.",
     "errCommunityUnavailable": "The community service is temporarily unavailable. Try again later.",
-    "errCommunityLoadFailed": "Failed to load the community character list."
+    "errCommunityLoadFailed": "Failed to load the community character list.",
+    "helpSearch": "Search help"
   },
   "extras": {
     "engineTitle": "Engine resources",
@@ -2046,5 +2042,12 @@
       "view": "View",
       "editingTag": "Editing"
     }
+  },
+  "credits": {
+    "core": "Core acoustic models and upstream foundation",
+    "vulkan": "Vulkan inference engine",
+    "desktop": "Desktop architecture and interface foundation",
+    "separation": "Vocal separation engines and models",
+    "audio": "Audio processing and slicing"
   }
 }

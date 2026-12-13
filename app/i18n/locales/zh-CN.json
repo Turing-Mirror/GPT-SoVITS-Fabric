@@ -36,7 +36,8 @@
     "tabs": {
       "appearance": "外观",
       "general": "常规",
-      "update": "在线更新"
+      "update": "在线更新",
+      "credits": "致谢"
     },
     "language": "界面语言",
     "languageTip": "部分引擎日志与原版 WebUI 仍为中文。",
@@ -45,28 +46,24 @@
     "themeLight": "浅色",
     "themeDark": "深色",
     "autoStart": "开机自启动",
-    "autoStartOn": "已开启",
-    "autoStartOff": "未开启",
     "hfEndpoint": "Hugging Face 镜像",
     "hfEndpointTip": "仅影响从 Hugging Face 下载的第三方角色。选择「默认双镜像」时，将依次尝试 hf-cdn.sufy.com 与 hf-mirror.com，最后尝试 Hugging Face 官方地址。",
     "hfEndpointDefault": "默认双镜像",
     "compatRender": "界面兼容渲染",
     "compatRenderTip": "界面出现黑屏、花屏或撕裂时，请开启此项，重启软件后生效。开启后画面由 CPU 绘制，换页与磨砂效果可能略有卡顿。",
-    "compatRenderOn": "已开启",
-    "compatRenderOff": "未开启",
     "bannerText": "首页横幅文案",
     "bannerTextPlaceholder": "留空使用默认标题",
     "bannerTextReset": "恢复默认",
     "bannerOpacity": "横幅不透明度",
     "hotkeys": "全局快捷键",
     "hotkeysTip": "全局快捷键会独占按键组合。在此注册的组合，在其他软件中将失去原有功能。",
-    "hotkeysOn": "已启用",
-    "hotkeysOff": "已关闭",
     "hotkeyToggleWindow": "显示或隐藏主界面",
     "hotkeyToggleWindowTip": "格式示例：CmdOrCtrl+F11、Alt+Shift+G。修改后点击其他位置，即可重新注册。",
     "hotkeyTaken": "以下快捷键组合已被其他程序占用，未能注册：{v0}。",
     "bannerSub": "首页横幅副标题",
-    "bannerSubPlaceholder": "留空不显示副标题"
+    "bannerSubPlaceholder": "留空不显示副标题",
+    "search": "搜索设置",
+    "searchNoHit": "没有匹配的设置项。"
   },
   "locale": {
     "zh-CN": "简体中文",
@@ -494,7 +491,6 @@
     "9546e0b7e2": "每天检查更新时，附带发送随机匿名编号、软件版本与显卡加速方式，不包含账号、录音或定位信息。可在「设置 → 常规」关闭。",
     "9a9349a407": "角色使用须知\n\n",
     "9f44b201ee": "打开压缩包失败：{e}。",
-    "a056bc39f4": "已参与",
     "a11c1a6602": "哔哩哔哩 @图灵镜",
     "a22a5eeab1": "点击窗口关闭按钮或按 Alt+F4 时的操作：选择每次询问会在关闭时弹窗确认；选择最小化到托盘会隐藏窗口并继续运行当前任务；选择直接退出会停止正在运行的任务并退出程序。",
     "a24d69a01d": "网络重试…",
@@ -576,7 +572,6 @@
     "ec982d9c98": "无法创建目录：{e}",
     "eca157a71e": "已有补全任务在进行",
     "ed2172fd78": "查看全部",
-    "ef92935b07": "未参与",
     "efbfd16623": "小红书 @图灵镜",
     "f0098a67e2": "更新包内容不完整，已放弃应用。",
     "f0332ff72a": "在线更新",
@@ -937,7 +932,8 @@
     "accountLinkInvalid": "请输入公开的 HTTPS 链接。",
     "accountRetryLater": "请稍后再试。",
     "errCommunityUnavailable": "社区服务暂时不可用，请稍后再试。",
-    "errCommunityLoadFailed": "社区角色列表加载失败。"
+    "errCommunityLoadFailed": "社区角色列表加载失败。",
+    "helpSearch": "搜索说明"
   },
   "extras": {
     "engineTitle": "引擎资源",
@@ -2046,5 +2042,12 @@
       "view": "查看",
       "editingTag": "正在编辑"
     }
+  },
+  "credits": {
+    "core": "核心声学模型与上游基础",
+    "vulkan": "Vulkan 推理引擎",
+    "desktop": "桌面端架构与界面基础",
+    "separation": "人声分离引擎与分离模型",
+    "audio": "音频处理与切分"
   }
 }

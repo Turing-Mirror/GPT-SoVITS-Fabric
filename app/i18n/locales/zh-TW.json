@@ -36,7 +36,8 @@
     "tabs": {
       "appearance": "外觀",
       "general": "一般",
-      "update": "線上更新"
+      "update": "線上更新",
+      "credits": "致謝"
     },
     "language": "介面語言",
     "languageTip": "部分引擎日誌與原版 WebUI 仍為中文。",
@@ -45,28 +46,24 @@
     "themeLight": "淺色",
     "themeDark": "深色",
     "autoStart": "開機自啟動",
-    "autoStartOn": "已開啟",
-    "autoStartOff": "未開啟",
     "hfEndpoint": "Hugging Face 鏡像",
     "hfEndpointTip": "僅影響從 Hugging Face 下載的第三方角色。選擇「預設雙鏡像」時，將依序嘗試 hf-cdn.sufy.com 與 hf-mirror.com，最後嘗試 Hugging Face 官方位址。",
     "hfEndpointDefault": "預設雙鏡像",
     "compatRender": "介面相容繪製",
     "compatRenderTip": "介面出現黑屏、花屏或撕裂時，請開啟此項，重新啟動軟體後生效。開啟後畫面由 CPU 繪製，換頁與毛玻璃效果可能略有卡頓。",
-    "compatRenderOn": "已開啟",
-    "compatRenderOff": "未開啟",
     "bannerText": "首頁橫幅文案",
     "bannerTextPlaceholder": "留空使用預設標題",
     "bannerTextReset": "恢復預設",
     "bannerOpacity": "橫幅不透明度",
     "hotkeys": "全域快速鍵",
     "hotkeysTip": "全域快捷鍵會獨占按鍵組合。在此註冊的組合，在其他軟體中將失去原有功能。",
-    "hotkeysOn": "已啟用",
-    "hotkeysOff": "已關閉",
     "hotkeyToggleWindow": "顯示或隱藏主介面",
     "hotkeyToggleWindowTip": "格式範例：CmdOrCtrl+F11、Alt+Shift+G。修改後點擊其他位置，即可重新註冊。",
     "hotkeyTaken": "以下快速鍵組合已被其他程式佔用，未能註冊：{v0}。",
     "bannerSub": "首頁橫幅副標題",
-    "bannerSubPlaceholder": "留空則不顯示副標題"
+    "bannerSubPlaceholder": "留空則不顯示副標題",
+    "search": "搜尋設定",
+    "searchNoHit": "沒有符合的設定項目。"
   },
   "locale": {
     "zh-CN": "简体中文",
@@ -494,7 +491,6 @@
     "9546e0b7e2": "每天檢查更新時，附帶傳送隨機匿名編號、軟體版本與顯示卡加速方式，不包含賬號、錄音或定位資訊。可在「設定 → 一般」關閉。",
     "9a9349a407": "角色使用須知\n\n",
     "9f44b201ee": "開啟壓縮檔失敗：{e}。",
-    "a056bc39f4": "已參與",
     "a11c1a6602": "嗶哩嗶哩 @圖靈鏡",
     "a22a5eeab1": "點擊視窗關閉按鈕或按 Alt+F4 時的操作：選擇每次詢問會在關閉時彈窗確認；選擇最小化到系統匣會隱藏視窗並繼續執行目前工作；選擇直接退出會停止正在執行的工作並退出程式。",
     "a24d69a01d": "網路重試…",
@@ -576,7 +572,6 @@
     "ec982d9c98": "無法建立目錄：{e}",
     "eca157a71e": "已有補全任務在進行",
     "ed2172fd78": "查看全部",
-    "ef92935b07": "未參與",
     "efbfd16623": "小紅書 @圖靈鏡",
     "f0098a67e2": "更新包內容不完整，已放棄套用。",
     "f0332ff72a": "線上更新",
@@ -937,7 +932,8 @@
     "accountLinkInvalid": "請輸入公開的 HTTPS 連結。",
     "accountRetryLater": "請稍後再試。",
     "errCommunityUnavailable": "社群服務暫時無法使用，請稍後再試。",
-    "errCommunityLoadFailed": "社群角色清單載入失敗。"
+    "errCommunityLoadFailed": "社群角色清單載入失敗。",
+    "helpSearch": "搜尋說明"
   },
   "extras": {
     "engineTitle": "引擎資源",
@@ -2046,5 +2042,12 @@
       "view": "檢視",
       "editingTag": "編輯中"
     }
+  },
+  "credits": {
+    "core": "核心聲學模型與上游基礎",
+    "vulkan": "Vulkan 推論引擎",
+    "desktop": "桌面端架構與介面基礎",
+    "separation": "人聲分離引擎與分離模型",
+    "audio": "音訊處理與切分"
   }
 }

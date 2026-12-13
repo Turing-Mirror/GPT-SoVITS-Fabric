@@ -36,7 +36,8 @@
     "tabs": {
       "appearance": "모양",
       "general": "일반",
-      "update": "온라인 업데이트"
+      "update": "온라인 업데이트",
+      "credits": "감사의 말"
     },
     "language": "인터페이스 언어",
     "languageTip": "일부 엔진 로그와 원본 WebUI는 여전히 중국어로 표시됩니다.",
@@ -45,28 +46,24 @@
     "themeLight": "밝은 테마",
     "themeDark": "어두운 테마",
     "autoStart": "시작 시 자동 실행",
-    "autoStartOn": "켜짐",
-    "autoStartOff": "꺼짐",
     "hfEndpoint": "Hugging Face 미러",
     "hfEndpointTip": "Hugging Face에서 내려받는 서드파티 캐릭터에만 적용됩니다. “기본 이중 미러”를 선택하면 hf-cdn.sufy.com과 hf-mirror.com을 순서대로 시도한 뒤 마지막으로 Hugging Face 공식 주소를 시도합니다.",
     "hfEndpointDefault": "기본 이중 미러",
     "compatRender": "호환 렌더링",
     "compatRenderTip": "화면이 검게 되거나 깨지거나 찢어질 때 켜십시오. 다시 시작한 후 적용됩니다. 켜면 CPU가 화면을 그리므로 페이지 전환과 흐림 효과가 약간 끊길 수 있습니다.",
-    "compatRenderOn": "켜짐",
-    "compatRenderOff": "꺼짐",
     "bannerText": "홈 배너 문구",
     "bannerTextPlaceholder": "비우면 기본 제목 사용",
     "bannerTextReset": "기본값으로 되돌리기",
     "bannerOpacity": "배너 불투명도",
     "hotkeys": "전역 단축키",
     "hotkeysTip": "전역 단축키는 키 조합을 독점합니다. 여기에서 등록한 조합은 다른 소프트웨어에서 원래 기능을 잃습니다.",
-    "hotkeysOn": "켜짐",
-    "hotkeysOff": "꺼짐",
     "hotkeyToggleWindow": "메인 창 표시 또는 숨기기",
     "hotkeyToggleWindowTip": "형식 예: CmdOrCtrl+F11, Alt+Shift+G. 수정한 후 다른 곳을 클릭하면 다시 등록됩니다.",
     "hotkeyTaken": "다음 단축키 조합은 다른 프로그램에서 사용 중이어서 등록하지 못했습니다: {v0}.",
     "bannerSub": "홈 배너 부제목",
-    "bannerSubPlaceholder": "비워 두면 부제목이 표시되지 않습니다"
+    "bannerSubPlaceholder": "비워 두면 부제목이 표시되지 않습니다",
+    "search": "설정 검색",
+    "searchNoHit": "일치하는 설정이 없습니다."
   },
   "locale": {
     "zh-CN": "简体中文",
@@ -494,7 +491,6 @@
     "9546e0b7e2": "매일 업데이트를 확인할 때 무작위 익명 번호, 앱 버전, GPU 가속 방식을 함께 보냅니다. 계정, 녹음, 위치 정보는 포함하지 않습니다. 「설정 → 일반」에서 끌 수 있습니다.",
     "9a9349a407": "캐릭터 사용 안내\n\n",
     "9f44b201ee": "압축 파일을 열지 못했습니다: {e}.",
-    "a056bc39f4": "참여함",
     "a11c1a6602": "Bilibili @TuringMirror",
     "a22a5eeab1": "창 닫기 버튼을 클릭하거나 Alt+F4를 눌렀을 때의 동작: “매번 묻기”를 선택하면 닫을 때 확인 창을 표시합니다. “트레이로 최소화”를 선택하면 창을 숨기고 실행 중인 작업을 유지합니다. “바로 종료”를 선택하면 실행 중인 작업을 중지하고 프로그램을 종료합니다.",
     "a24d69a01d": "네트워크 재시도 중…",
@@ -576,7 +572,6 @@
     "ec982d9c98": "디렉토리를 만들 수 없습니다: {e}",
     "eca157a71e": "이미 설치 작업이 진행 중입니다",
     "ed2172fd78": "모두 보기",
-    "ef92935b07": "미참여",
     "efbfd16623": "샤오홍슈 @TuringMirror",
     "f0098a67e2": "업데이트 패키지 내용이 불완전하여 적용을 중단했습니다.",
     "f0332ff72a": "온라인 업데이트",
@@ -937,7 +932,8 @@
     "accountLinkInvalid": "공개 HTTPS 링크를 입력하세요.",
     "accountRetryLater": "잠시 후 다시 시도하세요.",
     "errCommunityUnavailable": "커뮤니티 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도하십시오.",
-    "errCommunityLoadFailed": "커뮤니티 캐릭터 목록을 불러오지 못했습니다."
+    "errCommunityLoadFailed": "커뮤니티 캐릭터 목록을 불러오지 못했습니다.",
+    "helpSearch": "도움말 검색"
   },
   "extras": {
     "engineTitle": "엔진 리소스",
@@ -2046,5 +2042,12 @@
       "view": "보기",
       "editingTag": "편집 중"
     }
+  },
+  "credits": {
+    "core": "핵심 음향 모델과 업스트림 기반",
+    "vulkan": "Vulkan 추론 엔진",
+    "desktop": "데스크톱 아키텍처와 인터페이스 기반",
+    "separation": "보컬 분리 엔진과 분리 모델",
+    "audio": "오디오 처리와 분할"
   }
 }

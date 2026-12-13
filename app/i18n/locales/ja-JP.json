@@ -36,7 +36,8 @@
     "tabs": {
       "appearance": "外観",
       "general": "一般",
-      "update": "オンライン更新"
+      "update": "オンライン更新",
+      "credits": "謝辞"
     },
     "language": "表示言語",
     "languageTip": "一部のエンジンログとオリジナル版 WebUI は中国語のままです。",
@@ -45,28 +46,24 @@
     "themeLight": "ライト",
     "themeDark": "ダーク",
     "autoStart": "起動時に自動起動",
-    "autoStartOn": "有効",
-    "autoStartOff": "無効",
     "hfEndpoint": "Hugging Face ミラー",
     "hfEndpointTip": "Hugging Face からダウンロードするサードパーティ製キャラクターにのみ影響します。「デフォルト二重ミラー」を選択すると、hf-cdn.sufy.com、hf-mirror.com の順に試行し、最後に Hugging Face 公式アドレスを使用します。",
     "hfEndpointDefault": "デフォルト二重ミラー",
     "compatRender": "互換描画",
     "compatRenderTip": "画面が黒くなる、乱れる、ちらつく場合に有効にしてください。再起動後に反映されます。有効にすると CPU で描画するため、ページ切り替えやぼかしが少し滑らかでなくなる場合があります。",
-    "compatRenderOn": "オン",
-    "compatRenderOff": "オフ",
     "bannerText": "ホームバナーの文言",
     "bannerTextPlaceholder": "空欄で既定のタイトル",
     "bannerTextReset": "既定に戻す",
     "bannerOpacity": "バナーの不透明度",
     "hotkeys": "グローバルホットキー",
     "hotkeysTip": "グローバルショートカットはキーの組み合わせを占有します。ここで登録した組み合わせは、他のソフトウェアでは本来の機能を失います。",
-    "hotkeysOn": "有効",
-    "hotkeysOff": "無効",
     "hotkeyToggleWindow": "メイン画面の表示または非表示",
     "hotkeyToggleWindowTip": "形式の例：CmdOrCtrl+F11、Alt+Shift+G。変更後に別の場所をクリックすると再登録されます。",
     "hotkeyTaken": "次のショートカットは他のプログラムで使用されているため登録できませんでした：{v0}。",
     "bannerSub": "ホームバナーのサブタイトル",
-    "bannerSubPlaceholder": "空欄ならサブタイトル非表示"
+    "bannerSubPlaceholder": "空欄ならサブタイトル非表示",
+    "search": "設定を検索",
+    "searchNoHit": "一致する設定はありません。"
   },
   "locale": {
     "zh-CN": "简体中文",
@@ -494,7 +491,6 @@
     "9546e0b7e2": "毎日の更新確認時に、ランダムな匿名番号、アプリのバージョン、GPU アクセラレーションの方式を送信します。アカウント、録音、位置の情報は含みません。「設定 → 一般」でオフにできます。",
     "9a9349a407": "キャラクター利用上の注意\n\n",
     "9f44b201ee": "アーカイブを開けません：{e}。",
-    "a056bc39f4": "参加済み",
     "a11c1a6602": "Bilibili @TuringMirror",
     "a22a5eeab1": "閉じるボタンをクリックするか Alt+F4 を押したときの動作：「毎回確認」は閉じる際に確認ダイアログを表示します。「トレイに最小化」はウィンドウを隠して実行中のタスクを継続します。「直接終了」は実行中のタスクを停止して終了します。",
     "a24d69a01d": "ネットワーク再試行中…",
@@ -576,7 +572,6 @@
     "ec982d9c98": "ディレクトリを作成できません：{e}",
     "eca157a71e": "すでに補完タスクが実行中です",
     "ed2172fd78": "すべて見る",
-    "ef92935b07": "未参加",
     "efbfd16623": "小紅書 @TuringMirror",
     "f0098a67e2": "更新パッケージの内容が不完全なため、適用を中止しました。",
     "f0332ff72a": "オンライン更新",
@@ -937,7 +932,8 @@
     "accountLinkInvalid": "公開されている HTTPS リンクを入力してください。",
     "accountRetryLater": "しばらくしてからもう一度お試しください。",
     "errCommunityUnavailable": "コミュニティサービスは一時的に利用できません。しばらくしてからもう一度お試しください。",
-    "errCommunityLoadFailed": "コミュニティのキャラクター一覧を読み込めませんでした。"
+    "errCommunityLoadFailed": "コミュニティのキャラクター一覧を読み込めませんでした。",
+    "helpSearch": "ヘルプを検索"
   },
   "extras": {
     "engineTitle": "エンジンリソース",
@@ -2046,5 +2042,12 @@
       "view": "表示",
       "editingTag": "編集中"
     }
+  },
+  "credits": {
+    "core": "中核となる音響モデルと上流の基盤",
+    "vulkan": "Vulkan 推論エンジン",
+    "desktop": "デスクトップのアーキテクチャと画面の基盤",
+    "separation": "ボーカル分離エンジンと分離モデル",
+    "audio": "音声処理と音声分割"
   }
 }

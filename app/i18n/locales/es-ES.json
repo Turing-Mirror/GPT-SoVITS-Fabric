@@ -36,7 +36,8 @@
     "tabs": {
       "appearance": "Apariencia",
       "general": "General",
-      "update": "Actualización"
+      "update": "Actualización",
+      "credits": "Créditos"
     },
     "language": "Idioma",
     "languageTip": "Algunos registros del motor y la WebUI original siguen en chino.",
@@ -45,28 +46,24 @@
     "themeLight": "Claro",
     "themeDark": "Oscuro",
     "autoStart": "Iniciar al arrancar",
-    "autoStartOn": "Activado",
-    "autoStartOff": "Desactivado",
     "hfEndpoint": "Espejo de Hugging Face",
     "hfEndpointTip": "Solo afecta a personajes de terceros descargados desde Hugging Face. Al elegir «Espejos duales por defecto», se probarán hf-cdn.sufy.com y hf-mirror.com en orden antes de usar la dirección oficial de Hugging Face.",
     "hfEndpointDefault": "Espejos duales por defecto",
     "compatRender": "Renderizado de compatibilidad",
     "compatRenderTip": "Actívelo si la interfaz muestra zonas negras, imagen corrupta o desgarro. Se aplica tras reiniciar. La CPU dibuja entonces la interfaz, por lo que las transiciones y el desenfoque pueden ser algo menos fluidos.",
-    "compatRenderOn": "Activado",
-    "compatRenderOff": "Desactivado",
     "bannerText": "Texto del banner de inicio",
     "bannerTextPlaceholder": "Vacío = título predeterminado",
     "bannerTextReset": "Restablecer",
     "bannerOpacity": "Opacidad del banner",
     "hotkeys": "Atajos globales",
     "hotkeysTip": "Los atajos globales reservan la combinación de teclas. Una combinación registrada aquí deja de funcionar en otros programas.",
-    "hotkeysOn": "Activados",
-    "hotkeysOff": "Desactivados",
     "hotkeyToggleWindow": "Mostrar u ocultar la ventana principal",
     "hotkeyToggleWindowTip": "Ejemplos: CmdOrCtrl+F11, Alt+Shift+G. Tras editar, haga clic en otro lugar para registrar la combinación.",
     "hotkeyTaken": "Las siguientes combinaciones de teclas ya están siendo usadas por otro programa y no pudieron registrarse: {v0}.",
     "bannerSub": "Subtítulo del banner de inicio",
-    "bannerSubPlaceholder": "Vacío = sin subtítulo"
+    "bannerSubPlaceholder": "Vacío = sin subtítulo",
+    "search": "Buscar ajustes",
+    "searchNoHit": "No hay ajustes que coincidan."
   },
   "locale": {
     "zh-CN": "简体中文",
@@ -494,7 +491,6 @@
     "9546e0b7e2": "Al comprobar actualizaciones cada día se envían un identificador anónimo aleatorio, la versión de la aplicación y el modo de aceleración por GPU. No se incluye información de cuenta, grabaciones ni ubicación. Se puede desactivar en Ajustes → General.",
     "9a9349a407": "Aviso de uso del personaje\n\n",
     "9f44b201ee": "Error al abrir el archivo comprimido: {e}.",
-    "a056bc39f4": "Participa",
     "a11c1a6602": "Bilibili @Turing Mirror",
     "a22a5eeab1": "Acción al hacer clic en el botón de cierre o pulsar Alt+F4: «Preguntar siempre» muestra una confirmación al cerrar; «Minimizar a la bandeja» oculta la ventana y mantiene las tareas en ejecución; «Salir directamente» detiene las tareas en ejecución y cierra el programa.",
     "a24d69a01d": "Reintentando la red…",
@@ -576,7 +572,6 @@
     "ec982d9c98": "No se puede crear la carpeta: {e}",
     "eca157a71e": "La instalación ya está en curso",
     "ed2172fd78": "Ver todo",
-    "ef92935b07": "No participa",
     "efbfd16623": "Xiaohongshu @Turing Mirror",
     "f0098a67e2": "El contenido del paquete de actualización está incompleto y se descartó su aplicación.",
     "f0332ff72a": "Actualización en línea",
@@ -937,7 +932,8 @@
     "accountLinkInvalid": "Introduzca un enlace HTTPS público.",
     "accountRetryLater": "Inténtelo de nuevo más tarde.",
     "errCommunityUnavailable": "El servicio comunitario no está disponible temporalmente. Inténtelo de nuevo más tarde.",
-    "errCommunityLoadFailed": "No se pudo cargar la lista de personajes de la comunidad."
+    "errCommunityLoadFailed": "No se pudo cargar la lista de personajes de la comunidad.",
+    "helpSearch": "Buscar en la ayuda"
   },
   "extras": {
     "engineTitle": "Recursos del motor",
@@ -2046,5 +2042,12 @@
       "view": "Ver",
       "editingTag": "En edición"
     }
+  },
+  "credits": {
+    "core": "Modelos acústicos principales y base del proyecto",
+    "vulkan": "Motor de inferencia con Vulkan",
+    "desktop": "Arquitectura e interfaz de escritorio",
+    "separation": "Motores y modelos de separación de voz",
+    "audio": "Procesamiento y segmentación de audio"
   }
 }

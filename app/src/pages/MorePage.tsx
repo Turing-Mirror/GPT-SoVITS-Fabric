@@ -14,10 +14,11 @@ import { StorageSection } from "../components/StorageSection";
 import { ApiSection } from "../components/ApiSection";
 import { LanSection } from "../components/LanSection";
 import { t } from "../i18n/t";
+import { useI18n } from "../i18n";
 import { askConfirm } from "trm-ui/fabric";
 import { DiagnosticsDialog, type DiagReport } from "../components/DiagnosticsDialog";
 import { FindingList, type Finding } from "../components/FindingList";
-import { scrollPaneToId } from "../lib/scrollPane";
+import { scheduleScrollToId, scrollPaneToId } from "../lib/scrollPane";
 import { Leave } from "../components/Presence";
 import { listText } from "../lib/text";
 import { runtimeRecommendReason, runtimeVariantLabel } from "../lib/runtimeVariant";
@@ -47,6 +48,7 @@ export function MorePage({
   onOpenProvision,
   focusCommunityNonce = 0,
 }: Props = {}) {
+  useI18n();
   const layout = useLanLayout();
   // Where the UI itself is served from. Surfaced so a UI patch that did not
   // take effect is diagnosable instead of invisible (OTA strategy A).
@@ -244,19 +246,9 @@ export function MorePage({
     //
     // 还得等一拍：PageHost 换页时有个 useLayoutEffect 恢复这一页上次的滚动位置，
     // 同一帧里滚过去会被它抹掉。
-    const id = window.setTimeout(() => {
+    return scheduleScrollToId("more-community", 12, () => {
       communityDone.current = focusCommunityNonce;
-      const el = document.getElementById("more-community");
-      const pane = el?.closest(".overflow-y-auto");
-      if (el && pane instanceof HTMLElement) {
-        // 直接赋值，不用 smooth：换页动画期间平滑滚动会被打断，停在几像素上
-        // ——「点了没反应」比生硬地跳过去糟得多。说明页那几段跳转也是硬跳。
-        pane.scrollTop = Math.max(0, el.offsetTop - 12);
-      } else {
-        el?.scrollIntoView({ block: "start" });
-      }
-    }, 60);
-    return () => window.clearTimeout(id);
+    });
   }, [focusCommunityNonce]);
 
   useEffect(() => {
@@ -406,15 +398,17 @@ export function MorePage({
         <Group>
           <ListItem
             title={t("s.sumCopyTitle")}
-            desc={(readDiagnostic(sumMsg) ? "" : sumMsg) || t("s.sumCopyDesc")}
+            titleTip={t("s.sumCopyDesc")}
+            desc={(readDiagnostic(sumMsg) ? "" : sumMsg) || undefined}
             right={<Btn onClick={() => void copySummary()}>{t("s.sumCopyBtn")}</Btn>}
           />
           <ListItem
             title={t("s.selfCheckTitle")}
+            titleTip={t("s.selfCheckDesc")}
             desc={
               checkState === "done" && findings.length === 0
                 ? t("s.diagFindingsNone")
-                : t("s.selfCheckDesc")
+                : undefined
             }
             right={
               <Btn
@@ -437,10 +431,11 @@ export function MorePage({
           ) : null}
           <ListItem
             title={t("s.8b720e5330")}
+            titleTip={t("s.df51787548")}
             desc={
               busyMsg.startsWith(t("s.8b720e5330"))
                 ? busyMsg
-                : t("s.df51787548")
+                : undefined
             }
             right={
               <Btn onClick={() => setDiagOpen(true)}>{t("s.4aa2306395")}</Btn>
@@ -461,12 +456,13 @@ export function MorePage({
           />
           <ListItem
             title={t("s.cacheClear")}
+            titleTip={t("s.cacheClearHint")}
             desc={
               busyMsg.startsWith(t("s.cacheClear"))
                 ? busyMsg
                 : cacheMb
                   ? t("s.cacheClearDesc", { v0: cacheMb })
-                  : t("s.cacheClearHint")
+                  : undefined
             }
             right={
               <Btn
@@ -513,7 +509,8 @@ export function MorePage({
             <>
               <ListItem
                 title={t("s.dd41f552d6")}
-                desc={busyMsg.startsWith(t("s.1a2edaedf8")) ? busyMsg : t("s.db1fdebf6f")}
+                titleTip={t("s.db1fdebf6f")}
+                desc={busyMsg.startsWith(t("s.1a2edaedf8")) ? busyMsg : undefined}
                 right={
                   <Btn onClick={() => void run(t("s.1a2edaedf8"), "consult_build", { note: "" })}>{t("s.1a2edaedf8")}</Btn>
                 }
@@ -522,7 +519,7 @@ export function MorePage({
           ) : null}
           <ListItem
             title={t("s.e327258774")}
-            desc={t("s.5258b304cc")}
+            titleTip={t("s.5258b304cc")}
             right={
               <Btn
                 danger
