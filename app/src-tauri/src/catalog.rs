@@ -10,7 +10,7 @@ const DEFAULT_RELEASE_TAG: &str = "GSV-runtime";
 
 /// Read the website catalog.
 const MANIFEST_URLS: &[&str] = &[
-    "https://www.turingmirror.com/releases/gpt-sovits-fabric/index.json",
+    "https://www.mirafuwa.com/releases/gpt-sovits-fabric/index.json",
 ];
 
 const UA: &str = concat!("GPTSoVITSFabric-Shell/", env!("CARGO_PKG_VERSION"));
